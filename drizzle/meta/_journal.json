@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796058185300,
+      "tag": "0000_access_control",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796058254800,
+      "tag": "0001_audit_logs_append_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796101202562,
+      "tag": "0002_audit_logs_retention",
+      "breakpoints": true
+    }
+  ]
+}
