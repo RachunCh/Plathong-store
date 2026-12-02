@@ -40,11 +40,38 @@ with `pg_cron` at 03:00 JST. If `pg_cron` is not enabled when migrating, enable 
 in Supabase (Integrations → Cron) and re-run the schedule from
 `drizzle/0002_audit_logs_retention.sql`.
 
+## Authentication
+
+Staff sign in at `/login` with Supabase Auth (email + password). Sessions live in
+HttpOnly cookies; Supabase is only called from the server. Everything except `/`
+and `/login` requires a session (see `src/proxy.ts`), so new pages are private by
+default.
+
+Real authorization happens in `src/server/auth`: `requireUser()` and
+`requirePermission(code)` verify the session with Supabase and load the active
+profile and permissions from the database. Call them at the start of every
+Server Action, Route Handler, and data query; hiding a button is not an access
+check. Login, failed login, and logout are written to `audit_logs`.
+
+### First-time setup
+
+1. In Supabase → **Authentication → Sign In / Providers**, turn **off** "Allow new
+   users to sign up". Staff accounts are created by an Owner only.
+2. In Supabase → **Authentication → Sessions**, set an **inactivity timeout**
+   (Pro plan) so idle staff are signed out automatically.
+3. Add `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (and `SUPABASE_SECRET_KEY`
+   locally) to `.env.local`; add the first two to Vercel (see `.env.example`).
+4. Create the first Owner (prompts for email, name, and a hidden password):
+
+```bash
+npm run db:create-owner
+```
+
 ## Current status
 
-The repository contains the application foundation, a bilingual placeholder
-page, and the user/role/permission/audit database schema. Authentication flows
-and retail workflows have not yet been implemented.
+The repository contains the application foundation, the user/role/permission/audit
+database schema, and staff login with route protection. Retail workflows
+(products, tax, sales, orders) have not yet been implemented.
 
 Business rules and sensitive values (including prices, tax calculations, and
 cost data) must remain on the server. Protect internal operations with
