@@ -2,48 +2,51 @@
 
 import { useActionState, useRef, useState, useSyncExternalStore } from "react";
 import { Brand } from "@/components/brand";
+import { LanguageToggle } from "@/components/language-toggle";
+import { useLanguage } from "@/lib/language";
 import { login, type LoginState } from "@/server/auth/actions";
-
-type Lang = "th" | "ja";
 
 const REMEMBER_KEY = "plathong.staffEmail";
 
+// Thai or Japanese is the chosen language; English is always the second one.
 const text = {
   th: {
-    subtitle: "ระบบจัดการร้านค้า & POS มาตรฐานญี่ปุ่น",
+    subtitle: "ระบบจัดการร้านค้า & POS (Retail & POS)",
     badge: "ระบบภายในสำหรับพนักงาน (Internal Staff Only)",
     title: "เข้าสู่ระบบจัดการร้านค้า",
-    heroSub: "Plathong Asian Food · ระบบจัดการร้านค้า & POS มาตรฐานญี่ปุ่น",
+    heroSub: "Store Management Login · Plathong Asian Food",
     emailLabel: "อีเมลพนักงาน (Staff Email)",
-    emailPlaceholder: "ระบุอีเมลพนักงาน",
+    emailPlaceholder: "ระบุอีเมลพนักงาน (Enter staff email)",
     emailHint:
       "พนักงานแต่ละคนใช้บัญชีเฉพาะบุคคล เพื่อบันทึกประวัติการใช้งาน (Audit Log) อย่างโปร่งใส",
     passwordLabel: "รหัสผ่าน (Password)",
-    passwordPlaceholder: "กรอกรหัสผ่านของคุณ",
+    passwordPlaceholder: "กรอกรหัสผ่านของคุณ (Enter your password)",
     remember: "จดจำอีเมลบนเครื่องนี้ (Remember email on this terminal)",
-    submit: "เข้าสู่ระบบ / ログイン",
-    pending: "กำลังเข้าสู่ระบบ… / ログイン中…",
+    submit: "เข้าสู่ระบบ / Log in",
+    pending: "กำลังเข้าสู่ระบบ… / Logging in…",
     footer: "ไม่มีระบบสมัครสมาชิกสาธารณะ · สร้างบัญชีโดย Admin เท่านั้น",
-    show: "แสดงรหัสผ่าน",
-    hide: "ซ่อนรหัสผ่าน",
+    footerEn: "No public sign-up · accounts are created by an Admin only",
+    show: "แสดงรหัสผ่าน (Show password)",
+    hide: "ซ่อนรหัสผ่าน (Hide password)",
   },
   ja: {
-    subtitle: "日本基準の店舗管理・POSシステム",
+    subtitle: "店舗管理・POSシステム (Retail & POS)",
     badge: "スタッフ専用の社内システム (Internal Staff Only)",
     title: "店舗管理システムにログイン",
-    heroSub: "Plathong Asian Food · 日本基準の店舗管理・POSシステム",
+    heroSub: "Store Management Login · Plathong Asian Food",
     emailLabel: "スタッフのメールアドレス (Staff Email)",
-    emailPlaceholder: "メールアドレスを入力",
+    emailPlaceholder: "メールアドレスを入力 (Enter staff email)",
     emailHint:
-      "スタッフごとに個別のアカウントを使用し、操作履歴 (監査ログ) を透明に記録します。",
+      "スタッフごとに個別のアカウントを使用し、操作履歴 (監査ログ / Audit Log) を透明に記録します。",
     passwordLabel: "パスワード (Password)",
-    passwordPlaceholder: "パスワードを入力",
-    remember: "この端末にメールアドレスを保存 (Remember email)",
-    submit: "ログイン / เข้าสู่ระบบ",
-    pending: "ログイン中… / กำลังเข้าสู่ระบบ…",
+    passwordPlaceholder: "パスワードを入力 (Enter your password)",
+    remember: "この端末にメールアドレスを保存 (Remember email on this terminal)",
+    submit: "ログイン / Log in",
+    pending: "ログイン中… / Logging in…",
     footer: "一般の会員登録はありません · アカウントは管理者のみ作成できます",
-    show: "パスワードを表示",
-    hide: "パスワードを隠す",
+    footerEn: "No public sign-up · accounts are created by an Admin only",
+    show: "パスワードを表示 (Show password)",
+    hide: "パスワードを隠す (Hide password)",
   },
 } as const;
 
@@ -60,7 +63,7 @@ function readSavedEmail() {
 const initialState: LoginState = { message: "" };
 
 export function LoginScreen() {
-  const [lang, setLang] = useState<Lang>("th");
+  const lang = useLanguage();
   const [showPassword, setShowPassword] = useState(false);
   const [state, formAction, pending] = useActionState(login, initialState);
   const rememberRef = useRef<HTMLInputElement>(null);
@@ -90,27 +93,7 @@ export function LoginScreen() {
     <div className="mx-auto w-full max-w-md">
       <header className="mb-5 flex items-center justify-between gap-3 rounded-2xl bg-white/80 p-3 shadow-sm backdrop-blur">
         <Brand subtitle={t.subtitle} />
-        <div
-          role="group"
-          aria-label="Language"
-          className="flex shrink-0 rounded-xl border border-slate-200 bg-white p-1"
-        >
-          {(["th", "ja"] as const).map((code) => (
-            <button
-              key={code}
-              type="button"
-              onClick={() => setLang(code)}
-              aria-pressed={lang === code}
-              className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${
-                lang === code
-                  ? "bg-ink text-white"
-                  : "text-slate-600 hover:bg-slate-100"
-              }`}
-            >
-              {code === "th" ? "ไทย" : "日本語"}
-            </button>
-          ))}
-        </div>
+        <LanguageToggle lang={lang} />
       </header>
 
       <section className="overflow-hidden rounded-3xl bg-white shadow-lg ring-1 ring-slate-200">
@@ -130,6 +113,7 @@ export function LoginScreen() {
           onSubmit={handleSubmit}
           className="space-y-5 px-6 py-7"
         >
+          <input type="hidden" name="lang" value={lang} />
           <div>
             <label htmlFor="email" className="block text-sm font-bold">
               {t.emailLabel}
@@ -209,7 +193,11 @@ export function LoginScreen() {
           <div className="flex items-start justify-between gap-4 border-t border-slate-200 pt-4 text-xs text-slate-500">
             <p className="flex gap-2">
               <span className="mt-1.5 size-2 shrink-0 rounded-full bg-slate-400" />
-              {t.footer}
+              <span>
+                {t.footer}
+                <br />
+                {t.footerEn}
+              </span>
             </p>
             <span className="shrink-0 text-right font-mono text-[11px] leading-tight text-slate-400">
               HttpOnly

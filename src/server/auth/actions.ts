@@ -9,13 +9,16 @@ import { getCurrentUser } from "./session";
 export type LoginState = { message: string; email?: string };
 
 // One message for every failure, so responses never reveal whether an
-// account exists or why a sign-in was refused.
-const INVALID_MESSAGE =
-  "อีเมลหรือรหัสผ่านไม่ถูกต้อง / メールアドレスまたはパスワードが正しくありません";
+// account exists or why a sign-in was refused. English is always the second
+// language.
+const INVALID_MESSAGES = {
+  th: "อีเมลหรือรหัสผ่านไม่ถูกต้อง (Incorrect email or password)",
+  ja: "メールアドレスまたはパスワードが正しくありません (Incorrect email or password)",
+} as const;
 
 // The email is echoed back only so the form keeps what the user typed.
-const invalidLogin = (email: string): LoginState => ({
-  message: INVALID_MESSAGE,
+const invalidLogin = (email: string, lang: "th" | "ja"): LoginState => ({
+  message: INVALID_MESSAGES[lang],
   email,
 });
 
@@ -25,9 +28,10 @@ export async function login(
 ): Promise<LoginState> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
+  const lang = formData.get("lang") === "ja" ? "ja" : "th";
 
   if (!email || !password || email.length > 254 || password.length > 256) {
-    return invalidLogin(email.slice(0, 254));
+    return invalidLogin(email.slice(0, 254), lang);
   }
 
   const supabase = await createSupabaseServerClient();
@@ -42,7 +46,7 @@ export async function login(
       entityType: "auth",
       afterData: { email },
     });
-    return invalidLogin(email);
+    return invalidLogin(email, lang);
   }
 
   // A valid Supabase account is not enough: it needs an active staff profile.
@@ -54,7 +58,7 @@ export async function login(
       entityType: "auth",
       afterData: { email },
     });
-    return invalidLogin(email);
+    return invalidLogin(email, lang);
   }
 
   await writeAuditLog({
