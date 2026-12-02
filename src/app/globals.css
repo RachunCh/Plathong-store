@@ -1,1 +1,27 @@
 @import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-noto-thai), var(--font-noto-jp), ui-sans-serif,
+    system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+
+  --color-ink: #0f172a;
+  --color-ink-soft: #1e293b;
+  --color-surface: #f8fafc;
+  --color-line: #cbd5e1;
+  --color-accent: #4f46e5;
+  --color-accent-soft: #eef2ff;
+  --color-success: #10b981;
+}
+
+body {
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+
+/* Seigaiha (青海波) wave pattern used behind public/entry pages. */
+.bg-seigaiha {
+  background-color: #f1f5f9;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='28' viewBox='0 0 56 28'%3E%3Cg fill='%23f1f5f9' stroke='%23dbe3ee' stroke-width='1'%3E%3Cg id='r'%3E%3Ccircle cx='0' cy='0' r='14'/%3E%3Ccircle cx='0' cy='0' r='10'/%3E%3Ccircle cx='0' cy='0' r='6'/%3E%3C/g%3E%3Cuse href='%23r' x='28'/%3E%3Cuse href='%23r' x='56'/%3E%3Cuse href='%23r' x='14' y='14'/%3E%3Cuse href='%23r' x='42' y='14'/%3E%3Cuse href='%23r' y='28'/%3E%3Cuse href='%23r' x='28' y='28'/%3E%3Cuse href='%23r' x='56' y='28'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 56px 28px;
+}

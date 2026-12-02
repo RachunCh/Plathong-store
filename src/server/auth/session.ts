@@ -1,6 +1,7 @@
 import "server-only";
 
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { cache } from "react";
 import type { PermissionCode } from "@/db/seed/access-data";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -17,6 +18,9 @@ export class ForbiddenError extends Error {
 // Verifies the session with the Supabase Auth server (not just the cookie),
 // then loads the active profile. Memoized per request.
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+  // Session checks use time-based values (token expiry), which Next.js does not
+  // allow during prerendering; wait for a real request first.
+  await connection();
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) return null;
