@@ -42,9 +42,16 @@ export async function AppFrame({ children }: { children: React.ReactNode }) {
               {t.logout}
             </button>
           </form>
-          <p className="flex items-center gap-2 font-mono text-[11px] text-emerald-400">
-            <span className="size-1.5 rounded-full bg-emerald-400" />
-            Zero Client-Side Logic · RBAC
+          <p className="text-[11px] leading-relaxed text-slate-400">
+            © {new Date().getFullYear()} Plathong Asian Food
+            <br />
+            Developed by{" "}
+            <a
+              href="mailto:rachun.chom@gmail.com"
+              className="text-slate-300 underline-offset-2 hover:underline"
+            >
+              rachun.chom@gmail.com
+            </a>
           </p>
         </>
       }
