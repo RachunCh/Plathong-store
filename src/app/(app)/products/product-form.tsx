@@ -74,6 +74,8 @@ const text = {
       undo: "ยกเลิกการลบ (Undo)",
       empty: "ยังไม่มีรูป (No photo)",
       failed: "อ่านรูปไม่ได้ ลองรูปอื่น (Can't read this photo)",
+      view: "ดูรูปขนาดเต็ม (View photo)",
+      close: "ปิด (Close)",
     },
   },
   ja: {
@@ -110,6 +112,8 @@ const text = {
       undo: "元に戻す (Undo)",
       empty: "写真なし (No photo)",
       failed: "写真を読み込めません。別の写真をお試しください (Can't read this photo)",
+      view: "写真を拡大 (View photo)",
+      close: "閉じる (Close)",
     },
   },
 } as const;

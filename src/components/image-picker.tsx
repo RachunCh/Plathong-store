@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { buttonClasses } from "@/components/pill-button";
+import { ZoomableImage } from "@/components/zoomable-image";
 
 const MAX_SIDE = 800;
 
@@ -52,6 +53,8 @@ export function ImagePicker({
     undo: string;
     empty: string;
     failed: string;
+    view: string;
+    close: string;
   };
 }) {
   const inputId = useId();
@@ -92,8 +95,11 @@ export function ImagePicker({
     <div>
       <div className="grid aspect-square w-40 place-items-center overflow-hidden rounded-2xl border border-dashed border-slate-300 bg-slate-50">
         {shown ? (
-          // eslint-disable-next-line @next/next/no-img-element -- photos are already compressed, and may come from a local preview
-          <img src={shown} alt="" className="size-full object-cover" />
+          <ZoomableImage
+            src={shown}
+            labels={{ view: labels.view, close: labels.close }}
+            className="size-full"
+          />
         ) : (
           <span className="px-3 text-center text-xs text-slate-400">{labels.empty}</span>
         )}

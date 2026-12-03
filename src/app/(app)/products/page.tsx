@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { buttonClasses } from "@/components/pill-button";
 import { NoAccess } from "@/components/page-chrome";
+import { ZoomableImage } from "@/components/zoomable-image";
 import { hasPermission, requireUser } from "@/server/auth/session";
 import { listCategories } from "@/server/categories/service";
 import {
@@ -24,6 +25,8 @@ const text = {
     filter: "กรอง (Filter)",
     add: "+ เพิ่มสินค้า (Add product)",
     empty: "ไม่พบสินค้า (No products found)",
+    viewPhoto: "ดูรูปขนาดเต็ม (View photo)",
+    closePhoto: "ปิด (Close)",
     sku: "SKU",
     name: "ชื่อสินค้า (Name)",
     cat: "หมวดหมู่ (Category)",
@@ -50,6 +53,8 @@ const text = {
     filter: "絞り込み (Filter)",
     add: "+ 商品を追加 (Add product)",
     empty: "商品が見つかりません (No products found)",
+    viewPhoto: "写真を拡大 (View photo)",
+    closePhoto: "閉じる (Close)",
     sku: "SKU",
     name: "商品名 (Name)",
     cat: "カテゴリ (Category)",
@@ -182,8 +187,11 @@ export default async function ProductsPage({
                     <td className="px-3 py-2">
                       <div className="size-10 overflow-hidden rounded-lg bg-slate-100">
                         {row.imageUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element -- small thumbnail from the photo bucket
-                          <img src={row.imageUrl} alt="" loading="lazy" className="size-full object-cover" />
+                          <ZoomableImage
+                            src={row.imageUrl}
+                            labels={{ view: t.viewPhoto, close: t.closePhoto }}
+                            className="size-full"
+                          />
                         ) : null}
                       </div>
                     </td>
