@@ -54,3 +54,27 @@ typing the whole value.
   fields the popup renders (never restricted fields unless the user has the
   permission).
 
+## Feature structure (follow for every new screen)
+
+Tax rates and customer groups are the reference implementations
+(`src/server/tax-rates`, `src/server/customer-groups`, `src/app/(app)/...`).
+
+- **`src/server/<feature>/schema.ts`**: zod validation. Error messages are codes
+  from `src/server/messages.ts`, never raw text.
+- **`service.ts`**: database logic and business rules only (no Next.js imports),
+  returning `{ ok: true, ... }` or `{ ok: false, error }`. Keep it testable on its
+  own against a temporary Postgres.
+- **`actions.ts`** (`"use server"`): start with `guard(permission)` from
+  `action-helpers.ts`, validate, call the service, write an audit log
+  (`writeAuditLog`, with before/after), then `revalidatePath`. Return a
+  `FormState`; echo the submitted `values` on error so the form keeps them (never
+  passwords).
+- **Pages** (`src/app/(app)/<feature>/page.tsx`): call `requireUser()` and check
+  `hasPermission`, showing `<NoAccess>` otherwise. The layout and menu are not an
+  access check. Pass only the fields a client form renders.
+- **Text:** the user's language (Thai or Japanese) first, English always second.
+  Server-rendered pages hold their own text; do not import helper functions from a
+  `"use client"` file into a server component.
+- **Money and tax:** prices are tax-included whole yen and never zero; a tax rate's
+  percentage is locked once products use it.
+
