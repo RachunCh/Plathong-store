@@ -103,7 +103,6 @@ export function TaxRateForm({ lang, rate }: { lang: Lang; rate?: TaxRateView }) 
         />
         <SubmitButton
           variant={rate ? "primary" : "success"}
-          icon={rate ? "save" : "plus"}
           pendingLabel={t.pending}
         >
           {rate ? t.save : t.add}

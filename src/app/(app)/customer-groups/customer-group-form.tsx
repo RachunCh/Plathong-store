@@ -66,7 +66,7 @@ export function CustomerGroupForm({ lang }: { lang: Lang }) {
           required
           maxLength={60}
         />
-        <SubmitButton variant="success" icon="plus" pendingLabel={t.pending} className="mt-6">
+        <SubmitButton variant="success" pendingLabel={t.pending} className="mt-6">
           {t.add}
         </SubmitButton>
       </div>
@@ -105,7 +105,7 @@ export function CustomerGroupRow({
             required
             maxLength={60}
           />
-          <SubmitButton icon="save" pendingLabel={t.pending} className="mt-6">
+          <SubmitButton pendingLabel={t.pending} className="mt-6">
             {t.save}
           </SubmitButton>
         </form>
@@ -122,8 +122,6 @@ export function CustomerGroupRow({
           <input type="hidden" name="id" value={group.id} />
           <SubmitButton
             variant="danger"
-            icon="trash"
-            compact
             pendingLabel={t.deleting}
             disabled={blocked}
           >

@@ -4,10 +4,8 @@ import { useFormStatus } from "react-dom";
 import { useId } from "react";
 import { InfoTip } from "@/components/info-tip";
 import {
-  PillContent,
-  type PillIconName,
-  type PillVariant,
-  pillClasses,
+  type ButtonVariant,
+  buttonClasses,
 } from "@/components/pill-button";
 import type { FormState } from "@/server/action-state";
 
@@ -38,7 +36,7 @@ export function TextField({ name, label, error, hint, info, className, ...input 
         name={name}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
-        className={`mt-1 h-11 w-full rounded-xl border bg-white px-3 outline-none transition read-only:bg-slate-100 read-only:text-slate-500 focus:ring-4 ${
+        className={`mt-1 h-10 w-full rounded-xl border bg-white px-3 outline-none transition read-only:bg-slate-100 read-only:text-slate-500 focus:ring-4 ${
           error
             ? "border-red-400 focus:border-red-500 focus:ring-red-500/15"
             : "border-line focus:border-accent focus:ring-accent/15"
@@ -84,33 +82,24 @@ export function SubmitButton({
   children,
   pendingLabel,
   variant = "primary",
-  icon,
   disabled,
   className = "",
-  compact = false,
 }: {
   children: React.ReactNode;
   pendingLabel: string;
-  variant?: PillVariant;
-  icon: PillIconName;
+  variant?: ButtonVariant;
   disabled?: boolean;
   className?: string;
-  // Shows only the round icon on small screens (the label stays for screen readers).
-  compact?: boolean;
 }) {
   const { pending } = useFormStatus();
-  const label = pending ? pendingLabel : children;
 
   return (
     <button
       type="submit"
       disabled={pending || disabled}
-      aria-label={compact && typeof children === "string" ? children : undefined}
-      className={pillClasses(variant, { compact, extra: className })}
+      className={buttonClasses(variant, className)}
     >
-      <PillContent icon={icon} variant={variant} hideLabelOnMobile={compact}>
-        {label}
-      </PillContent>
+      {pending ? pendingLabel : children}
     </button>
   );
 }

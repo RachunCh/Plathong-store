@@ -47,6 +47,32 @@ export function pillClasses(
     .join(" ");
 }
 
+// Compact rounded-rectangle button for forms (Add, Save, Delete): a soft
+// top-to-bottom gradient, a thin inner highlight and a small shadow, with plain
+// bold text. The colors keep their meaning: success = add, primary = save,
+// danger = delete. Log in / log out use the pill style above instead.
+export type ButtonVariant = "primary" | "success" | "danger";
+
+const SOLID: Record<ButtonVariant, string> = {
+  primary: "bg-gradient-to-b from-indigo-500 to-indigo-600",
+  success: "bg-gradient-to-b from-emerald-500 to-emerald-600",
+  danger: "bg-gradient-to-b from-red-500 to-red-600",
+};
+
+export function buttonClasses(variant: ButtonVariant, extra = "") {
+  return [
+    "inline-flex h-10 shrink-0 items-center justify-center rounded-xl px-4 text-sm font-semibold text-white",
+    "ring-1 ring-inset ring-white/15",
+    "shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_1px_2px_rgba(15,23,42,0.3)]",
+    "transition hover:brightness-110 active:translate-y-px active:shadow-none",
+    "disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:brightness-100",
+    SOLID[variant],
+    extra,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 export function PillContent({
   icon,
   variant,

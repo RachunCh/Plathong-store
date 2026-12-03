@@ -80,11 +80,12 @@ Tax rates and customer groups are the reference implementations
   `src/app/(app)/nav.ts` (shown in the ⓘ icon next to the page title), and longer
   field or button hints use `<InfoTip>` (`src/components/info-tip.tsx`) or the
   `info` prop of `TextField`. Keep only short labels and validation errors visible.
-- **Buttons:** every button uses the pill style (round white icon cap, glossy colored
-  body, bold white text) from `src/components/pill-button.tsx`: use `SubmitButton`
-  in forms, or `pillClasses` + `PillContent` for links and other buttons. Colors
-  carry meaning: `success` (green) for add, `primary` (indigo) for save and log in,
-  `danger` (red) for delete, `dark` for log out. Do not hand-style new buttons.
+- **Buttons:** Log in and Log out use the pill style (round white icon cap, glossy
+  colored body) via `pillClasses` + `PillContent`. All other buttons are compact
+  rounded rectangles with a soft gradient, from `buttonClasses` in
+  `src/components/pill-button.tsx` (use `SubmitButton` in forms). Colors carry
+  meaning: `success` (green) for add, `primary` (indigo) for save, `danger` (red)
+  for delete. Buttons and inputs are 40px tall. Do not hand-style new buttons.
 - **Money and tax:** prices are tax-included whole yen and never zero; a tax rate's
   percentage is locked once products use it.
 
