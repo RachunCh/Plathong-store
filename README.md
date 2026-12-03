@@ -70,19 +70,38 @@ check. Login, failed login, and logout are written to `audit_logs`.
    users to sign up". Staff accounts are created by an Owner only.
 2. In Supabase → **Authentication → Sessions**, set an **inactivity timeout**
    (Pro plan) so idle staff are signed out automatically.
-3. Add `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (and `SUPABASE_SECRET_KEY`
-   locally) to `.env.local`; add the first two to Vercel (see `.env.example`).
+3. Add `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY` to
+   `.env.local` and to Vercel (see `.env.example`; mark the secret key Sensitive).
 4. Create the first Owner (prompts for email, name, and a hidden password):
 
 ```bash
 npm run db:create-owner
 ```
 
+5. Create the storage bucket for product photos (public bucket
+   `product-images`, 2 MB limit, JPG/PNG/WebP only; safe to re-run):
+
+```bash
+npm run db:setup-storage
+```
+
+## Products
+
+`/products` lists products with live search suggestions (name in Thai or
+Japanese, SKU, or barcode; ignores case, spaces, and full-width characters). Each
+product has a tax-included standard price and an optional special price for each
+customer group; an empty group price means the standard price. Creating a product
+records its opening quantity as a "stock in" movement. Products are deactivated,
+never deleted. Photos are shrunk to 800 px in the browser before upload, checked on
+the server by file signature (JPG/PNG/WebP, max 2 MB), and stored in the public
+`product-images` bucket. Stock in and adjustments are not built yet.
+
 ## Current status
 
 The repository contains the application foundation, the user/role/permission/audit
-database schema, and staff login with route protection. Retail workflows
-(products, tax, sales, orders) have not yet been implemented.
+database schema, staff login with route protection, and screens for tax rates,
+customer groups, categories, and products (with photos and opening stock).
+Customers, stock adjustments, POS, and orders have not yet been implemented.
 
 Business rules and sensitive values (including prices and tax calculations)
 must remain on the server. Protect internal operations with

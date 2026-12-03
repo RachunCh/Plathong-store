@@ -44,6 +44,11 @@ export async function proxy(request: NextRequest) {
   if (!isAuthenticated && !isPublic) redirectTo = "/login";
   if (isAuthenticated && path === "/login") redirectTo = "/dashboard";
 
+  // API calls get a plain 401 instead of a redirect to the login page.
+  if (redirectTo === "/login" && path.startsWith("/api/")) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+
   if (redirectTo) {
     const redirect = NextResponse.redirect(new URL(redirectTo, request.url));
     // Keep any refreshed session cookies and no-cache headers.

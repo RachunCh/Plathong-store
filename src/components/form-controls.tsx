@@ -16,9 +16,11 @@ type TextFieldProps = Omit<React.ComponentProps<"input">, "id" | "name"> & {
   hint?: string;
   // Longer help text, shown in an info icon beside the label.
   info?: string;
+  // Short text shown inside the left edge of the field, e.g. "¥".
+  prefix?: string;
 };
 
-export function TextField({ name, label, error, hint, info, className, ...input }: TextFieldProps) {
+export function TextField({ name, label, error, hint, info, prefix, className, ...input }: TextFieldProps) {
   const id = useId();
   const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
 
@@ -30,18 +32,27 @@ export function TextField({ name, label, error, hint, info, className, ...input 
         </label>
         {info ? <InfoTip text={info} /> : null}
       </div>
-      <input
-        {...input}
-        id={id}
-        name={name}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy}
-        className={`mt-1 h-10 w-full rounded-xl border bg-white px-3 outline-none transition read-only:bg-slate-100 read-only:text-slate-500 focus:ring-4 ${
-          error
-            ? "border-red-400 focus:border-red-500 focus:ring-red-500/15"
-            : "border-line focus:border-accent focus:ring-accent/15"
-        }`}
-      />
+      <div className="relative mt-1">
+        {prefix ? (
+          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-500">
+            {prefix}
+          </span>
+        ) : null}
+        <input
+          {...input}
+          id={id}
+          name={name}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
+          className={`h-10 w-full rounded-xl border bg-white outline-none transition read-only:bg-slate-100 read-only:text-slate-500 focus:ring-4 ${
+            prefix ? "pl-7 pr-3" : "px-3"
+          } ${
+            error
+              ? "border-red-400 focus:border-red-500 focus:ring-red-500/15"
+              : "border-line focus:border-accent focus:ring-accent/15"
+          }`}
+        />
+      </div>
       {error ? (
         <p id={`${id}-error`} className="mt-1 text-xs text-red-600">
           {error}
@@ -51,6 +62,58 @@ export function TextField({ name, label, error, hint, info, className, ...input 
           {hint}
         </p>
       ) : null}
+    </div>
+  );
+}
+
+export function SelectField({
+  name,
+  label,
+  options,
+  defaultValue,
+  error,
+  info,
+  required,
+  className,
+}: {
+  name: string;
+  label: string;
+  options: { value: string; label: string }[];
+  defaultValue?: string;
+  error?: string;
+  info?: string;
+  required?: boolean;
+  className?: string;
+}) {
+  const id = useId();
+
+  return (
+    <div className={className}>
+      <div className="flex items-center gap-1.5">
+        <label htmlFor={id} className="block text-sm font-semibold">
+          {label}
+        </label>
+        {info ? <InfoTip text={info} /> : null}
+      </div>
+      <select
+        id={id}
+        name={name}
+        defaultValue={defaultValue}
+        required={required}
+        aria-invalid={error ? true : undefined}
+        className={`mt-1 h-10 w-full rounded-xl border bg-white px-3 outline-none transition focus:ring-4 ${
+          error
+            ? "border-red-400 focus:border-red-500 focus:ring-red-500/15"
+            : "border-line focus:border-accent focus:ring-accent/15"
+        }`}
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      {error ? <p className="mt-1 text-xs text-red-600">{error}</p> : null}
     </div>
   );
 }

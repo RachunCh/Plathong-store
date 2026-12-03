@@ -1,0 +1,322 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState, useState } from "react";
+import {
+  CheckboxField,
+  FormStatus,
+  SelectField,
+  SubmitButton,
+  TextField,
+} from "@/components/form-controls";
+import { ImagePicker } from "@/components/image-picker";
+import { InfoTip } from "@/components/info-tip";
+import { buttonClasses } from "@/components/pill-button";
+import type { Lang } from "@/lib/language";
+import { initialFormState } from "@/server/action-state";
+import { saveProduct } from "@/server/products/actions";
+
+export type ProductFormProduct = {
+  id: string;
+  sku: string;
+  barcode: string | null;
+  nameTh: string;
+  nameJa: string;
+  categoryId: string | null;
+  taxRateId: string;
+  standardPrice: number;
+  stockQuantity: number;
+  lowStockThreshold: number;
+  isActive: boolean;
+  imageUrl: string | null;
+  groupPrices: Record<string, number>;
+};
+
+export type ProductFormOptions = {
+  categories: { id: string; nameTh: string; nameJa: string; isActive: boolean }[];
+  taxRates: { id: string; nameTh: string; nameJa: string; ratePercentage: string; isActive: boolean }[];
+  groups: { id: string; name: string }[];
+};
+
+// The user's language first; English is always the second language.
+const text = {
+  th: {
+    sku: "รหัสสินค้า SKU (Product code)",
+    barcode: "บาร์โค้ด (Barcode)",
+    nameTh: "ชื่อภาษาไทย (Thai name)",
+    nameJa: "ชื่อภาษาญี่ปุ่น (Japanese name)",
+    category: "หมวดหมู่ (Category)",
+    noCategory: "— ไม่ระบุ (None) —",
+    tax: "อัตราภาษี (Tax rate)",
+    price: "ราคามาตรฐาน รวมภาษี (Standard price, tax included)",
+    lowStock: "แจ้งเตือนสต็อกต่ำเมื่อเหลือ (Low-stock alert at)",
+    quantity: "จำนวนเริ่มต้น (Opening quantity)",
+    stock: "สต็อกปัจจุบัน (Current stock)",
+    active: "เปิดขายสินค้านี้ (Active)",
+    groupsTitle: "ราคาพิเศษตามกลุ่มลูกค้า (Special prices by group)",
+    noGroups: "ยังไม่มีกลุ่มลูกค้า (No customer groups yet)",
+    save: "บันทึก (Save)",
+    add: "เพิ่มสินค้า (Add product)",
+    pending: "กำลังบันทึก… (Saving…)",
+    cancel: "ยกเลิก (Cancel)",
+    inactiveRate: " (ปิดใช้งาน)",
+    infoSku: "รหัสสินค้าต้องไม่ซ้ำกัน ตัวพิมพ์เล็กจะถูกแปลงเป็นพิมพ์ใหญ่ (SKU must be unique; lowercase becomes uppercase)",
+    infoBarcode: "ไม่บังคับ หนึ่งสินค้ามีได้หนึ่งบาร์โค้ด และต้องไม่ซ้ำกัน (Optional; one per product, must be unique)",
+    infoTax: "ราคาทุกรายการรวมภาษีแล้ว ระบบจะแยกภาษีตามอัตรานี้ตอนออกใบเสร็จ (Prices include tax; tax is extracted at this rate on receipts)",
+    infoPrice: "ต้องมากกว่า ¥0 สินค้าฟรีใช้โหมด 'ฟรี' ตอนขาย ไม่ใช่ราคา 0 (Must be above ¥0; free items use the Free mode at sale)",
+    infoQuantity: "บันทึกเป็นรายการ 'รับสินค้าเข้า' ในประวัติสต็อก (Recorded as a 'stock in' in the stock history)",
+    infoStock: "การปรับสต็อกจะเพิ่มในหน้าสต็อกภายหลัง (Stock adjustments will be added in the stock screen)",
+    infoGroups: "ปล่อยว่างไว้ = ใช้ราคามาตรฐาน ลูกค้าทั่วไปที่ไม่มีโปรไฟล์ใช้ราคามาตรฐานเสมอ (Leave empty to use the standard price; guests always pay the standard price)",
+    photo: {
+      choose: "เลือกรูป (Choose photo)",
+      change: "เปลี่ยนรูป (Change)",
+      remove: "ลบรูป (Remove)",
+      undo: "ยกเลิกการลบ (Undo)",
+      empty: "ยังไม่มีรูป (No photo)",
+      failed: "อ่านรูปไม่ได้ ลองรูปอื่น (Can't read this photo)",
+    },
+  },
+  ja: {
+    sku: "商品コード SKU (Product code)",
+    barcode: "バーコード (Barcode)",
+    nameTh: "タイ語名 (Thai name)",
+    nameJa: "日本語名 (Japanese name)",
+    category: "カテゴリ (Category)",
+    noCategory: "— なし (None) —",
+    tax: "税率 (Tax rate)",
+    price: "標準価格・税込 (Standard price, tax included)",
+    lowStock: "在庫僅少の通知数量 (Low-stock alert at)",
+    quantity: "初期数量 (Opening quantity)",
+    stock: "現在の在庫 (Current stock)",
+    active: "この商品を販売する (Active)",
+    groupsTitle: "顧客グループ別の特別価格 (Special prices by group)",
+    noGroups: "顧客グループはまだありません (No customer groups yet)",
+    save: "保存 (Save)",
+    add: "商品を追加 (Add product)",
+    pending: "保存中… (Saving…)",
+    cancel: "キャンセル (Cancel)",
+    inactiveRate: "（無効）",
+    infoSku: "SKUは重複できません。小文字は大文字に変換されます (SKU must be unique; lowercase becomes uppercase)",
+    infoBarcode: "任意。1商品につき1つで、重複できません (Optional; one per product, must be unique)",
+    infoTax: "価格はすべて税込です。レシートではこの税率で税額を算出します (Prices include tax; tax is extracted at this rate on receipts)",
+    infoPrice: "0円より大きい金額。無償提供は販売時の「無償」モードを使用します (Must be above ¥0; free items use the Free mode at sale)",
+    infoQuantity: "在庫履歴に「入庫」として記録されます (Recorded as a 'stock in' in the stock history)",
+    infoStock: "在庫調整は今後、在庫画面に追加されます (Stock adjustments will be added in the stock screen)",
+    infoGroups: "空欄の場合は標準価格が適用されます。顧客登録のないゲストは常に標準価格です (Leave empty to use the standard price; guests always pay the standard price)",
+    photo: {
+      choose: "写真を選択 (Choose photo)",
+      change: "変更 (Change)",
+      remove: "削除 (Remove)",
+      undo: "元に戻す (Undo)",
+      empty: "写真なし (No photo)",
+      failed: "写真を読み込めません。別の写真をお試しください (Can't read this photo)",
+    },
+  },
+} as const;
+
+export function ProductForm({
+  lang,
+  product,
+  options,
+  canEditPrices,
+}: {
+  lang: Lang;
+  product?: ProductFormProduct;
+  options: ProductFormOptions;
+  canEditPrices: boolean;
+}) {
+  const t = text[lang];
+  const [state, formAction] = useActionState(saveProduct, initialFormState);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imageRemoved, setImageRemoved] = useState(false);
+
+  // After an error the server sends back what was typed; remount the fields so
+  // they show it (the form is otherwise reset after every submit).
+  const fieldsKey = JSON.stringify(state.values);
+  const v = (name: string, fallback: string) => state.values[name] ?? fallback;
+  const name = (item: { nameTh: string; nameJa: string }) =>
+    lang === "th" ? item.nameTh : item.nameJa;
+
+  function submit(formData: FormData) {
+    if (imageFile) formData.set("image", imageFile);
+    else formData.delete("image");
+    if (imageRemoved) formData.set("removeImage", "on");
+    formAction(formData);
+  }
+
+  return (
+    <form action={submit} className="space-y-6">
+      {product ? <input type="hidden" name="id" value={product.id} /> : null}
+
+      <div className="grid gap-6 rounded-2xl border border-slate-200 bg-white p-5 lg:grid-cols-[10rem_1fr]">
+        <ImagePicker
+          currentUrl={product?.imageUrl ?? null}
+          file={imageFile}
+          removed={imageRemoved}
+          onFileChange={setImageFile}
+          onRemovedChange={setImageRemoved}
+          error={state.fieldErrors.image}
+          labels={t.photo}
+        />
+
+        <div key={fieldsKey} className="grid gap-4 sm:grid-cols-2">
+          <TextField
+            name="sku"
+            label={t.sku}
+            info={t.infoSku}
+            defaultValue={v("sku", product?.sku ?? "")}
+            error={state.fieldErrors.sku}
+            required
+            maxLength={40}
+            autoCapitalize="characters"
+          />
+          <TextField
+            name="barcode"
+            label={t.barcode}
+            info={t.infoBarcode}
+            inputMode="numeric"
+            defaultValue={v("barcode", product?.barcode ?? "")}
+            error={state.fieldErrors.barcode}
+            maxLength={32}
+          />
+          <TextField
+            name="nameTh"
+            label={t.nameTh}
+            defaultValue={v("nameTh", product?.nameTh ?? "")}
+            error={state.fieldErrors.nameTh}
+            required
+            maxLength={200}
+          />
+          <TextField
+            name="nameJa"
+            label={t.nameJa}
+            defaultValue={v("nameJa", product?.nameJa ?? "")}
+            error={state.fieldErrors.nameJa}
+            required
+            maxLength={200}
+          />
+          <SelectField
+            name="categoryId"
+            label={t.category}
+            defaultValue={v("categoryId", product?.categoryId ?? "")}
+            error={state.fieldErrors.categoryId}
+            options={[
+              { value: "", label: t.noCategory },
+              ...options.categories
+                .filter((c) => c.isActive || c.id === product?.categoryId)
+                .map((c) => ({
+                  value: c.id,
+                  label: name(c) + (c.isActive ? "" : t.inactiveRate),
+                })),
+            ]}
+          />
+          <SelectField
+            name="taxRateId"
+            label={t.tax}
+            info={t.infoTax}
+            required
+            defaultValue={v("taxRateId", product?.taxRateId ?? options.taxRates.find((r) => r.isActive)?.id ?? "")}
+            error={state.fieldErrors.taxRateId}
+            options={options.taxRates
+              .filter((r) => r.isActive || r.id === product?.taxRateId)
+              .map((r) => ({
+                value: r.id,
+                label: `${name(r)}${r.isActive ? "" : t.inactiveRate}`,
+              }))}
+          />
+          <TextField
+            name="standardPrice"
+            label={t.price}
+            info={t.infoPrice}
+            prefix="¥"
+            inputMode="numeric"
+            defaultValue={v("standardPrice", product ? String(product.standardPrice) : "")}
+            error={state.fieldErrors.standardPrice}
+            readOnly={!canEditPrices}
+            required
+          />
+          <TextField
+            name="lowStockThreshold"
+            label={t.lowStock}
+            inputMode="numeric"
+            defaultValue={v("lowStockThreshold", product ? String(product.lowStockThreshold) : "0")}
+            error={state.fieldErrors.lowStockThreshold}
+          />
+          {product ? (
+            <TextField
+              name="stockShown"
+              label={t.stock}
+              info={t.infoStock}
+              defaultValue={String(product.stockQuantity)}
+              readOnly
+              tabIndex={-1}
+            />
+          ) : (
+            <TextField
+              name="quantity"
+              label={t.quantity}
+              info={t.infoQuantity}
+              inputMode="numeric"
+              defaultValue={v("quantity", "0")}
+              error={state.fieldErrors.quantity}
+            />
+          )}
+          <div className="flex items-end pb-2">
+            <CheckboxField
+              name="isActive"
+              label={t.active}
+              defaultChecked={
+                state.values.isActive !== undefined
+                  ? state.values.isActive === "on"
+                  : product
+                    ? product.isActive
+                    : true
+              }
+            />
+          </div>
+        </div>
+      </div>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5">
+        <div className="mb-3 flex items-center gap-2">
+          <h2 className="font-bold">{t.groupsTitle}</h2>
+          <InfoTip text={t.infoGroups} />
+        </div>
+        {options.groups.length === 0 ? (
+          <p className="text-sm text-slate-500">{t.noGroups}</p>
+        ) : (
+          <div key={fieldsKey} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {options.groups.map((group) => (
+              <TextField
+                key={group.id}
+                name={`groupPrice:${group.id}`}
+                label={group.name}
+                prefix="¥"
+                inputMode="numeric"
+                placeholder={canEditPrices ? "—" : undefined}
+                defaultValue={v(
+                  `groupPrice:${group.id}`,
+                  product?.groupPrices[group.id] !== undefined
+                    ? String(product.groupPrices[group.id])
+                    : "",
+                )}
+                error={state.fieldErrors[`groupPrice:${group.id}`]}
+                readOnly={!canEditPrices}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <SubmitButton variant={product ? "primary" : "success"} pendingLabel={t.pending}>
+          {product ? t.save : t.add}
+        </SubmitButton>
+        <Link href="/products" className={buttonClasses("neutral")}>
+          {t.cancel}
+        </Link>
+        <FormStatus state={state} />
+      </div>
+    </form>
+  );
+}

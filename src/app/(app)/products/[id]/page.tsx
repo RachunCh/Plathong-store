@@ -1,0 +1,52 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { z } from "zod";
+import { NoAccess } from "@/components/page-chrome";
+import { hasPermission, requireUser } from "@/server/auth/session";
+import { getFormOptions, getProduct } from "@/server/products/service";
+import { ProductForm } from "../product-form";
+
+export const metadata: Metadata = { title: "Edit product" };
+
+export default async function EditProductPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const user = await requireUser();
+  const lang = user.preferredLanguage;
+  if (!hasPermission(user, "product.manage")) return <NoAccess lang={lang} />;
+
+  const { id } = await params;
+  if (!z.uuid().safeParse(id).success) notFound();
+
+  const [product, options] = await Promise.all([getProduct(id), getFormOptions()]);
+  if (!product) notFound();
+
+  // Only what the form shows is sent to the browser.
+  const formProduct = {
+    id: product.id,
+    sku: product.sku,
+    barcode: product.barcode,
+    nameTh: product.nameTh,
+    nameJa: product.nameJa,
+    categoryId: product.categoryId,
+    taxRateId: product.taxRateId,
+    standardPrice: product.standardPrice,
+    stockQuantity: product.stockQuantity,
+    lowStockThreshold: product.lowStockThreshold,
+    isActive: product.isActive,
+    imageUrl: product.imageUrl,
+    groupPrices: product.groupPrices,
+  };
+
+  return (
+    <ProductForm
+      key={product.updatedAt}
+      lang={lang}
+      product={formProduct}
+      options={options}
+      canEditPrices={hasPermission(user, "product.price.edit")}
+    />
+  );
+}

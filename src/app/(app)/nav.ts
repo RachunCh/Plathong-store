@@ -31,7 +31,32 @@ const NAV: NavDefinition[] = [
     },
   },
   { href: "/pos", th: "ขายหน้าร้าน", ja: "店頭販売", en: "POS", permission: "sale.create", available: false },
-  { href: "/products", th: "สินค้าและสต็อก", ja: "商品・在庫", en: "Products & Stock", permission: "product.view", available: false },
+  {
+    href: "/products",
+    th: "สินค้า",
+    ja: "商品",
+    en: "Products",
+    permission: "product.view",
+    available: true,
+    info: {
+      th: "ราคาทุกรายการเป็นราคารวมภาษี แต่ละสินค้ามีราคามาตรฐาน และตั้งราคาพิเศษให้แต่ละกลุ่มลูกค้าได้ (ถ้าไม่ตั้ง จะใช้ราคามาตรฐาน) พิมพ์ในช่องค้นหาเพื่อดูคำแนะนำ",
+      ja: "価格はすべて税込です。各商品に標準価格があり、顧客グループごとに特別価格を設定できます（未設定は標準価格）。検索欄に入力すると候補が表示されます。",
+      en: "All prices include tax. Each product has a standard price and an optional special price per customer group (empty means the standard price). Type in the search box to see suggestions.",
+    },
+  },
+  {
+    href: "/categories",
+    th: "หมวดหมู่สินค้า",
+    ja: "商品カテゴリ",
+    en: "Categories",
+    permission: "product.manage",
+    available: true,
+    info: {
+      th: "หมวดหมู่เป็นรายการเดียว (ไม่ซ้อนกัน) ชื่อไทยและญี่ปุ่นต้องไม่ซ้ำ ปิดใช้งานแทนการลบ เพื่อให้สินค้าเดิมยังอยู่",
+      ja: "カテゴリは1階層です。タイ語名・日本語名は重複できません。削除ではなく無効にすると、既存の商品はそのまま残ります。",
+      en: "A flat list (no nesting). Thai and Japanese names must be unique. Deactivate instead of deleting so existing products keep their category.",
+    },
+  },
   { href: "/customers", th: "ลูกค้า", ja: "顧客", en: "Customers", permission: "customer.view", available: false },
   {
     href: "/customer-groups",

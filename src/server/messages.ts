@@ -56,6 +56,56 @@ export const MESSAGES = {
     ja: "入力内容が正しくありません",
     en: "Invalid input",
   },
+  duplicate_sku: {
+    th: "มีรหัสสินค้า (SKU) นี้อยู่แล้ว",
+    ja: "このSKUはすでに登録されています",
+    en: "This SKU already exists",
+  },
+  duplicate_barcode: {
+    th: "มีบาร์โค้ดนี้อยู่แล้ว",
+    ja: "このバーコードはすでに登録されています",
+    en: "This barcode already exists",
+  },
+  invalid_sku: {
+    th: "SKU ห้ามมีช่องว่าง (ใช้ตัวอักษร ตัวเลข - _ . /)",
+    ja: "SKUに空白は使えません（英数字と - _ . /）",
+    en: "SKU can't contain spaces (letters, numbers and - _ . / only)",
+  },
+  invalid_barcode: {
+    th: "บาร์โค้ดใช้ได้เฉพาะตัวอักษรและตัวเลข",
+    ja: "バーコードは英数字のみ使用できます",
+    en: "Barcode can contain letters and numbers only",
+  },
+  invalid_price: {
+    th: "ราคาต้องเป็นเยนเต็มหน่วย และมากกว่า ¥0",
+    ja: "価格は0円より大きい整数で入力してください",
+    en: "Price must be a whole yen amount above ¥0",
+  },
+  invalid_quantity: {
+    th: "จำนวนต้องเป็นเลขจำนวนเต็ม 0 ขึ้นไป",
+    ja: "数量は0以上の整数で入力してください",
+    en: "Quantity must be a whole number, 0 or more",
+  },
+  invalid_image: {
+    th: "รูปภาพต้องเป็นไฟล์ JPG, PNG หรือ WebP",
+    ja: "画像はJPG・PNG・WebPのみ使用できます",
+    en: "The photo must be a JPG, PNG or WebP file",
+  },
+  image_too_large: {
+    th: "รูปภาพใหญ่เกิน 2 MB",
+    ja: "画像のサイズが2MBを超えています",
+    en: "The photo is larger than 2 MB",
+  },
+  image_upload_failed: {
+    th: "อัปโหลดรูปภาพไม่สำเร็จ กรุณาลองใหม่",
+    ja: "画像のアップロードに失敗しました。もう一度お試しください",
+    en: "Photo upload failed. Please try again.",
+  },
+  invalid_reference: {
+    th: "หมวดหมู่หรืออัตราภาษีที่เลือกไม่ถูกต้อง",
+    ja: "選択したカテゴリまたは税率が正しくありません",
+    en: "The selected category or tax rate is not valid",
+  },
   saved: { th: "บันทึกแล้ว", ja: "保存しました", en: "Saved" },
   deleted: { th: "ลบแล้ว", ja: "削除しました", en: "Deleted" },
   unexpected: {

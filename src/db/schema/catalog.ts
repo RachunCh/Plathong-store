@@ -9,6 +9,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { userProfiles } from "./access";
@@ -42,14 +43,25 @@ export const taxRates = pgTable(
   ],
 ).enableRLS();
 
-export const categories = pgTable("categories", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  nameTh: text("name_th").notNull(),
-  nameJa: text("name_ja").notNull(),
-  sortOrder: integer("sort_order").notNull().default(0),
-  isActive: boolean("is_active").notNull().default(true),
-  ...timestamps,
-}).enableRLS();
+export const categories = pgTable(
+  "categories",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    nameTh: text("name_th").notNull(),
+    nameJa: text("name_ja").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    isActive: boolean("is_active").notNull().default(true),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("categories_name_th_lower_idx").on(sql`lower(${table.nameTh})`),
+    uniqueIndex("categories_name_ja_lower_idx").on(sql`lower(${table.nameJa})`),
+    check(
+      "categories_names_check",
+      sql`length(trim(${table.nameTh})) > 0 and length(trim(${table.nameJa})) > 0`,
+    ),
+  ],
+).enableRLS();
 
 export const products = pgTable(
   "products",
@@ -69,6 +81,8 @@ export const products = pgTable(
     // Tax-included, always above zero: free items use the explicit free sale
     // mode, never a zero price.
     standardPrice: integer("standard_price").notNull(),
+    // Path of the photo inside the public `product-images` storage bucket.
+    imagePath: text("image_path"),
     // Kept in step with `stock_movements` inside one transaction.
     stockQuantity: integer("stock_quantity").notNull().default(0),
     lowStockThreshold: integer("low_stock_threshold").notNull().default(0),

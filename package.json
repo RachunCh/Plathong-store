@@ -10,7 +10,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx --env-file=.env.local src/db/seed/index.ts",
-    "db:create-owner": "tsx --env-file=.env.local src/db/seed/owner.ts"
+    "db:create-owner": "tsx --env-file=.env.local src/db/seed/owner.ts",
+    "db:setup-storage": "tsx --env-file=.env.local src/db/seed/storage.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

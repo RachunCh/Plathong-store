@@ -1,0 +1,175 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import type { FormState } from "@/server/action-state";
+import { errorState, guard } from "@/server/action-helpers";
+import { writeAuditLog } from "@/server/audit";
+import { hasPermission } from "@/server/auth/session";
+import { fieldErrorsFromIssues, text } from "@/server/messages";
+import { deleteProductImage, uploadProductImage } from "@/server/storage";
+import { checkImage } from "./image";
+import {
+  openingQuantitySchema,
+  parseGroupPrices,
+  productSchema,
+} from "./schema";
+import { createProduct, updateProduct } from "./service";
+
+const field = (formData: FormData, name: string, max: number) =>
+  String(formData.get(name) ?? "").slice(0, max);
+
+// Creates a product, or updates one when the form includes its id. On success
+// it redirects to the product list.
+export async function saveProduct(
+  _previousState: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const { user, denied } = await guard("product.manage");
+  if (denied) return denied;
+  const lang = user.preferredLanguage;
+
+  const idValue = formData.get("id");
+  const id = typeof idValue === "string" && idValue ? idValue : null;
+  if (id && !z.uuid().safeParse(id).success) {
+    return errorState(lang, "not_found");
+  }
+
+  // Prices are a separate permission: without it a product can be edited but its
+  // prices are kept, and a new product can't be created at all.
+  const canEditPrices = hasPermission(user, "product.price.edit");
+  if (!id && !canEditPrices) return errorState(lang, "no_permission");
+
+  const submitted: Record<string, string> = {
+    sku: field(formData, "sku", 100),
+    barcode: field(formData, "barcode", 100),
+    nameTh: field(formData, "nameTh", 400),
+    nameJa: field(formData, "nameJa", 400),
+    categoryId: field(formData, "categoryId", 60),
+    taxRateId: field(formData, "taxRateId", 60),
+    standardPrice: field(formData, "standardPrice", 20),
+    lowStockThreshold: field(formData, "lowStockThreshold", 20),
+    quantity: field(formData, "quantity", 20),
+    isActive: formData.get("isActive") === "on" ? "on" : "off",
+  };
+  for (const [key, value] of formData.entries()) {
+    if (key.startsWith("groupPrice:") && typeof value === "string") {
+      submitted[key] = value.slice(0, 20);
+    }
+  }
+
+  const fieldErrors: Record<string, string> = {};
+
+  const parsed = productSchema.safeParse({
+    ...submitted,
+    standardPrice: canEditPrices ? submitted.standardPrice : "1",
+    isActive: submitted.isActive === "on",
+  });
+  if (!parsed.success) {
+    Object.assign(fieldErrors, fieldErrorsFromIssues(parsed.error.issues, lang));
+  }
+
+  const quantity = id ? null : openingQuantitySchema.safeParse(submitted.quantity);
+  if (quantity && !quantity.success) {
+    fieldErrors.quantity = text(lang, "invalid_quantity");
+  }
+
+  const groupPrices = canEditPrices
+    ? parseGroupPrices(formData)
+    : { prices: [], errors: {} };
+  for (const [key, code] of Object.entries(groupPrices.errors)) {
+    fieldErrors[key] = text(lang, code);
+  }
+
+  let imageBytes: Uint8Array | null = null;
+  let imageCheck: ReturnType<typeof checkImage> | null = null;
+  const file = formData.get("image");
+  if (file instanceof File && file.size > 0) {
+    imageBytes = new Uint8Array(await file.arrayBuffer());
+    imageCheck = checkImage(imageBytes);
+    if (!imageCheck.ok) fieldErrors.image = text(lang, imageCheck.error);
+  }
+
+  if (Object.keys(fieldErrors).length > 0 || !parsed.success) {
+    return errorState(lang, "invalid_input", fieldErrors, submitted);
+  }
+
+  let newImagePath: string | null = null;
+  if (imageBytes && imageCheck?.ok) {
+    try {
+      newImagePath = await uploadProductImage(imageBytes, imageCheck);
+    } catch (error) {
+      console.error(error);
+      return errorState(lang, "image_upload_failed", {}, submitted);
+    }
+  }
+  const removeImage = formData.get("removeImage") === "on";
+
+  let result;
+  try {
+    result = id
+      ? await updateProduct({
+          id,
+          input: parsed.data,
+          groupPrices: groupPrices.prices,
+          canEditPrices,
+          imagePath: newImagePath ?? (removeImage ? null : undefined),
+        })
+      : await createProduct({
+          input: parsed.data,
+          groupPrices: groupPrices.prices,
+          openingQuantity: quantity?.success ? quantity.data : 0,
+          imagePath: newImagePath,
+          actorId: user.id,
+        });
+  } catch (error) {
+    await deleteProductImage(newImagePath);
+    throw error;
+  }
+
+  if (!result.ok) {
+    await deleteProductImage(newImagePath);
+    const errors: Record<string, string> = {};
+    if (result.error === "duplicate_sku") errors.sku = text(lang, "duplicate_sku");
+    if (result.error === "duplicate_barcode") {
+      errors.barcode = text(lang, "duplicate_barcode");
+    }
+    return errorState(lang, result.error, errors, submitted);
+  }
+
+  await deleteProductImage(result.replacedImagePath);
+
+  await writeAuditLog({
+    actorId: user.id,
+    action: id ? "product.update" : "product.create",
+    entityType: "product",
+    entityId: result.after.id,
+    beforeData: result.before,
+    afterData: id
+      ? result.after
+      : { ...result.after, openingStock: result.openingStock },
+  });
+
+  const priceView = (snapshot: typeof result.after | null) =>
+    snapshot
+      ? { standardPrice: snapshot.standardPrice, groupPrices: snapshot.groupPrices }
+      : null;
+  if (
+    id &&
+    JSON.stringify(priceView(result.before)) !==
+      JSON.stringify(priceView(result.after))
+  ) {
+    await writeAuditLog({
+      actorId: user.id,
+      action: "product.price_update",
+      entityType: "product",
+      entityId: result.after.id,
+      beforeData: priceView(result.before),
+      afterData: priceView(result.after),
+    });
+  }
+
+  revalidatePath("/products");
+  redirect(`/products?saved=${id ? "updated" : "created"}`);
+}

@@ -35,7 +35,10 @@ passed to Client Components.
 
 Every search box (products, customers, orders, and so on) must show a suggestion
 popup that updates as the user types, so staff can pick a result instead of
-typing the whole value.
+typing the whole value. Use `SearchCombobox` (`src/components/search-combobox.tsx`)
+with a Route Handler like `src/app/api/products/suggest/route.ts`, and the
+matching helper in `src/server/products/search.ts` as the model; the product
+search in `src/app/(app)/products/product-search.tsx` is the reference.
 
 - **Suggest while typing.** Show a dropdown of matches after a short pause
   (debounce about 200 ms, starting from 1-2 characters) and update it on each

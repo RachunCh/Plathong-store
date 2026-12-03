@@ -36,6 +36,13 @@
       "when": 1796288712369,
       "tag": "0004_stock_movements_append_only",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796318684550,
+      "tag": "0005_product_images_category_names",
+      "breakpoints": true
     }
   ]
 }
