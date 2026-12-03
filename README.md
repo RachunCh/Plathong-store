@@ -94,14 +94,26 @@ customer group; an empty group price means the standard price. Creating a produc
 records its opening quantity as a "stock in" movement. Products are deactivated,
 never deleted. Photos are shrunk to 800 px in the browser before upload, checked on
 the server by file signature (JPG/PNG/WebP, max 2 MB), and stored in the public
-`product-images` bucket. Stock in and adjustments are not built yet.
+`product-images` bucket.
+
+`/products/[id]/stock` shows a product's stock and its history (anyone who can
+view products). With the `inventory.adjust` permission you can record a **stock
+in** (adds to the stock) or an **adjustment** (sets the stock to the counted
+quantity, a reason is required). Stock never goes below zero, the product row is
+locked while it changes, every change is added to the append-only
+`stock_movements` history, and is written to the audit log. The product list can
+be filtered to low-stock and out-of-stock products.
 
 ## Current status
 
 The repository contains the application foundation, the user/role/permission/audit
 database schema, staff login with route protection, and screens for tax rates,
-customer groups, categories, and products (with photos and opening stock).
-Customers, stock adjustments, POS, and orders have not yet been implemented.
+customer groups, categories, products (with photos and opening stock), and stock
+in/adjustments with history. Customers, POS, and orders have not yet been
+implemented.
+
+Planned next: import stock from an Excel/CSV file (see the system specification,
+section A), customers, user management, audit log screen, and POS.
 
 Business rules and sensitive values (including prices and tax calculations)
 must remain on the server. Protect internal operations with

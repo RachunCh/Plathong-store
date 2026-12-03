@@ -23,6 +23,10 @@ const text = {
     active: "เปิดขาย (Active)",
     inactive: "ปิดขาย (Inactive)",
     filter: "กรอง (Filter)",
+    stockFilter: "สต็อก (Stock)",
+    lowOnly: "ใกล้หมด (Low)",
+    outOnly: "หมด (Out)",
+    manageStock: "สต็อก (Stock)",
     add: "+ เพิ่มสินค้า (Add product)",
     empty: "ไม่พบสินค้า (No products found)",
     viewPhoto: "ดูรูปขนาดเต็ม (View photo)",
@@ -51,6 +55,10 @@ const text = {
     active: "販売中 (Active)",
     inactive: "停止中 (Inactive)",
     filter: "絞り込み (Filter)",
+    stockFilter: "在庫 (Stock)",
+    lowOnly: "僅少 (Low)",
+    outOnly: "なし (Out)",
+    manageStock: "在庫 (Stock)",
     add: "+ 商品を追加 (Add product)",
     empty: "商品が見つかりません (No products found)",
     viewPhoto: "写真を拡大 (View photo)",
@@ -89,10 +97,12 @@ export default async function ProductsPage({
 
   const params = await searchParams;
   const status = one(params.status);
+  const stock = one(params.stock);
   const filter: ProductFilter = {
     q: one(params.q).slice(0, 100),
     categoryId: uuid.test(one(params.category)) ? one(params.category) : null,
     status: status === "active" || status === "inactive" ? status : "all",
+    stock: stock === "low" || stock === "out" ? stock : "all",
     page: Math.max(1, Math.min(10000, Number.parseInt(one(params.page), 10) || 1)),
   };
 
@@ -111,6 +121,7 @@ export default async function ProductsPage({
     if (filter.q) next.set("q", filter.q);
     if (filter.categoryId) next.set("category", filter.categoryId);
     if (filter.status !== "all") next.set("status", filter.status);
+    if (filter.stock !== "all") next.set("stock", filter.stock);
     if (page > 1) next.set("page", String(page));
     const query = next.toString();
     return query ? `/products?${query}` : "/products";
@@ -127,7 +138,7 @@ export default async function ProductsPage({
         </p>
       ) : null}
 
-      <form method="get" className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-5 md:grid-cols-[1fr_12rem_10rem_auto] md:items-end">
+      <form method="get" className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-5 md:grid-cols-[1fr_12rem_10rem_10rem_auto] md:items-end">
         <ProductSearch lang={lang} defaultValue={filter.q} canEdit={canEdit} />
         <div>
           <label className="block text-sm font-semibold" htmlFor="category">{t.category}</label>
@@ -146,6 +157,14 @@ export default async function ProductsPage({
             <option value="all">{t.all}</option>
             <option value="active">{t.active}</option>
             <option value="inactive">{t.inactive}</option>
+          </select>
+        </div>
+        <div>
+          <label className="block text-sm font-semibold" htmlFor="stock">{t.stockFilter}</label>
+          <select id="stock" name="stock" defaultValue={filter.stock} className={selectClass}>
+            <option value="all">{t.all}</option>
+            <option value="low">{t.lowOnly}</option>
+            <option value="out">{t.outOnly}</option>
           </select>
         </div>
         <div className="flex gap-2 md:pb-1.5">
@@ -207,7 +226,9 @@ export default async function ProductsPage({
                     <td className="px-3 py-2 text-right">{Number(row.ratePercentage)}%</td>
                     <td className="px-3 py-2 text-right font-semibold">¥{row.standardPrice.toLocaleString("ja-JP")}</td>
                     <td className="px-3 py-2 text-right">
-                      {row.stockQuantity}
+                      <Link href={`/products/${row.id}/stock`} title={t.manageStock} className="font-semibold underline decoration-dotted underline-offset-4 hover:decoration-solid">
+                        {row.stockQuantity}
+                      </Link>
                       {out ? (
                         <span className="ml-2 rounded-full bg-red-100 px-2 text-[10px] font-semibold text-red-700">{t.out}</span>
                       ) : low ? (

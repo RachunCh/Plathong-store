@@ -101,6 +101,31 @@ export const MESSAGES = {
     ja: "画像のアップロードに失敗しました。もう一度お試しください",
     en: "Photo upload failed. Please try again.",
   },
+  invalid_stock_quantity: {
+    th: "จำนวนต้องเป็นเลขจำนวนเต็ม 1 ขึ้นไป",
+    ja: "数量は1以上の整数で入力してください",
+    en: "Quantity must be a whole number, 1 or more",
+  },
+  stock_too_large: {
+    th: "จำนวนสต็อกรวมมากเกินไป",
+    ja: "在庫の合計数が大きすぎます",
+    en: "The total stock would be too large",
+  },
+  note_required: {
+    th: "กรุณาระบุเหตุผลในการปรับสต็อก",
+    ja: "在庫調整の理由を入力してください",
+    en: "Enter a reason for the adjustment",
+  },
+  same_quantity: {
+    th: "จำนวนที่นับได้เท่ากับสต็อกปัจจุบัน ไม่มีอะไรต้องปรับ",
+    ja: "数えた数量が現在の在庫と同じです。調整は不要です",
+    en: "The counted quantity equals the current stock, so nothing to adjust",
+  },
+  stock_recorded: {
+    th: "บันทึกการเคลื่อนไหวสต็อกแล้ว",
+    ja: "在庫の動きを記録しました",
+    en: "Stock movement recorded",
+  },
   invalid_reference: {
     th: "หมวดหมู่หรืออัตราภาษีที่เลือกไม่ถูกต้อง",
     ja: "選択したカテゴリまたは税率が正しくありません",

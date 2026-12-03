@@ -40,6 +40,11 @@
 - **Real-Time Stock Deduction:** 
   - Stock must deduct instantly upon transaction completion, preventing double-selling between in-store sales and online manual orders.
   - Every stock change (stock in, adjustment, sale, return) is written to an append-only `stock_movements` history with the quantity change, the quantity after, the reason, and who did it. Stock can never go below zero.
+- **Stock Import from File (planned, not built yet):** Staff with the `inventory.adjust` permission can import stock from an Excel (.xlsx) or CSV file, for example a supplier delivery list or a stocktake. Intended behaviour (to confirm with the owner before building):
+  - Rows are matched to products by SKU or barcode; each row is either a stock in (adds quantity) or a counted quantity (adjustment, reason required).
+  - A preview step shows matched rows, unknown SKUs, and invalid quantities, and nothing is saved until the user confirms.
+  - The import is all-or-nothing, each row becomes a normal `stock_movements` entry (so the history and audit log stay complete), and the file is checked on the server (size and type limits, no formulas executed).
+  - A downloadable template file (Thai/Japanese headers) is provided.
 
 ### B. Dynamic Tax Engine & Qualified Invoice System (インボイス制度)
 - **Dynamic Tax Rates Master Table (`tax_rates`):**

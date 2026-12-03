@@ -65,7 +65,8 @@ const text = {
     infoTax: "ราคาทุกรายการรวมภาษีแล้ว ระบบจะแยกภาษีตามอัตรานี้ตอนออกใบเสร็จ (Prices include tax; tax is extracted at this rate on receipts)",
     infoPrice: "ต้องมากกว่า ¥0 สินค้าฟรีใช้โหมด 'ฟรี' ตอนขาย ไม่ใช่ราคา 0 (Must be above ¥0; free items use the Free mode at sale)",
     infoQuantity: "บันทึกเป็นรายการ 'รับสินค้าเข้า' ในประวัติสต็อก (Recorded as a 'stock in' in the stock history)",
-    infoStock: "การปรับสต็อกจะเพิ่มในหน้าสต็อกภายหลัง (Stock adjustments will be added in the stock screen)",
+    infoStock: "รับสินค้าเข้าและปรับสต็อกได้ในหน้าสต็อก (Stock in and adjustments are done in the stock screen)",
+    openStock: "จัดการสต็อก (Manage stock) →",
     infoGroups: "ปล่อยว่างไว้ = ใช้ราคามาตรฐาน ลูกค้าทั่วไปที่ไม่มีโปรไฟล์ใช้ราคามาตรฐานเสมอ (Leave empty to use the standard price; guests always pay the standard price)",
     photo: {
       choose: "เลือกรูป (Choose photo)",
@@ -103,7 +104,8 @@ const text = {
     infoTax: "価格はすべて税込です。レシートではこの税率で税額を算出します (Prices include tax; tax is extracted at this rate on receipts)",
     infoPrice: "0円より大きい金額。無償提供は販売時の「無償」モードを使用します (Must be above ¥0; free items use the Free mode at sale)",
     infoQuantity: "在庫履歴に「入庫」として記録されます (Recorded as a 'stock in' in the stock history)",
-    infoStock: "在庫調整は今後、在庫画面に追加されます (Stock adjustments will be added in the stock screen)",
+    infoStock: "入庫と在庫調整は在庫画面で行います (Stock in and adjustments are done in the stock screen)",
+    openStock: "在庫を管理 (Manage stock) →",
     infoGroups: "空欄の場合は標準価格が適用されます。顧客登録のないゲストは常に標準価格です (Leave empty to use the standard price; guests always pay the standard price)",
     photo: {
       choose: "写真を選択 (Choose photo)",
@@ -274,14 +276,22 @@ export function ProductForm({
             error={state.fieldErrors.lowStockThreshold}
           />
           {product ? (
-            <TextField
-              name="stockShown"
-              label={t.stock}
-              info={t.infoStock}
-              defaultValue={String(product.stockQuantity)}
-              readOnly
-              tabIndex={-1}
-            />
+            <div>
+              <TextField
+                name="stockShown"
+                label={t.stock}
+                info={t.infoStock}
+                defaultValue={String(product.stockQuantity)}
+                readOnly
+                tabIndex={-1}
+              />
+              <Link
+                href={`/products/${product.id}/stock`}
+                className="mt-1 inline-block text-xs font-semibold text-accent hover:underline"
+              >
+                {t.openStock}
+              </Link>
+            </div>
           ) : (
             <TextField
               name="quantity"

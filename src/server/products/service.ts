@@ -50,6 +50,7 @@ export type ProductFilter = {
   q: string;
   categoryId: string | null;
   status: "all" | "active" | "inactive";
+  stock: "all" | "low" | "out";
   page: number;
 };
 
@@ -183,6 +184,12 @@ export async function listProducts(filter: ProductFilter) {
   }
   if (filter.status === "active") conditions.push(eq(products.isActive, true));
   if (filter.status === "inactive") conditions.push(eq(products.isActive, false));
+  if (filter.stock === "out") conditions.push(eq(products.stockQuantity, 0));
+  if (filter.stock === "low") {
+    conditions.push(
+      sql`${products.stockQuantity} > 0 and ${products.stockQuantity} <= ${products.lowStockThreshold}`,
+    );
+  }
   const where = conditions.length > 0 ? and(...conditions) : undefined;
 
   const [{ total }] = await db
