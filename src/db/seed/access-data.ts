@@ -7,17 +7,18 @@ export type PermissionDefinition = {
 
 export const PERMISSIONS = [
   { code: "product.view", module: "product", nameTh: "ดูสินค้า", nameJa: "商品の閲覧" },
-  { code: "product.cost.view", module: "product", nameTh: "ดูราคาต้นทุน", nameJa: "原価の閲覧" },
+  { code: "product.manage", module: "product", nameTh: "จัดการสินค้าและหมวดหมู่", nameJa: "商品・カテゴリの管理" },
   { code: "product.price.edit", module: "product", nameTh: "แก้ไขราคาสินค้า", nameJa: "販売価格の編集" },
   { code: "inventory.adjust", module: "inventory", nameTh: "ปรับปรุงสต็อก", nameJa: "在庫の調整" },
+  { code: "customer.view", module: "customer", nameTh: "ดูลูกค้า", nameJa: "顧客の閲覧" },
+  { code: "customer.manage", module: "customer", nameTh: "จัดการลูกค้า (รวมการกำหนดกลุ่ม)", nameJa: "顧客の管理（グループ割り当て含む）" },
+  { code: "customer_group.manage", module: "customer", nameTh: "จัดการกลุ่มลูกค้า", nameJa: "顧客グループの管理" },
   { code: "sale.create", module: "sale", nameTh: "สร้างรายการขาย", nameJa: "販売の作成" },
   { code: "sale.price_override", module: "sale", nameTh: "แก้ไขราคาขายหน้าร้าน", nameJa: "販売価格の上書き" },
-  { code: "sale.at_cost", module: "sale", nameTh: "ขายในราคาทุน", nameJa: "原価での販売" },
   { code: "sale.free", module: "sale", nameTh: "ขายฟรี (0 เยน)", nameJa: "無償での提供（0円）" },
   { code: "order.approve_payment", module: "order", nameTh: "อนุมัติการชำระเงิน", nameJa: "入金の承認" },
   { code: "order.delete", module: "order", nameTh: "ลบออเดอร์", nameJa: "注文の削除" },
   { code: "tax.manage", module: "tax", nameTh: "จัดการอัตราภาษี", nameJa: "税率の管理" },
-  { code: "report.profit.view", module: "report", nameTh: "ดูรายงานกำไร", nameJa: "利益レポートの閲覧" },
   { code: "user.manage", module: "user", nameTh: "จัดการผู้ใช้", nameJa: "ユーザーの管理" },
   { code: "role.manage", module: "user", nameTh: "จัดการบทบาทและสิทธิ์", nameJa: "ロールと権限の管理" },
   { code: "settings.manage", module: "settings", nameTh: "จัดการการตั้งค่าระบบ", nameJa: "システム設定の管理" },
@@ -47,8 +48,8 @@ export const ROLES = [
     code: "staff",
     nameTh: "พนักงาน",
     nameJa: "スタッフ",
-    description: "In-store sales only; no cost, profit, or settings access.",
-    permissions: ["product.view", "sale.create"],
+    description: "In-store sales only; cannot edit prices or access settings.",
+    permissions: ["product.view", "customer.view", "sale.create"],
   },
 ] as const satisfies readonly {
   code: string;

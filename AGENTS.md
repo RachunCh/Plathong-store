@@ -16,12 +16,13 @@ passed to Client Components.
 - **Return only what the UI needs.** Select specific columns and map results to
   a small response shape (DTO). Never return a whole database row, `select *`,
   or an ORM object "just in case", and never over-fetch and filter on the client.
-- **Never return sensitive data to the client.** This includes cost prices,
-  profit margins, password or token values, API keys, the service-role key,
-  `DATABASE_URL`, internal IDs or fields the user has no permission to see,
-  raw audit log data, and other users' personal data.
+- **Never return sensitive data to the client.** This includes password or token
+  values, API keys, the service-role key, `DATABASE_URL`, internal IDs or fields
+  the user has no permission to see, raw audit log data, other users' personal
+  data (phone, address), and customer-group special prices the user is not
+  entitled to see.
 - **Decide visibility on the server.** Check the caller's permission (for
-  example `product.cost.view`) and omit restricted fields entirely, rather than
+  example `product.price.edit`) and omit restricted fields entirely, rather than
   sending them and hiding them in the UI.
 - **Keep secrets server-side.** Do not use the `NEXT_PUBLIC_` prefix for secrets,
   and import `server-only` in modules that touch the database or secrets.
@@ -29,4 +30,27 @@ passed to Client Components.
   Component is sent to the browser; pass only the fields that component renders.
 - **Errors must not leak details.** Return generic messages to the client and log
   the details on the server.
+
+## Search inputs: live suggestions
+
+Every search box (products, customers, orders, and so on) must show a suggestion
+popup that updates as the user types, so staff can pick a result instead of
+typing the whole value.
+
+- **Suggest while typing.** Show a dropdown of matches after a short pause
+  (debounce about 200 ms, starting from 1-2 characters) and update it on each
+  change. Cancel or ignore stale responses so results never show out of order.
+- **Make choosing easy.** Support mouse, touch, and keyboard (arrow keys to move,
+  Enter to select, Esc to close). Highlight the matched text and show enough
+  context to tell similar items apart (for example SKU, Thai and Japanese name,
+  price, stock). Use the combobox/listbox ARIA pattern for accessibility.
+- **Search the way staff type.** Match across Thai name, Japanese name, SKU, and
+  barcode, ignoring case, spaces, and full-width/half-width differences. Keep
+  empty-result and loading states clear.
+- **Keep it fast and small.** Run the search on the server, limit results (about
+  8-10), and index the searched columns. Do not load the whole list into the client.
+- **Follow the data exposure rules.** Suggestions are fetched through a Server
+  Action or Route Handler that checks permissions first and returns only the
+  fields the popup renders (never restricted fields unless the user has the
+  permission).
 

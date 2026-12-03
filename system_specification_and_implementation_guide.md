@@ -7,14 +7,14 @@
 - **Supported Languages:** Bilingual interface and master data:
   - **Thai (TH):** For staff/admin management and internal operations.
   - **Japanese (JA):** For system UI, product displays, and legal receipts/invoices.
-- **Core Objectives:** Centralized real-time inventory management, multi-tier pricing, dynamic consumption tax calculation (supporting standard, reduced, and custom rates), flexible fulfillment (Store Pickup vs. Home Delivery), and enterprise-grade security against reverse engineering and internal data leaks.
+- **Core Objectives:** Centralized real-time inventory management, customer-group special pricing, dynamic consumption tax calculation (supporting standard, reduced, and custom rates), flexible fulfillment (Store Pickup vs. Home Delivery), and enterprise-grade security against reverse engineering and internal data leaks.
 
 ---
 
 ## 2. Recommended Technology Stack & Tools
 - **Frontend (Web App):** 
   - Framework: **Next.js (React)** with TypeScript and Tailwind CSS.
-  - Rendering Strategy: **Server-Side Rendering (SSR)** and Server Actions to ensure all pricing, cost calculations, and business logic remain hidden on the server, preventing client-side inspection (Reverse Engineering protection).
+  - Rendering Strategy: **Server-Side Rendering (SSR)** and Server Actions to ensure all pricing, tax calculations, and business logic remain hidden on the server, preventing client-side inspection (Reverse Engineering protection).
 - **Backend & API:** 
   - Runtime: **Node.js** with **TypeScript** (NestJS or Express framework structured in a Modular Monolith architecture).
   - API Security: JWT authentication stored in **HttpOnly Cookies**, Rate Limiting, and HMAC Request Signing.
@@ -32,11 +32,14 @@
 
 ### A. Inventory & Product Master (Bilingual)
 - **Product Entity:** 
-  - `id`, `sku`, `barcode`, `name_ja` (Japanese name for legal receipts), `name_th` (Thai name for staff/admin search), `category_id`, `tax_rate_id` (relational link to dynamic tax rates), `cost_price` (restricted to Owner/Admin role), `stock_quantity`.
-- **Multi-Tier Pricing Matrix:** 
-  - Support multiple price levels: Walk-in Retail Price, Member Price, VIP Price, and B2B/Wholesale Price.
+  - `id`, `sku`, `barcode` (one barcode per product), `name_ja` (Japanese name for legal receipts), `name_th` (Thai name for staff/admin search), `category_id`, `tax_rate_id` (relational link to dynamic tax rates), `standard_price` (tax-included, always greater than ¥0), `stock_quantity`, `low_stock_threshold`, `is_active`.
+  - There is **no cost price** field. The system does not track purchase cost or profit margin.
+- **Categories:** A flat list of categories with Thai and Japanese names (no nesting).
+- **Customer-Group Pricing:** 
+  - The store creates its own customer groups (see section F). Instead of fixed price levels, each product has a required standard price (used by guests and as the fallback) plus an optional special price for each customer group, entered when the product is created or edited.
 - **Real-Time Stock Deduction:** 
   - Stock must deduct instantly upon transaction completion, preventing double-selling between in-store sales and online manual orders.
+  - Every stock change (stock in, adjustment, sale, return) is written to an append-only `stock_movements` history with the quantity change, the quantity after, the reason, and who did it. Stock can never go below zero.
 
 ### B. Dynamic Tax Engine & Qualified Invoice System (インボイス制度)
 - **Dynamic Tax Rates Master Table (`tax_rates`):**
@@ -47,16 +50,22 @@
   - Generated receipts/invoices must display the store's **Registered Invoice Issuer Number (適格請求書発行事業者の登録番号 - T-Number)**, sub-totals separated by each active tax rate, and total consumption tax collected according to National Tax Agency (NTA) standards.
 - **Currency & Rounding:**
   - Japanese Yen (JPY) - Integer-based calculations with standard NTA rounding rules.
+- **Tax-Included Pricing:**
+  - All prices entered in the system (standard price and customer-group special prices) are **tax-included (税込)**. The price a customer sees is the price they pay.
+  - Tax is calculated by extracting it from the tax-included total, per tax rate: for each rate on a receipt, sum the tax-included amounts, then tax = amount × rate ÷ (100 + rate), with the rounding applied once per rate per receipt, as required for Qualified Invoices. The tax-excluded subtotal is the tax-included amount minus that tax.
+  - Prices and tax amounts are stored as integer yen; the calculation runs on the server only.
 
 ### C. In-Store Sales & Guest Checkout (POS-like Web Interface)
-- **Authentication & RBAC:** Staff login with restricted roles (No access to cost prices, profit margins, or system settings).
+- **Authentication & RBAC:** Staff login with restricted roles (No access to price editing, user management, or system settings).
+- **Free (¥0) Items:** Gifts and products given to a manufacturer are sold at ¥0 using an explicit "free" mode, never by leaving a price empty or zero. It requires the `sale.free` permission and a reason (gift, for manufacturer, or other with a note), still creates a normal order and deducts stock, and is recorded in the audit log.
 - **Customer Options (CRM vs. Guest):**
-  - **Member Lookup:** Search by phone number to pull existing customer profiles and membership pricing.
+  - **Member Lookup:** Search by phone number to pull existing customer profiles and their customer group's special prices.
   - **Guest Checkout / Walk-in (一般顧客):** A quick-action button for customers who do not wish to provide phone numbers or personal data. Transactions under this mode proceed instantly without mandatory customer fields.
 - **Anonymous Receipt Generation (Simplified Invoice):**
   - For walk-in sales without customer profiles, the system generates a standard **Simplified Qualified Invoice (適格簡易請求書 / レシート)** compliant with Japanese NTA rules (omitting buyer name for retail sales under ¥10,000, displaying T-Number, tax breakdowns, and JPY currency).
 - **Fulfillment Selection:** Choose between **Store Pickup (店舗受取)** or **Home Delivery (自宅配送)**.
 - **Payment Processing:** Cash (with automated change calculation), Credit Card, QR Code / PayPay / IC Cards (Suica/Pasmo).
+- **Search with Live Suggestions (applies to every search box):** As the user types, show a suggestion popup that updates with each keystroke so staff can pick a result quickly instead of typing the full value. Matches Thai name, Japanese name, SKU, and barcode; supports keyboard and touch selection; returns only the fields the popup needs and never restricted data (see `AGENTS.md`, "Search inputs: live suggestions").
 
 ### D. Online Social Order Entry (Admin-Assisted for Facebook / Line / IG)
 - **Lead & Customer Profiling:** Capture social channel tags (Facebook, Line, IG), customer name, Japanese postal code (7 digits `〒 XXX-XXXX` with auto-filling Prefecture/City/Town), and detailed shipping address.
@@ -76,6 +85,14 @@
     2. If the exact `source_text` and `target_language` exist in the database, return the stored `translated_text` instantly.
     3. If not found, call the free-tier translation API **once**, store the result immediately into the `translations` table, and then return it.
     * **Purpose:** This prevents redundant API calls and completely eliminates the risk of hitting API rate limits on free-tier versions.
+
+### F. Customer Groups & Special Prices
+- **Customer Groups:** The store creates and manages its own customer groups (for example Member, VIP, Wholesale). There are no fixed built-in groups. The only privilege a group has is a **special price per product**; groups have no tax privilege (tax always follows the product's tax rate).
+- **Membership:** Each customer is assigned to one group when the customer is created, and can be changed later. Guests (no customer profile) have no group and always pay the product's standard price.
+- **Special Prices:** On each product, the store enters the standard price and, optionally, a special price for any group. At checkout the server looks up the price for the customer's group on each product; the client never decides it.
+- **Missing Price Rule:** If a product has no special price for the customer's group, the product's standard price is used. Every product must have a standard price, and a missing or zero price is never treated as free (free items use the explicit "free" mode, see audit and permission rules).
+- **Management:** Permissions are split so each action is controlled separately: `customer_group.manage` creates, renames, and deletes groups; `customer.manage` creates and edits customers and assigns or changes their group; `product.price.edit` sets the standard price and each group's special price. Owner and Admin have all three by default. A group that still has customers cannot be deleted. Changes to special prices or a customer's group are recorded in the audit log, because they affect prices.
+- **Receipts and Orders:** Each order line records the group and the price actually applied at the time, so later changes to a group or a price do not alter past orders and receipts. This applies to both in-store sales and admin-assisted social orders.
 
 ---
 

@@ -1,0 +1,154 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  numeric,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { userProfiles } from "./access";
+import { timestamps } from "./columns";
+import { customerGroups } from "./customers";
+
+// No RLS policies on purpose: with RLS enabled and no policy, Supabase's API
+// roles can read nothing. The app reads and writes through the server's direct
+// database connection only.
+
+// Money is stored as whole yen (integer). All prices are tax-included.
+
+export const taxRates = pgTable(
+  "tax_rates",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    nameTh: text("name_th").notNull(),
+    nameJa: text("name_ja").notNull(),
+    // numeric(5,2) comes back as a string, e.g. "10.00".
+    ratePercentage: numeric("rate_percentage", { precision: 5, scale: 2 })
+      .notNull()
+      .unique(),
+    isActive: boolean("is_active").notNull().default(true),
+    ...timestamps,
+  },
+  (table) => [
+    check(
+      "tax_rates_rate_check",
+      sql`${table.ratePercentage} >= 0 and ${table.ratePercentage} <= 100`,
+    ),
+  ],
+).enableRLS();
+
+export const categories = pgTable("categories", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  nameTh: text("name_th").notNull(),
+  nameJa: text("name_ja").notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
+  isActive: boolean("is_active").notNull().default(true),
+  ...timestamps,
+}).enableRLS();
+
+export const products = pgTable(
+  "products",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sku: text("sku").notNull().unique(),
+    // One barcode per product; unique when present.
+    barcode: text("barcode").unique(),
+    nameTh: text("name_th").notNull(),
+    nameJa: text("name_ja").notNull(),
+    categoryId: uuid("category_id").references(() => categories.id, {
+      onDelete: "restrict",
+    }),
+    taxRateId: uuid("tax_rate_id")
+      .notNull()
+      .references(() => taxRates.id, { onDelete: "restrict" }),
+    // Tax-included, always above zero: free items use the explicit free sale
+    // mode, never a zero price.
+    standardPrice: integer("standard_price").notNull(),
+    // Kept in step with `stock_movements` inside one transaction.
+    stockQuantity: integer("stock_quantity").notNull().default(0),
+    lowStockThreshold: integer("low_stock_threshold").notNull().default(0),
+    isActive: boolean("is_active").notNull().default(true),
+    ...timestamps,
+  },
+  (table) => [
+    index("products_category_id_idx").on(table.categoryId),
+    index("products_tax_rate_id_idx").on(table.taxRateId),
+    check("products_standard_price_check", sql`${table.standardPrice} > 0`),
+    check("products_stock_quantity_check", sql`${table.stockQuantity} >= 0`),
+    check(
+      "products_low_stock_threshold_check",
+      sql`${table.lowStockThreshold} >= 0`,
+    ),
+    check("products_sku_check", sql`length(trim(${table.sku})) > 0`),
+  ],
+).enableRLS();
+
+// Optional special price for a customer group. Without a row, customers in the
+// group pay the product's standard price.
+export const productGroupPrices = pgTable(
+  "product_group_prices",
+  {
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    customerGroupId: uuid("customer_group_id")
+      .notNull()
+      .references(() => customerGroups.id, { onDelete: "cascade" }),
+    price: integer("price").notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    primaryKey({ columns: [table.productId, table.customerGroupId] }),
+    index("product_group_prices_group_idx").on(table.customerGroupId),
+    check("product_group_prices_price_check", sql`${table.price} > 0`),
+  ],
+).enableRLS();
+
+// Append-only: a database trigger (see migrations) rejects UPDATE and DELETE.
+export const stockMovements = pgTable(
+  "stock_movements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "restrict" }),
+    // Signed: positive adds stock, negative removes it.
+    quantityChange: integer("quantity_change").notNull(),
+    quantityAfter: integer("quantity_after").notNull(),
+    reason: text("reason").notNull(),
+    note: text("note"),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => userProfiles.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("stock_movements_product_created_idx").on(
+      table.productId,
+      table.createdAt,
+    ),
+    check("stock_movements_change_check", sql`${table.quantityChange} <> 0`),
+    check("stock_movements_after_check", sql`${table.quantityAfter} >= 0`),
+    check(
+      "stock_movements_reason_check",
+      sql`${table.reason} in ('stock_in', 'adjustment', 'sale', 'return')`,
+    ),
+    check(
+      "stock_movements_adjustment_note_check",
+      sql`${table.reason} <> 'adjustment' or length(trim(coalesce(${table.note}, ''))) > 0`,
+    ),
+  ],
+).enableRLS();
+
+export type TaxRate = typeof taxRates.$inferSelect;
+export type Category = typeof categories.$inferSelect;
+export type Product = typeof products.$inferSelect;
+export type ProductGroupPrice = typeof productGroupPrices.$inferSelect;
+export type StockMovement = typeof stockMovements.$inferSelect;
