@@ -3,6 +3,12 @@
 import { useFormStatus } from "react-dom";
 import { useId } from "react";
 import { InfoTip } from "@/components/info-tip";
+import {
+  PillContent,
+  type PillIconName,
+  type PillVariant,
+  pillClasses,
+} from "@/components/pill-button";
 import type { FormState } from "@/server/action-state";
 
 type TextFieldProps = Omit<React.ComponentProps<"input">, "id" | "name"> & {
@@ -73,42 +79,38 @@ export function CheckboxField({
   );
 }
 
-const buttonStyles = {
-  primary: "h-11 rounded-xl bg-ink px-4 text-sm font-bold text-white hover:bg-ink-soft",
-  // Square icon-only button that turns red on hover (e.g. delete).
-  "icon-danger":
-    "size-11 rounded-xl border border-slate-200 bg-white text-slate-500 hover:border-red-300 hover:bg-red-50 hover:text-red-600",
-} as const;
-
 // Must be rendered inside the <form> it submits.
 export function SubmitButton({
   children,
   pendingLabel,
   variant = "primary",
+  icon,
   disabled,
   className = "",
-  ariaLabel,
+  compact = false,
 }: {
   children: React.ReactNode;
   pendingLabel: string;
-  variant?: keyof typeof buttonStyles;
+  variant?: PillVariant;
+  icon: PillIconName;
   disabled?: boolean;
   className?: string;
-  // Needed for icon-only buttons.
-  ariaLabel?: string;
+  // Shows only the round icon on small screens (the label stays for screen readers).
+  compact?: boolean;
 }) {
   const { pending } = useFormStatus();
-  const isIcon = variant === "icon-danger";
+  const label = pending ? pendingLabel : children;
 
   return (
     <button
       type="submit"
       disabled={pending || disabled}
-      aria-label={isIcon ? (pending ? pendingLabel : ariaLabel) : undefined}
-      title={isIcon ? ariaLabel : undefined}
-      className={`inline-flex shrink-0 items-center justify-center transition disabled:cursor-not-allowed disabled:opacity-40 ${buttonStyles[variant]} ${className}`}
+      aria-label={compact && typeof children === "string" ? children : undefined}
+      className={pillClasses(variant, { compact, extra: className })}
     >
-      {isIcon ? (pending ? "…" : children) : pending ? pendingLabel : children}
+      <PillContent icon={icon} variant={variant} hideLabelOnMobile={compact}>
+        {label}
+      </PillContent>
     </button>
   );
 }

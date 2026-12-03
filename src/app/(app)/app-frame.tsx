@@ -1,3 +1,4 @@
+import { PillContent, pillClasses } from "@/components/pill-button";
 import { logout } from "@/server/auth/actions";
 import { requireUser } from "@/server/auth/session";
 import { AppShell } from "./app-shell";
@@ -35,11 +36,10 @@ export async function AppFrame({ children }: { children: React.ReactNode }) {
       sidebarFooter={
         <>
           <form action={logout}>
-            <button
-              type="submit"
-              className="w-full rounded-xl border border-slate-700 px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-white/10"
-            >
-              {t.logout}
+            <button type="submit" className={pillClasses("dark", { full: true })}>
+              <PillContent icon="logout" variant="dark" full>
+                {t.logout}
+              </PillContent>
             </button>
           </form>
           <p className="text-[11px] leading-relaxed text-slate-400">

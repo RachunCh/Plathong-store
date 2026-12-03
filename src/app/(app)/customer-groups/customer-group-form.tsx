@@ -47,23 +47,6 @@ const text = {
   },
 } as const;
 
-function TrashIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="size-5"
-      aria-hidden="true"
-    >
-      <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
-    </svg>
-  );
-}
-
 // Add form: the name field and the Add button share one line.
 export function CustomerGroupForm({ lang }: { lang: Lang }) {
   const t = text[lang];
@@ -83,7 +66,7 @@ export function CustomerGroupForm({ lang }: { lang: Lang }) {
           required
           maxLength={60}
         />
-        <SubmitButton pendingLabel={t.pending} className="mt-6">
+        <SubmitButton variant="success" icon="plus" pendingLabel={t.pending} className="mt-6">
           {t.add}
         </SubmitButton>
       </div>
@@ -122,7 +105,7 @@ export function CustomerGroupRow({
             required
             maxLength={60}
           />
-          <SubmitButton pendingLabel={t.pending} className="mt-6">
+          <SubmitButton icon="save" pendingLabel={t.pending} className="mt-6">
             {t.save}
           </SubmitButton>
         </form>
@@ -138,12 +121,13 @@ export function CustomerGroupRow({
         >
           <input type="hidden" name="id" value={group.id} />
           <SubmitButton
-            variant="icon-danger"
-            ariaLabel={t.delete}
+            variant="danger"
+            icon="trash"
+            compact
             pendingLabel={t.deleting}
             disabled={blocked}
           >
-            <TrashIcon />
+            {t.delete}
           </SubmitButton>
           {blocked ? <InfoTip text={t.hasCustomers} /> : null}
         </form>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Brand } from "@/components/brand";
 import { LanguageToggle } from "@/components/language-toggle";
+import { PillContent, pillClasses } from "@/components/pill-button";
 import { useLanguage } from "@/lib/language";
 
 // Thai or Japanese is the chosen language; English is always the second one.
@@ -58,11 +59,10 @@ export function HomeScreen() {
             <br />
             <span className="text-sm text-slate-500">{t.bodyEn}</span>
           </p>
-          <Link
-            href="/login"
-            className="block w-full rounded-2xl bg-ink px-4 py-3.5 text-center font-bold text-white shadow-md transition hover:bg-ink-soft"
-          >
-            {t.login}
+          <Link href="/login" className={pillClasses("primary", { full: true })}>
+            <PillContent icon="login" variant="primary" full>
+              {t.login}
+            </PillContent>
           </Link>
           <p className="border-t border-slate-200 pt-4 text-xs text-slate-500">
             {t.status}

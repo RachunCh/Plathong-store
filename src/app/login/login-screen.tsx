@@ -3,6 +3,7 @@
 import { useActionState, useRef, useState, useSyncExternalStore } from "react";
 import { Brand } from "@/components/brand";
 import { LanguageToggle } from "@/components/language-toggle";
+import { PillContent, pillClasses } from "@/components/pill-button";
 import { useLanguage } from "@/lib/language";
 import { login, type LoginState } from "@/server/auth/actions";
 
@@ -185,9 +186,11 @@ export function LoginScreen() {
           <button
             type="submit"
             disabled={pending}
-            className="w-full rounded-2xl bg-ink px-4 py-3.5 font-bold text-white shadow-md transition hover:bg-ink-soft disabled:opacity-60"
+            className={pillClasses("primary", { full: true })}
           >
-            {pending ? t.pending : t.submit}
+            <PillContent icon="login" variant="primary" full>
+              {pending ? t.pending : t.submit}
+            </PillContent>
           </button>
 
           <div className="flex items-start justify-between gap-4 border-t border-slate-200 pt-4 text-xs text-slate-500">
