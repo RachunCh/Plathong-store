@@ -32,7 +32,7 @@ export function TextField({ name, label, error, hint, info, className, ...input 
         name={name}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
-        className={`mt-1 w-full rounded-xl border bg-white px-3 py-2.5 outline-none transition read-only:bg-slate-100 read-only:text-slate-500 focus:ring-4 ${
+        className={`mt-1 h-11 w-full rounded-xl border bg-white px-3 outline-none transition read-only:bg-slate-100 read-only:text-slate-500 focus:ring-4 ${
           error
             ? "border-red-400 focus:border-red-500 focus:ring-red-500/15"
             : "border-line focus:border-accent focus:ring-accent/15"
@@ -74,8 +74,10 @@ export function CheckboxField({
 }
 
 const buttonStyles = {
-  primary: "bg-ink text-white hover:bg-ink-soft",
-  danger: "border border-red-300 text-red-700 hover:bg-red-50",
+  primary: "h-11 rounded-xl bg-ink px-4 text-sm font-bold text-white hover:bg-ink-soft",
+  // Square icon-only button that turns red on hover (e.g. delete).
+  "icon-danger":
+    "size-11 rounded-xl border border-slate-200 bg-white text-slate-500 hover:border-red-300 hover:bg-red-50 hover:text-red-600",
 } as const;
 
 // Must be rendered inside the <form> it submits.
@@ -84,21 +86,29 @@ export function SubmitButton({
   pendingLabel,
   variant = "primary",
   disabled,
+  className = "",
+  ariaLabel,
 }: {
   children: React.ReactNode;
   pendingLabel: string;
   variant?: keyof typeof buttonStyles;
   disabled?: boolean;
+  className?: string;
+  // Needed for icon-only buttons.
+  ariaLabel?: string;
 }) {
   const { pending } = useFormStatus();
+  const isIcon = variant === "icon-danger";
 
   return (
     <button
       type="submit"
       disabled={pending || disabled}
-      className={`rounded-xl px-4 py-2.5 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${buttonStyles[variant]}`}
+      aria-label={isIcon ? (pending ? pendingLabel : ariaLabel) : undefined}
+      title={isIcon ? ariaLabel : undefined}
+      className={`inline-flex shrink-0 items-center justify-center transition disabled:cursor-not-allowed disabled:opacity-40 ${buttonStyles[variant]} ${className}`}
     >
-      {pending ? pendingLabel : children}
+      {isIcon ? (pending ? "…" : children) : pending ? pendingLabel : children}
     </button>
   );
 }

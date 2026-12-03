@@ -47,71 +47,110 @@ const text = {
   },
 } as const;
 
-export function CustomerGroupForm({
-  lang,
-  group,
-}: {
-  lang: Lang;
-  group?: CustomerGroupView;
-}) {
+function TrashIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-5"
+      aria-hidden="true"
+    >
+      <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+    </svg>
+  );
+}
+
+// Add form: the name field and the Add button share one line.
+export function CustomerGroupForm({ lang }: { lang: Lang }) {
   const t = text[lang];
   const [state, formAction] = useActionState(saveCustomerGroup, initialFormState);
 
   return (
-    <form action={formAction} className="space-y-3">
-      {group ? <input type="hidden" name="id" value={group.id} /> : null}
-      <div className="flex flex-wrap items-start gap-3">
+    <form action={formAction} className="space-y-2">
+      <div className="flex items-start gap-2">
         <TextField
           key={`name-${state.values.name ?? ""}`}
           name="name"
           label={t.name}
-          className="min-w-64 flex-1"
-          defaultValue={state.values.name ?? group?.name}
-          placeholder={group ? undefined : t.placeholder}
+          className="min-w-0 flex-1"
+          defaultValue={state.values.name}
+          placeholder={t.placeholder}
           error={state.fieldErrors.name}
           required
           maxLength={60}
         />
-        <div className="pt-6">
-          <SubmitButton pendingLabel={t.pending}>
-            {group ? t.save : t.add}
-          </SubmitButton>
-        </div>
+        <SubmitButton pendingLabel={t.pending} className="mt-6">
+          {t.add}
+        </SubmitButton>
       </div>
       <FormStatus state={state} />
     </form>
   );
 }
 
-export function DeleteGroupForm({
+// One existing group: the name field, Save and Delete share one line.
+export function CustomerGroupRow({
   lang,
   group,
+  summary,
 }: {
   lang: Lang;
   group: CustomerGroupView;
+  summary: string;
 }) {
   const t = text[lang];
-  const [state, formAction] = useActionState(deleteCustomerGroup, initialFormState);
+  const [saveState, saveAction] = useActionState(saveCustomerGroup, initialFormState);
+  const [deleteState, deleteAction] = useActionState(deleteCustomerGroup, initialFormState);
   const blocked = group.customerCount > 0;
 
   return (
-    <form
-      action={formAction}
-      onSubmit={(event) => {
-        if (!window.confirm(t.confirm(group.name, group.priceCount))) {
-          event.preventDefault();
-        }
-      }}
-      className="space-y-1"
-    >
-      <input type="hidden" name="id" value={group.id} />
-      <div className="flex items-center gap-2">
-        <SubmitButton variant="danger" pendingLabel={t.deleting} disabled={blocked}>
-          {t.delete}
-        </SubmitButton>
-        {blocked ? <InfoTip text={t.hasCustomers} /> : null}
+    <div className="space-y-2">
+      <div className="flex items-start gap-2">
+        <form action={saveAction} className="flex min-w-0 flex-1 items-start gap-2">
+          <input type="hidden" name="id" value={group.id} />
+          <TextField
+            key={`name-${saveState.values.name ?? ""}`}
+            name="name"
+            label={t.name}
+            className="min-w-0 flex-1"
+            defaultValue={saveState.values.name ?? group.name}
+            error={saveState.fieldErrors.name}
+            required
+            maxLength={60}
+          />
+          <SubmitButton pendingLabel={t.pending} className="mt-6">
+            {t.save}
+          </SubmitButton>
+        </form>
+
+        <form
+          action={deleteAction}
+          onSubmit={(event) => {
+            if (!window.confirm(t.confirm(group.name, group.priceCount))) {
+              event.preventDefault();
+            }
+          }}
+          className="mt-6 flex items-center gap-2"
+        >
+          <input type="hidden" name="id" value={group.id} />
+          <SubmitButton
+            variant="icon-danger"
+            ariaLabel={t.delete}
+            pendingLabel={t.deleting}
+            disabled={blocked}
+          >
+            <TrashIcon />
+          </SubmitButton>
+          {blocked ? <InfoTip text={t.hasCustomers} /> : null}
+        </form>
       </div>
-      <FormStatus state={state} />
-    </form>
+
+      <p className="text-xs text-slate-500">{summary}</p>
+      <FormStatus state={deleteState.message ? deleteState : saveState} />
+    </div>
   );
 }

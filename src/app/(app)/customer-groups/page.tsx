@@ -4,7 +4,7 @@ import { hasPermission, requireUser } from "@/server/auth/session";
 import { listCustomerGroups } from "@/server/customer-groups/service";
 import {
   CustomerGroupForm,
-  DeleteGroupForm,
+  CustomerGroupRow,
 } from "./customer-group-form";
 
 export const metadata: Metadata = { title: "Customer Groups" };
@@ -52,15 +52,13 @@ export default async function CustomerGroupsPage() {
             {groups.map((group) => (
               <li
                 key={`${group.id}-${group.name}-${group.customerCount}-${group.priceCount}`}
-                className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5"
+                className="rounded-2xl border border-slate-200 bg-white p-5"
               >
-                <div className="min-w-72 flex-1">
-                  <CustomerGroupForm lang={lang} group={group} />
-                  <p className="mt-2 text-xs text-slate-500">
-                    {t.counts(group.customerCount, group.priceCount)}
-                  </p>
-                </div>
-                <DeleteGroupForm lang={lang} group={group} />
+                <CustomerGroupRow
+                  lang={lang}
+                  group={group}
+                  summary={t.counts(group.customerCount, group.priceCount)}
+                />
               </li>
             ))}
           </ul>
