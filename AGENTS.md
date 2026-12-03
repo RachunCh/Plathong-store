@@ -75,6 +75,11 @@ Tax rates and customer groups are the reference implementations
 - **Text:** the user's language (Thai or Japanese) first, English always second.
   Server-rendered pages hold their own text; do not import helper functions from a
   `"use client"` file into a server component.
+- **Keep screens uncluttered:** do not put explanatory paragraphs on the page.
+  Page descriptions go in the `info` field of the menu entry in
+  `src/app/(app)/nav.ts` (shown in the ⓘ icon next to the page title), and longer
+  field or button hints use `<InfoTip>` (`src/components/info-tip.tsx`) or the
+  `info` prop of `TextField`. Keep only short labels and validation errors visible.
 - **Money and tax:** prices are tax-included whole yen and never zero; a tax rate's
   percentage is locked once products use it.
 

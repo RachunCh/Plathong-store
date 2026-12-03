@@ -2,6 +2,7 @@
 
 import { useFormStatus } from "react-dom";
 import { useId } from "react";
+import { InfoTip } from "@/components/info-tip";
 import type { FormState } from "@/server/action-state";
 
 type TextFieldProps = Omit<React.ComponentProps<"input">, "id" | "name"> & {
@@ -9,17 +10,22 @@ type TextFieldProps = Omit<React.ComponentProps<"input">, "id" | "name"> & {
   label: string;
   error?: string;
   hint?: string;
+  // Longer help text, shown in an info icon beside the label.
+  info?: string;
 };
 
-export function TextField({ name, label, error, hint, className, ...input }: TextFieldProps) {
+export function TextField({ name, label, error, hint, info, className, ...input }: TextFieldProps) {
   const id = useId();
   const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
 
   return (
     <div className={className}>
-      <label htmlFor={id} className="block text-sm font-semibold">
-        {label}
-      </label>
+      <div className="flex items-center gap-1.5">
+        <label htmlFor={id} className="block text-sm font-semibold">
+          {label}
+        </label>
+        {info ? <InfoTip text={info} /> : null}
+      </div>
       <input
         {...input}
         id={id}

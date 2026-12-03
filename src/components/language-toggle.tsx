@@ -7,7 +7,17 @@ const OPTIONS: { code: Lang; label: string }[] = [
   { code: "ja", label: "日本語" },
 ];
 
-export function LanguageToggle({ lang }: { lang: Lang }) {
+// `onChange` lets the signed-in app save the choice on the user's profile;
+// without it the choice is kept in the browser (login and home pages).
+export function LanguageToggle({
+  lang,
+  onChange,
+  disabled,
+}: {
+  lang: Lang;
+  onChange?: (code: Lang) => void;
+  disabled?: boolean;
+}) {
   return (
     <div
       role="group"
@@ -18,9 +28,10 @@ export function LanguageToggle({ lang }: { lang: Lang }) {
         <button
           key={code}
           type="button"
-          onClick={() => setLanguage(code)}
+          disabled={disabled}
+          onClick={() => (onChange ? onChange(code) : setLanguage(code))}
           aria-pressed={lang === code}
-          className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${
+          className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition disabled:opacity-60 ${
             lang === code
               ? "bg-ink text-white"
               : "text-slate-600 hover:bg-slate-100"

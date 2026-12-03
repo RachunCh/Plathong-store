@@ -83,7 +83,7 @@ export function TaxRateForm({ lang, rate }: { lang: Lang; rate?: TaxRateView }) 
             (rate ? String(Number(rate.ratePercentage)) : undefined)
           }
           error={state.fieldErrors.ratePercentage}
-          hint={locked && rate ? t.locked(rate.productCount) : undefined}
+          info={locked && rate ? t.locked(rate.productCount) : undefined}
           readOnly={locked}
           required
         />

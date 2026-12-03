@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { FormStatus, SubmitButton, TextField } from "@/components/form-controls";
+import { InfoTip } from "@/components/info-tip";
 import type { Lang } from "@/lib/language";
 import { initialFormState } from "@/server/action-state";
 import {
@@ -104,12 +105,12 @@ export function DeleteGroupForm({
       className="space-y-1"
     >
       <input type="hidden" name="id" value={group.id} />
-      <SubmitButton variant="danger" pendingLabel={t.deleting} disabled={blocked}>
-        {t.delete}
-      </SubmitButton>
-      {blocked ? (
-        <p className="max-w-xs text-xs text-slate-500">{t.hasCustomers}</p>
-      ) : null}
+      <div className="flex items-center gap-2">
+        <SubmitButton variant="danger" pendingLabel={t.deleting} disabled={blocked}>
+          {t.delete}
+        </SubmitButton>
+        {blocked ? <InfoTip text={t.hasCustomers} /> : null}
+      </div>
       <FormStatus state={state} />
     </form>
   );
