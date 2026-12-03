@@ -61,7 +61,7 @@ const SOLID: Record<ButtonVariant, string> = {
 
 export function buttonClasses(variant: ButtonVariant, extra = "") {
   return [
-    "inline-flex h-10 shrink-0 items-center justify-center rounded-xl px-4 text-sm font-semibold text-white",
+    "inline-flex h-7 shrink-0 items-center justify-center rounded-lg px-3 text-xs font-semibold text-white",
     "ring-1 ring-inset ring-white/15",
     "shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_1px_2px_rgba(15,23,42,0.3)]",
     "transition hover:brightness-110 active:translate-y-px active:shadow-none",
