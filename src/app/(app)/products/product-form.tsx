@@ -60,7 +60,7 @@ const text = {
     pending: "กำลังบันทึก… (Saving…)",
     cancel: "ยกเลิก (Cancel)",
     inactiveRate: " (ปิดใช้งาน)",
-    infoSku: "รหัสสินค้าต้องไม่ซ้ำกัน ตัวพิมพ์เล็กจะถูกแปลงเป็นพิมพ์ใหญ่ (SKU must be unique; lowercase becomes uppercase)",
+    infoSku: "ระบบสร้างรหัสให้อัตโนมัติ (PT-000001, PT-000002, …) แก้ไขเองได้ รหัสต้องไม่ซ้ำกัน และตัวพิมพ์เล็กจะถูกแปลงเป็นพิมพ์ใหญ่ (Generated automatically; you can change it. Must be unique; lowercase becomes uppercase)",
     infoBarcode: "ไม่บังคับ หนึ่งสินค้ามีได้หนึ่งบาร์โค้ด และต้องไม่ซ้ำกัน (Optional; one per product, must be unique)",
     infoTax: "ราคาทุกรายการรวมภาษีแล้ว ระบบจะแยกภาษีตามอัตรานี้ตอนออกใบเสร็จ (Prices include tax; tax is extracted at this rate on receipts)",
     infoPrice: "ต้องมากกว่า ¥0 สินค้าฟรีใช้โหมด 'ฟรี' ตอนขาย ไม่ใช่ราคา 0 (Must be above ¥0; free items use the Free mode at sale)",
@@ -96,7 +96,7 @@ const text = {
     pending: "保存中… (Saving…)",
     cancel: "キャンセル (Cancel)",
     inactiveRate: "（無効）",
-    infoSku: "SKUは重複できません。小文字は大文字に変換されます (SKU must be unique; lowercase becomes uppercase)",
+    infoSku: "コードは自動で採番されます（PT-000001、PT-000002…）。変更も可能です。重複できず、小文字は大文字に変換されます (Generated automatically; you can change it. Must be unique; lowercase becomes uppercase)",
     infoBarcode: "任意。1商品につき1つで、重複できません (Optional; one per product, must be unique)",
     infoTax: "価格はすべて税込です。レシートではこの税率で税額を算出します (Prices include tax; tax is extracted at this rate on receipts)",
     infoPrice: "0円より大きい金額。無償提供は販売時の「無償」モードを使用します (Must be above ¥0; free items use the Free mode at sale)",
@@ -119,11 +119,14 @@ export function ProductForm({
   product,
   options,
   canEditPrices,
+  suggestedSku,
 }: {
   lang: Lang;
   product?: ProductFormProduct;
   options: ProductFormOptions;
   canEditPrices: boolean;
+  // Pre-filled on a new product; the user may change it.
+  suggestedSku?: string;
 }) {
   const t = text[lang];
   const [state, formAction] = useActionState(saveProduct, initialFormState);
@@ -164,7 +167,7 @@ export function ProductForm({
             name="sku"
             label={t.sku}
             info={t.infoSku}
-            defaultValue={v("sku", product?.sku ?? "")}
+            defaultValue={v("sku", product?.sku ?? suggestedSku ?? "")}
             error={state.fieldErrors.sku}
             required
             maxLength={40}

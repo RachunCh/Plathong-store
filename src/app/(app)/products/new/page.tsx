@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { NoAccess } from "@/components/page-chrome";
 import { hasPermission, requireUser } from "@/server/auth/session";
-import { getFormOptions } from "@/server/products/service";
+import { getFormOptions, suggestNextSku } from "@/server/products/service";
 import { ProductForm } from "../product-form";
 
 export const metadata: Metadata = { title: "Add product" };
@@ -14,6 +14,16 @@ export default async function NewProductPage() {
     return <NoAccess lang={lang} />;
   }
 
-  const options = await getFormOptions();
-  return <ProductForm lang={lang} options={options} canEditPrices />;
+  const [options, suggestedSku] = await Promise.all([
+    getFormOptions(),
+    suggestNextSku(),
+  ]);
+  return (
+    <ProductForm
+      lang={lang}
+      options={options}
+      canEditPrices
+      suggestedSku={suggestedSku}
+    />
+  );
 }

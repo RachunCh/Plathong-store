@@ -158,6 +158,22 @@ async function readSnapshot(
   return { ...row, groupPrices };
 }
 
+export const SKU_PREFIX = "PT-";
+
+// Next automatic product code: PT-000001, PT-000002, ... It continues after the
+// highest existing PT- number, and custom codes don't affect it. It is only a
+// suggestion; the unique rule on SKU still decides at save time.
+export async function suggestNextSku(): Promise<string> {
+  const [row] = await db
+    .select({
+      highest: sql<string | null>`max(substring(${products.sku} from 4)::bigint)`,
+    })
+    .from(products)
+    .where(sql`${products.sku} ~ '^PT-[0-9]{1,15}$'`);
+  const next = Number(row?.highest ?? 0) + 1;
+  return `${SKU_PREFIX}${String(next).padStart(6, "0")}`;
+}
+
 export async function listProducts(filter: ProductFilter) {
   const conditions: SQL[] = [];
   const search = productSearchCondition(filter.q);
