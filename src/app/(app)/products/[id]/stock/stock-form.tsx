@@ -85,7 +85,7 @@ export function StockForm({
         <InfoTip text={t.infoMode} />
       </div>
 
-      <div key={fieldsKey} className="grid gap-4 sm:grid-cols-[12rem_1fr]">
+      <div key={fieldsKey} className="grid gap-4 sm:grid-cols-[18rem_1fr]">
         <TextField
           name="quantity"
           label={mode === "stock_in" ? t.inQuantity : t.countQuantity}
