@@ -15,7 +15,7 @@ import {
   parseGroupPrices,
   productSchema,
 } from "./schema";
-import { createProduct, updateProduct } from "./service";
+import { createProduct, suggestNextSku, updateProduct } from "./service";
 
 const field = (formData: FormData, name: string, max: number) =>
   String(formData.get(name) ?? "").slice(0, max);
@@ -106,23 +106,37 @@ export async function saveProduct(
   }
   const removeImage = formData.get("removeImage") === "on";
 
+  // An automatic code that was taken while the form was open (another person
+  // saved first) is replaced by the next free one; a code the user typed is not.
+  const keepsAutoSku =
+    !id &&
+    parsed.data.sku === field(formData, "generatedSku", 60).trim().toUpperCase();
+
   let result;
   try {
-    result = id
-      ? await updateProduct({
-          id,
-          input: parsed.data,
-          groupPrices: groupPrices.prices,
-          canEditPrices,
-          imagePath: newImagePath ?? (removeImage ? null : undefined),
-        })
-      : await createProduct({
-          input: parsed.data,
+    if (id) {
+      result = await updateProduct({
+        id,
+        input: parsed.data,
+        groupPrices: groupPrices.prices,
+        canEditPrices,
+        imagePath: newImagePath ?? (removeImage ? null : undefined),
+      });
+    } else {
+      let input = parsed.data;
+      for (let attempt = 0; ; attempt++) {
+        result = await createProduct({
+          input,
           groupPrices: groupPrices.prices,
           openingQuantity: quantity?.success ? quantity.data : 0,
           imagePath: newImagePath,
           actorId: user.id,
         });
+        const taken = !result.ok && result.error === "duplicate_sku";
+        if (!taken || !keepsAutoSku || attempt >= 5) break;
+        input = { ...input, sku: await suggestNextSku() };
+      }
+    }
   } catch (error) {
     await deleteProductImage(newImagePath);
     throw error;

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import {
   CheckboxField,
   FormStatus,
@@ -133,6 +133,27 @@ export function ProductForm({
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imageRemoved, setImageRemoved] = useState(false);
 
+  // The automatic code the server offered. The page may be a cached copy, so a
+  // fresh one is fetched on open; the field is only replaced if still untouched.
+  const skuRef = useRef<HTMLInputElement>(null);
+  const [generatedSku, setGeneratedSku] = useState(suggestedSku ?? "");
+  useEffect(() => {
+    if (product) return;
+    let cancelled = false;
+    fetch("/api/products/next-sku", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { sku?: string } | null) => {
+        if (cancelled || !data?.sku) return;
+        const input = skuRef.current;
+        if (input && input.value === (suggestedSku ?? "")) input.value = data.sku;
+        setGeneratedSku(data.sku);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [product, suggestedSku]);
+
   // After an error the server sends back what was typed; remount the fields so
   // they show it (the form is otherwise reset after every submit).
   const fieldsKey = JSON.stringify(state.values);
@@ -144,6 +165,8 @@ export function ProductForm({
     if (imageFile) formData.set("image", imageFile);
     else formData.delete("image");
     if (imageRemoved) formData.set("removeImage", "on");
+    // Lets the server pick the next free code if this automatic one gets taken.
+    if (!product && generatedSku) formData.set("generatedSku", generatedSku);
     formAction(formData);
   }
 
@@ -164,6 +187,7 @@ export function ProductForm({
 
         <div key={fieldsKey} className="grid gap-4 sm:grid-cols-2">
           <TextField
+            ref={skuRef}
             name="sku"
             label={t.sku}
             info={t.infoSku}
