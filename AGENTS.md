@@ -88,7 +88,7 @@ Tax rates and customer groups are the reference implementations
   rounded rectangles with a soft gradient, from `buttonClasses` in
   `src/components/pill-button.tsx` (use `SubmitButton` in forms). Colors carry
   meaning: `success` (green) for add, `primary` (indigo) for save, `danger` (red)
-  for delete. Form buttons are 28px tall and inputs are 40px; a button placed beside
+  for delete, `search` (blue) for search/filter. Form buttons are 28px tall and inputs are 40px; a button placed beside
   an input is offset `mt-[1.875rem]` so it stays centered on the field. Do not
   hand-style new buttons.
 - **Money and tax:** prices are tax-included whole yen and never zero; a tax rate's

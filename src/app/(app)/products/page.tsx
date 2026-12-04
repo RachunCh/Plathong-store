@@ -170,7 +170,7 @@ export default async function ProductsPage({
           </select>
         </div>
         <div className="flex gap-2 pb-1.5">
-          <button type="submit" className={buttonClasses("primary")}>{t.filter}</button>
+          <button type="submit" className={buttonClasses("search")}>{t.filter}</button>
           {canAdd ? (
             <Link href="/products/new" className={buttonClasses("success")}>{t.add}</Link>
           ) : null}
