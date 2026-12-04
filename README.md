@@ -104,16 +104,26 @@ locked while it changes, every change is added to the append-only
 `stock_movements` history, and is written to the audit log. The product list can
 be filtered to low-stock and out-of-stock products.
 
+## Customers
+
+`/customers` lists customers with live search suggestions (name or phone;
+ignores case, spaces, hyphens, and full-width digits). Each customer belongs to
+one customer group, which decides the special prices they get. Phone is optional
+and unique, stored without spaces or hyphens. Customers are deactivated, never
+deleted. Creating and editing needs `customer.manage` (Owner, Admin and Staff);
+viewing needs `customer.view`. Creating, editing, and changing a customer's group are written to
+the audit log (a group change as its own `customer.group_change` entry).
+
 ## Current status
 
 The repository contains the application foundation, the user/role/permission/audit
 database schema, staff login with route protection, and screens for tax rates,
 customer groups, categories, products (with photos and opening stock), and stock
-in/adjustments with history. Customers, POS, and orders have not yet been
+in/adjustments with history, and customers. POS and orders have not yet been
 implemented.
 
 Planned next: import stock from an Excel/CSV file (see the system specification,
-section A), customers, user management, audit log screen, and POS.
+section A), user management, audit log screen, and POS.
 
 Business rules and sensitive values (including prices and tax calculations)
 must remain on the server. Protect internal operations with

@@ -57,7 +57,19 @@ const NAV: NavDefinition[] = [
       en: "A flat list (no nesting). Thai and Japanese names must be unique. Deactivate instead of deleting so existing products keep their category.",
     },
   },
-  { href: "/customers", th: "ลูกค้า", ja: "顧客", en: "Customers", permission: "customer.view", available: false },
+  {
+    href: "/customers",
+    th: "ลูกค้า",
+    ja: "顧客",
+    en: "Customers",
+    permission: "customer.view",
+    available: true,
+    info: {
+      th: "ลูกค้าแต่ละคนอยู่ในกลุ่มลูกค้าหนึ่งกลุ่ม เพื่อใช้ราคาพิเศษของกลุ่มนั้น ค้นหาด้วยชื่อหรือเบอร์โทร ปิดใช้งานแทนการลบ ลูกค้าทั่วไปที่ไม่ให้ข้อมูลไม่ต้องลงทะเบียน",
+      ja: "顧客は1つの顧客グループに所属し、そのグループの特別価格が適用されます。名前または電話番号で検索できます。削除ではなく無効にします。情報を提供しない一般のお客様は登録不要です。",
+      en: "Each customer belongs to one customer group and gets that group's special prices. Search by name or phone. Deactivate instead of deleting. Walk-in guests who give no details don't need a profile.",
+    },
+  },
   {
     href: "/customer-groups",
     th: "กลุ่มลูกค้า",

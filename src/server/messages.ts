@@ -101,6 +101,21 @@ export const MESSAGES = {
     ja: "画像のアップロードに失敗しました。もう一度お試しください",
     en: "Photo upload failed. Please try again.",
   },
+  invalid_phone: {
+    th: "เบอร์โทรไม่ถูกต้อง (ตัวเลข 8-15 หลัก เว้นวรรคหรือขีดได้)",
+    ja: "電話番号が正しくありません（8〜15桁。スペースやハイフンは可）",
+    en: "Invalid phone number (8-15 digits; spaces and hyphens are fine)",
+  },
+  duplicate_phone: {
+    th: "มีลูกค้าใช้เบอร์โทรนี้อยู่แล้ว",
+    ja: "この電話番号の顧客はすでに登録されています",
+    en: "A customer with this phone number already exists",
+  },
+  invalid_group: {
+    th: "กลุ่มลูกค้าที่เลือกไม่ถูกต้อง",
+    ja: "選択した顧客グループが正しくありません",
+    en: "The selected customer group is not valid",
+  },
   invalid_stock_quantity: {
     th: "จำนวนต้องเป็นเลขจำนวนเต็ม 1 ขึ้นไป",
     ja: "数量は1以上の整数で入力してください",

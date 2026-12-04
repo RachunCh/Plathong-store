@@ -138,9 +138,11 @@ export default async function ProductsPage({
         </p>
       ) : null}
 
-      <form method="get" className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-5 md:grid-cols-[1fr_12rem_10rem_10rem_auto] md:items-end">
-        <ProductSearch lang={lang} defaultValue={filter.q} canEdit={canEdit} />
-        <div>
+      <form method="get" className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-5">
+        <div className="min-w-0 basis-full xl:min-w-64 xl:flex-1 xl:basis-0">
+          <ProductSearch lang={lang} defaultValue={filter.q} canEdit={canEdit} />
+        </div>
+        <div className="w-full sm:w-48">
           <label className="block text-sm font-semibold" htmlFor="category">{t.category}</label>
           <select id="category" name="category" defaultValue={filter.categoryId ?? ""} className={selectClass}>
             <option value="">{t.allCategories}</option>
@@ -151,7 +153,7 @@ export default async function ProductsPage({
             ))}
           </select>
         </div>
-        <div>
+        <div className="w-full sm:w-40">
           <label className="block text-sm font-semibold" htmlFor="status">{t.status}</label>
           <select id="status" name="status" defaultValue={filter.status} className={selectClass}>
             <option value="all">{t.all}</option>
@@ -159,7 +161,7 @@ export default async function ProductsPage({
             <option value="inactive">{t.inactive}</option>
           </select>
         </div>
-        <div>
+        <div className="w-full sm:w-40">
           <label className="block text-sm font-semibold" htmlFor="stock">{t.stockFilter}</label>
           <select id="stock" name="stock" defaultValue={filter.stock} className={selectClass}>
             <option value="all">{t.all}</option>
@@ -167,7 +169,7 @@ export default async function ProductsPage({
             <option value="out">{t.outOnly}</option>
           </select>
         </div>
-        <div className="flex gap-2 md:pb-1.5">
+        <div className="flex gap-2 pb-1.5">
           <button type="submit" className={buttonClasses("primary")}>{t.filter}</button>
           {canAdd ? (
             <Link href="/products/new" className={buttonClasses("success")}>{t.add}</Link>

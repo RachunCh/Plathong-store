@@ -48,8 +48,14 @@ export const ROLES = [
     code: "staff",
     nameTh: "พนักงาน",
     nameJa: "スタッフ",
-    description: "In-store sales only; cannot edit prices or access settings.",
-    permissions: ["product.view", "customer.view", "sale.create"],
+    description:
+      "In-store sales and customer records; cannot edit prices or access settings.",
+    permissions: [
+      "product.view",
+      "customer.view",
+      "customer.manage",
+      "sale.create",
+    ],
   },
 ] as const satisfies readonly {
   code: string;
