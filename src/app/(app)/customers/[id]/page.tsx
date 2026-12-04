@@ -23,5 +23,13 @@ export default async function EditCustomerPage({
   const [customer, groups] = await Promise.all([getCustomer(id), listGroupOptions()]);
   if (!customer) notFound();
 
-  return <CustomerForm lang={lang} customer={customer} groups={groups} />;
+  const { updatedAt, ...formCustomer } = customer;
+  return (
+    <CustomerForm
+      key={updatedAt}
+      lang={lang}
+      customer={formCustomer}
+      groups={groups}
+    />
+  );
 }

@@ -119,9 +119,15 @@ export async function suggestCustomers(
     .limit(8);
 }
 
-export async function getCustomer(id: string): Promise<CustomerDetail | null> {
-  const [row] = await db.select(detailColumns).from(customers).where(eq(customers.id, id));
-  return row ?? null;
+// `updatedAt` lets the edit form start fresh after every save.
+export async function getCustomer(
+  id: string,
+): Promise<(CustomerDetail & { updatedAt: string }) | null> {
+  const [row] = await db
+    .select({ ...detailColumns, updatedAt: customers.updatedAt })
+    .from(customers)
+    .where(eq(customers.id, id));
+  return row ? { ...row, updatedAt: row.updatedAt.toISOString() } : null;
 }
 
 function toSaveError(error: unknown): SaveCustomerError | null {

@@ -89,5 +89,6 @@ export async function saveCustomer(
   }
 
   revalidatePath("/customers");
+  revalidatePath(`/customers/${result.after.id}`);
   redirect(`/customers?saved=${id ? "updated" : "created"}`);
 }

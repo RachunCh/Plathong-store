@@ -185,5 +185,6 @@ export async function saveProduct(
   }
 
   revalidatePath("/products");
+  revalidatePath(`/products/${result.after.id}`);
   redirect(`/products?saved=${id ? "updated" : "created"}`);
 }
