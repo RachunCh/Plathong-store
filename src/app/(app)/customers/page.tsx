@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { NoAccess } from "@/components/page-chrome";
 import { buttonClasses } from "@/components/pill-button";
+import { StatusBadge } from "@/components/status-badge";
 import { hasPermission, requireUser } from "@/server/auth/session";
 import {
   type CustomerFilter,
@@ -27,7 +28,7 @@ const text = {
     name: "ชื่อ (Name)",
     phone: "เบอร์โทร (Phone)",
     groupCol: "กลุ่ม (Group)",
-    off: "ปิด (Off)",
+    statusCol: "สถานะ (Status)",
     edit: "แก้ไข (Edit)",
     prev: "← ก่อนหน้า (Previous)",
     next: "ถัดไป (Next) →",
@@ -48,7 +49,7 @@ const text = {
     name: "名前 (Name)",
     phone: "電話番号 (Phone)",
     groupCol: "グループ (Group)",
-    off: "停止 (Off)",
+    statusCol: "状態 (Status)",
     edit: "編集 (Edit)",
     prev: "← 前へ (Previous)",
     next: "次へ (Next) →",
@@ -146,12 +147,13 @@ export default async function CustomersPage({
         <p className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">{t.empty}</p>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-          <table className="w-full min-w-[34rem] text-left text-sm">
+          <table className="w-full min-w-[40rem] text-left text-sm">
             <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-4 py-3">{t.name}</th>
                 <th className="px-3 py-3">{t.phone}</th>
                 <th className="px-3 py-3">{t.groupCol}</th>
+                <th className="px-3 py-3">{t.statusCol}</th>
                 {canEdit ? <th className="px-3 py-3" /> : null}
               </tr>
             </thead>
@@ -160,13 +162,13 @@ export default async function CustomersPage({
                 <tr key={row.id} className={row.isActive ? "" : "bg-slate-50 text-slate-400"}>
                   <td className="px-4 py-2 font-semibold">
                     {row.name}
-                    {!row.isActive ? (
-                      <span className="ml-2 inline-block rounded-full bg-slate-200 px-2 text-[10px] font-semibold text-slate-600">{t.off}</span>
-                    ) : null}
                   </td>
                   <td className="px-3 py-2">{row.phone ?? "—"}</td>
                   <td className="px-3 py-2">
                     <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">{row.groupName}</span>
+                  </td>
+                  <td className="px-3 py-2">
+                    <StatusBadge active={row.isActive} labels={{ active: t.active, inactive: t.inactive }} />
                   </td>
                   {canEdit ? (
                     <td className="px-3 py-2 text-right">

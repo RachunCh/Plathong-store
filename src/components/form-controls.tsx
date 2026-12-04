@@ -1,8 +1,9 @@
 "use client";
 
 import { useFormStatus } from "react-dom";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { InfoTip } from "@/components/info-tip";
+import { StatusIcon } from "@/components/status-badge";
 import {
   type ButtonVariant,
   buttonClasses,
@@ -137,6 +138,56 @@ export function CheckboxField({
       />
       {label}
     </label>
+  );
+}
+
+// Active / inactive switch. Submits `name=on` when active (like a checkbox); the
+// label and icon change as it is toggled.
+export function StatusToggle({
+  name,
+  labels,
+  info,
+  defaultChecked,
+}: {
+  name: string;
+  labels: { active: string; inactive: string };
+  info?: string;
+  defaultChecked: boolean;
+}) {
+  const [active, setActive] = useState(defaultChecked);
+
+  return (
+    <div className="flex items-center gap-2">
+      <label className="group inline-flex cursor-pointer items-center gap-3">
+        <input
+          type="checkbox"
+          name={name}
+          checked={active}
+          onChange={(event) => setActive(event.target.checked)}
+          className="peer sr-only"
+        />
+        <span
+          aria-hidden="true"
+          className={`relative h-7 w-14 shrink-0 rounded-full transition-colors peer-focus-visible:ring-4 peer-focus-visible:ring-accent/25 ${
+            active ? "bg-emerald-500" : "bg-slate-300"
+          }`}
+        >
+          <span
+            className={`absolute top-0.5 grid size-6 place-items-center rounded-full bg-white shadow transition-all ${
+              active ? "left-[1.875rem] text-emerald-600" : "left-0.5 text-slate-400"
+            }`}
+          >
+            <StatusIcon active={active} className="size-4" />
+          </span>
+        </span>
+        <span
+          className={`text-sm font-semibold ${active ? "text-emerald-700" : "text-slate-500"}`}
+        >
+          {active ? labels.active : labels.inactive}
+        </span>
+      </label>
+      {info ? <InfoTip text={info} /> : null}
+    </div>
   );
 }
 

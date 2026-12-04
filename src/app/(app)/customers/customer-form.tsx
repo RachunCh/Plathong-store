@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import {
-  CheckboxField,
   FormStatus,
   SelectField,
+  StatusToggle,
   SubmitButton,
   TextField,
 } from "@/components/form-controls";
@@ -29,7 +29,8 @@ const text = {
     phone: "เบอร์โทร (Phone)",
     group: "กลุ่มลูกค้า (Customer group)",
     note: "บันทึก (Note)",
-    active: "ใช้งานอยู่ (Active)",
+    active: "ใช้งาน (Active)",
+    inactive: "ปิดใช้งาน (Inactive)",
     save: "บันทึก (Save)",
     add: "เพิ่มลูกค้า (Add customer)",
     pending: "กำลังบันทึก… (Saving…)",
@@ -44,6 +45,7 @@ const text = {
     group: "顧客グループ (Customer group)",
     note: "メモ (Note)",
     active: "有効 (Active)",
+    inactive: "無効 (Inactive)",
     save: "保存 (Save)",
     add: "顧客を追加 (Add customer)",
     pending: "保存中… (Saving…)",
@@ -112,10 +114,11 @@ export function CustomerForm({
           error={state.fieldErrors.note}
           className="sm:col-span-2"
         />
-        <div className="flex items-center gap-2 sm:col-span-2">
-          <CheckboxField
+        <div className="sm:col-span-2">
+          <StatusToggle
             name="isActive"
-            label={t.active}
+            labels={{ active: t.active, inactive: t.inactive }}
+            info={t.infoActive}
             defaultChecked={
               state.values.isActive !== undefined
                 ? state.values.isActive === "on"
