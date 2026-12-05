@@ -16,10 +16,8 @@ export class ForbiddenError extends Error {
 }
 
 // Verifies the session with the Supabase Auth server (not just the cookie),
-// then loads the active profile. Memoized per request. This includes users who
-// still have to choose their own password; only the change-password page and
-// the sign-out use it directly.
-export const getSessionUser = cache(async (): Promise<CurrentUser | null> => {
+// then loads the active profile. Memoized per request.
+export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   // Session checks use time-based values (token expiry), which Next.js does not
   // allow during prerendering; wait for a real request first.
   await connection();
@@ -29,17 +27,9 @@ export const getSessionUser = cache(async (): Promise<CurrentUser | null> => {
   return loadUserAccess(data.user.id);
 });
 
-// The signed-in user, or null. A user who must still choose their own password
-// counts as not signed in here, so no data or action is available to them.
-export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
-  const user = await getSessionUser();
-  return user && !user.mustChangePassword ? user : null;
-});
-
 export async function requireUser(): Promise<CurrentUser> {
-  const user = await getSessionUser();
+  const user = await getCurrentUser();
   if (!user) redirect("/login");
-  if (user.mustChangePassword) redirect("/change-password");
   return user;
 }
 

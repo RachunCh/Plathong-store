@@ -106,11 +106,6 @@ export const MESSAGES = {
     ja: "このメールアドレスのアカウントがある場合、パスワード再設定のリンクを送信しました。受信トレイ（迷惑メールも）をご確認ください。リンクの有効期限は限られています",
     en: "If this email has an account, we've sent a link to set a new password. Check your inbox (and spam). The link is valid for a limited time.",
   },
-  reset_rate_limited: {
-    th: "ขอลิงก์บ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่",
-    ja: "リクエストが多すぎます。しばらくしてからもう一度お試しください",
-    en: "Too many requests. Please wait a moment and try again.",
-  },
   reset_link_invalid: {
     th: "ลิงก์ไม่ถูกต้องหรือหมดอายุแล้ว กรุณาขอลิงก์ใหม่",
     ja: "リンクが無効、または期限切れです。新しいリンクをリクエストしてください",
@@ -167,19 +162,14 @@ export const MESSAGES = {
     en: "There must be at least one active Owner",
   },
   email_failed: {
-    th: "ส่งอีเมลรหัสผ่านเริ่มต้นไม่สำเร็จ จึงยังไม่ได้สร้างบัญชี กรุณาตรวจสอบอีเมลและการตั้งค่าส่งอีเมล แล้วลองใหม่",
-    ja: "初期パスワードのメール送信に失敗したため、アカウントは作成されていません。メールアドレスとメール送信設定を確認して、もう一度お試しください",
-    en: "The initial-password email couldn't be sent, so the account was not created. Check the email address and mail settings, then try again.",
+    th: "ส่งอีเมลลิงก์ตั้งรหัสผ่านไม่สำเร็จ จึงยังไม่ได้สร้างบัญชี กรุณาตรวจสอบอีเมลและการตั้งค่าส่งอีเมล แล้วลองใหม่",
+    ja: "パスワード設定リンクのメール送信に失敗したため、アカウントは作成されていません。メールアドレスとメール送信設定を確認して、もう一度お試しください",
+    en: "The set-password email couldn't be sent, so the account was not created. Check the email address and mail settings, then try again.",
   },
   current_password_wrong: {
     th: "รหัสผ่านปัจจุบันไม่ถูกต้อง",
     ja: "現在のパスワードが正しくありません",
     en: "The current password is incorrect",
-  },
-  password_updated: {
-    th: "เปลี่ยนรหัสผ่านแล้ว",
-    ja: "パスワードを変更しました",
-    en: "Password changed",
   },
   account_failed: {
     th: "ดำเนินการกับบัญชีไม่สำเร็จ กรุณาลองใหม่",

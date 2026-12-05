@@ -8,14 +8,12 @@ import { FormStatus, SubmitButton } from "@/components/form-controls";
 import { InfoTip } from "@/components/info-tip";
 import { useLanguage } from "@/lib/language";
 import { initialFormState } from "@/server/action-state";
-import { logout } from "@/server/auth/actions";
 import { changePassword } from "@/server/auth/password-actions";
 
 const text = {
   th: {
     title: "เปลี่ยนรหัสผ่าน",
-    forcedTitle: "ตั้งรหัสผ่านของคุณเอง",
-    subtitle: "รหัสผ่านที่ส่งทางอีเมลเป็นรหัสชั่วคราว กรุณาตั้งรหัสผ่านใหม่ก่อนเริ่มใช้งาน (Choose your own password)",
+    subtitle: "ตั้งรหัสผ่านใหม่สำหรับบัญชีของคุณ (Choose a new password)",
     current: "รหัสผ่านปัจจุบัน (Current password)",
     password: "รหัสผ่านใหม่ (New password)",
     confirm: "ยืนยันรหัสผ่านใหม่ (Confirm new password)",
@@ -23,12 +21,10 @@ const text = {
     save: "บันทึกรหัสผ่าน (Save password)",
     pending: "กำลังบันทึก… (Saving…)",
     cancel: "ยกเลิก (Cancel)",
-    logout: "ออกจากระบบ (Log out)",
   },
   ja: {
     title: "パスワードの変更",
-    forcedTitle: "ご自身のパスワードを設定",
-    subtitle: "メールで届いたパスワードは一時的なものです。利用を始める前に新しいパスワードを設定してください (Choose your own password)",
+    subtitle: "アカウントの新しいパスワードを設定してください (Choose a new password)",
     current: "現在のパスワード (Current password)",
     password: "新しいパスワード (New password)",
     confirm: "新しいパスワード（確認） (Confirm new password)",
@@ -36,11 +32,10 @@ const text = {
     save: "パスワードを保存 (Save password)",
     pending: "保存中… (Saving…)",
     cancel: "キャンセル (Cancel)",
-    logout: "ログアウト (Log out)",
   },
 } as const;
 
-export function ChangePasswordScreen({ forced }: { forced: boolean }) {
+export function ChangePasswordScreen() {
   const lang = useLanguage();
   const t = text[lang];
   const [state, formAction] = useActionState(changePassword, initialFormState);
@@ -65,7 +60,7 @@ export function ChangePasswordScreen({ forced }: { forced: boolean }) {
   );
 
   return (
-    <AuthFrame lang={lang} title={forced ? t.forcedTitle : t.title} subtitle={forced ? t.subtitle : t.title}>
+    <AuthFrame lang={lang} title={t.title} subtitle={t.subtitle}>
       <form action={formAction} className="space-y-5">
         <input type="hidden" name="lang" value={lang} />
         {field("current", t.current, state.fieldErrors.current, undefined, "current-password")}
@@ -73,19 +68,10 @@ export function ChangePasswordScreen({ forced }: { forced: boolean }) {
         {field("confirm", t.confirm, state.fieldErrors.confirm)}
         <div className="flex flex-wrap items-center gap-3">
           <SubmitButton variant="primary" pendingLabel={t.pending}>{t.save}</SubmitButton>
-          {forced ? null : (
-            <Link href="/dashboard" className={buttonClasses("neutral")}>{t.cancel}</Link>
-          )}
+          <Link href="/dashboard" className={buttonClasses("neutral")}>{t.cancel}</Link>
         </div>
         <FormStatus state={state} />
       </form>
-      {forced ? (
-        <form action={logout}>
-          <button type="submit" className="text-sm font-semibold text-slate-500 hover:underline">
-            {t.logout}
-          </button>
-        </form>
-      ) : null}
     </AuthFrame>
   );
 }

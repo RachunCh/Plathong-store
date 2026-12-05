@@ -9,7 +9,7 @@ import { writeAuditLog } from "@/server/audit";
 import { fieldErrorsFromIssues, text } from "@/server/messages";
 import { sendMail } from "@/server/mail";
 import { siteUrl } from "@/server/site-url";
-import { initialPasswordEmail } from "./initial-password";
+import { passwordLinkEmail, passwordLinkUrl } from "@/server/auth/password-emails";
 import { createUserSchema, updateSelfSchema, updateUserSchema } from "./schema";
 import { createUser, updateUser, userAuditView } from "./service";
 
@@ -22,8 +22,9 @@ const errorField: Record<string, string> = {
   cannot_manage_user: "roleId",
 };
 
-// Creates a user, or updates one when the form includes its id. A new user gets a
-// system-generated initial password by email; nobody sets or sees a password here.
+// Creates a user, or updates one when the form includes its id. A new user gets an
+// email with a one-time link to set their own password; nobody else sets or sees a
+// password.
 export async function saveUser(
   _previousState: FormState,
   formData: FormData,
@@ -58,14 +59,13 @@ export async function saveUser(
       );
     }
 
-    const loginUrl = `${await siteUrl()}/login`;
-    const result = await createUser(actor, parsed.data, async (password) => {
-      const message = initialPasswordEmail({
+    const baseUrl = await siteUrl();
+    const result = await createUser(actor, parsed.data, async (token) => {
+      const message = passwordLinkEmail({
+        kind: "welcome",
         lang: parsed.data.preferredLanguage,
         name: parsed.data.displayName,
-        email: parsed.data.email,
-        password,
-        loginUrl,
+        link: passwordLinkUrl(baseUrl, token),
       });
       await sendMail({ to: parsed.data.email, ...message });
     });

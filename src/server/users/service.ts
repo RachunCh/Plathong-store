@@ -3,8 +3,12 @@ import "server-only";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { roles, userProfiles } from "@/db/schema";
-import { createAuthUser, deleteAuthUser, setAuthBanned } from "./auth-admin";
-import { generateInitialPassword } from "./initial-password";
+import {
+  createAuthUser,
+  createPasswordToken,
+  deleteAuthUser,
+  setAuthBanned,
+} from "@/server/auth/admin";
 import type { CreateUserInput, UpdateUserInput } from "./schema";
 
 export type Actor = { id: string; roleCode: string };
@@ -108,13 +112,13 @@ export type CreateUserResult =
   | { ok: true; after: UserDetail }
   | { ok: false; error: UserError };
 
-// The initial password is generated here and passed only to `deliver`, which
-// emails it to the user. Nobody else sees it, and the user must replace it at
-// the first login. If the email can't be sent, nothing is kept.
+// The account is created with no password. `deliver` emails the new user a one-time
+// link to set their own, so nobody (including the admin) ever knows a password. If
+// the link can't be created or sent, nothing is kept.
 export async function createUser(
   actor: Actor,
   input: CreateUserInput,
-  deliver: (password: string) => Promise<void>,
+  deliver: (token: string) => Promise<void>,
 ): Promise<CreateUserResult> {
   const [role] = await db.select().from(roles).where(eq(roles.id, input.roleId));
   if (!role) return { ok: false, error: "invalid_role" };
@@ -122,9 +126,13 @@ export async function createUser(
     return { ok: false, error: "cannot_manage_user" };
   }
 
-  const password = generateInitialPassword();
-  const created = await createAuthUser(input.email, password);
+  const created = await createAuthUser(input.email);
   if (!created.ok) return created;
+
+  const rollback = async () => {
+    await db.delete(userProfiles).where(eq(userProfiles.id, created.id));
+    await deleteAuthUser(created.id);
+  };
 
   try {
     await db.insert(userProfiles).values({
@@ -132,7 +140,6 @@ export async function createUser(
       displayName: input.displayName,
       roleId: role.id,
       preferredLanguage: input.preferredLanguage,
-      mustChangePassword: true,
       createdBy: actor.id,
     });
   } catch (error) {
@@ -141,12 +148,16 @@ export async function createUser(
     throw error;
   }
 
+  const token = await createPasswordToken(input.email);
+  if (!token.ok) {
+    await rollback();
+    return { ok: false, error: "email_failed" };
+  }
   try {
-    await deliver(password);
+    await deliver(token.token);
   } catch (error) {
-    console.error("Sending the initial password failed", error);
-    await db.delete(userProfiles).where(eq(userProfiles.id, created.id));
-    await deleteAuthUser(created.id);
+    console.error("Sending the set-password email failed", error);
+    await rollback();
     return { ok: false, error: "email_failed" };
   }
   return { ok: true, after: (await getUser(created.id))! };

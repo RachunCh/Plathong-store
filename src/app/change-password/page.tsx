@@ -1,17 +1,16 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { getSessionUser } from "@/server/auth/session";
+import { getCurrentUser } from "@/server/auth/session";
 import { ChangePasswordScreen } from "./change-password-screen";
 
 export const metadata: Metadata = { title: "Change password" };
 
-// Signed-in users only. A user with a system-generated initial password is sent
-// here by every other page until they choose their own password.
+// Signed-in users only.
 async function Gate() {
-  const user = await getSessionUser();
+  const user = await getCurrentUser();
   if (!user) redirect("/login");
-  return <ChangePasswordScreen forced={user.mustChangePassword} />;
+  return <ChangePasswordScreen />;
 }
 
 export default function ChangePasswordPage() {

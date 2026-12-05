@@ -9,17 +9,23 @@ import { writeAuditLog } from "@/server/audit";
 import { fieldErrorsFromIssues, text } from "@/server/messages";
 import { resetPasswordSchema } from "@/server/users/schema";
 import { siteUrl } from "@/server/site-url";
-import { clearMustChangePassword, findActiveUserIdByEmail, loadUserAccess } from "./access";
+import { createPasswordToken } from "./admin";
+import { findActiveUserByEmail, loadUserAccess } from "./access";
+import { sendMail } from "@/server/mail";
+import { passwordLinkEmail, passwordLinkUrl } from "./password-emails";
 import { clearRecovery, hasRecoveryCookie, markRecovery } from "./recovery";
-import { getSessionUser } from "./session";
+import { resetRequestAllowed } from "./reset-throttle";
+import { getCurrentUser } from "./session";
 
 const field = (formData: FormData, name: string, max: number) =>
   String(formData.get(name) ?? "").slice(0, max);
 const langOf = (formData: FormData) =>
   formData.get("lang") === "ja" ? "ja" : "th";
 
-// Step 1: asks Supabase to email a reset link. The answer is the same whether or
-// not the email has an account, so it can't be used to find out who has one.
+// Step 1: emails the user a one-time link to set a new password. The answer is
+// the same whether or not the email has an account, so it can't be used to find
+// out who has one; the email is only sent to an active staff account, and each
+// account can only be asked for a few links per hour.
 export async function requestPasswordReset(
   _previousState: FormState,
   formData: FormData,
@@ -30,22 +36,28 @@ export async function requestPasswordReset(
     return errorState(lang, "invalid_email", { email: text(lang, "invalid_email") }, { email });
   }
 
-  const userId = await findActiveUserIdByEmail(email);
-  if (userId) {
-    const supabase = await createSupabaseServerClient();
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${await siteUrl()}/reset-password/confirm`,
+  const profile = await findActiveUserByEmail(email);
+  if (profile && (await resetRequestAllowed(profile.id))) {
+    // Recorded first, so failed attempts count towards the limit too.
+    await writeAuditLog({
+      actorId: profile.id,
+      action: "auth.password_reset_requested",
+      entityType: "user",
+      entityId: profile.id,
     });
-    if (error) {
-      if (error.status === 429) return errorState(lang, "reset_rate_limited", {}, { email });
-      console.error("resetPasswordForEmail failed", error.code, error.message);
-    } else {
-      await writeAuditLog({
-        actorId: userId,
-        action: "auth.password_reset_requested",
-        entityType: "user",
-        entityId: userId,
-      });
+    try {
+      const created = await createPasswordToken(email);
+      if (created.ok) {
+        const message = passwordLinkEmail({
+          kind: "reset",
+          lang: profile.preferredLanguage,
+          name: profile.displayName,
+          link: passwordLinkUrl(await siteUrl(), created.token),
+        });
+        await sendMail({ to: email, ...message });
+      }
+    } catch (error) {
+      console.error("Sending the reset email failed", error);
     }
   }
   return successState(lang, "reset_requested");
@@ -93,7 +105,7 @@ export async function updatePassword(
   formData: FormData,
 ): Promise<FormState> {
   const lang = langOf(formData);
-  const user = await getSessionUser();
+  const user = await getCurrentUser();
   if (!user || !(await hasRecoveryCookie())) {
     return errorState(lang, "reset_link_invalid");
   }
@@ -119,7 +131,6 @@ export async function updatePassword(
     return errorState(lang, "account_failed");
   }
 
-  await clearMustChangePassword(user.id);
   await writeAuditLog({
     actorId: user.id,
     action: "auth.password_reset",
@@ -132,14 +143,13 @@ export async function updatePassword(
 }
 
 // Lets a signed-in user choose a new password. It asks for the current one first.
-// A user with a system-generated initial password has to do this before anything
-// else. Other devices are signed out; this one stays signed in.
+// Other devices are signed out; this one stays signed in.
 export async function changePassword(
   _previousState: FormState,
   formData: FormData,
 ): Promise<FormState> {
   const lang = langOf(formData);
-  const user = await getSessionUser();
+  const user = await getCurrentUser();
   if (!user) redirect("/login");
 
   const current = field(formData, "current", 200);
@@ -178,7 +188,6 @@ export async function changePassword(
     return errorState(lang, "account_failed");
   }
 
-  await clearMustChangePassword(user.id);
   await writeAuditLog({
     actorId: user.id,
     action: "auth.password_change",

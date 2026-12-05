@@ -10,8 +10,6 @@ export type CurrentUser = {
   preferredLanguage: "th" | "ja";
   role: { code: string; nameTh: string; nameJa: string };
   permissions: ReadonlySet<string>;
-  // True until a user with a system-generated initial password sets their own.
-  mustChangePassword: boolean;
 };
 
 // Loads the profile and permissions for a Supabase auth user id. Returns null
@@ -25,7 +23,6 @@ export async function loadUserAccess(
       displayName: userProfiles.displayName,
       preferredLanguage: userProfiles.preferredLanguage,
       isActive: userProfiles.isActive,
-      mustChangePassword: userProfiles.mustChangePassword,
       roleId: roles.id,
       roleCode: roles.code,
       roleNameTh: roles.nameTh,
@@ -54,24 +51,22 @@ export async function loadUserAccess(
       nameJa: profile.roleNameJa,
     },
     permissions: new Set(grants.map((grant) => grant.code)),
-    mustChangePassword: profile.mustChangePassword,
   };
 }
 
-export async function clearMustChangePassword(userId: string): Promise<void> {
-  await db
-    .update(userProfiles)
-    .set({ mustChangePassword: false })
-    .where(eq(userProfiles.id, userId));
-}
-
-// Id of the active staff profile that signs in with this email, if any. Used so
-// password-reset emails are only sent to real, active accounts.
-export async function findActiveUserIdByEmail(
-  email: string,
-): Promise<string | null> {
+// The active staff profile that signs in with this email, if any. Used so
+// password emails are only sent to real, active accounts.
+export async function findActiveUserByEmail(email: string): Promise<{
+  id: string;
+  displayName: string;
+  preferredLanguage: "th" | "ja";
+} | null> {
   const [row] = await db
-    .select({ id: userProfiles.id })
+    .select({
+      id: userProfiles.id,
+      displayName: userProfiles.displayName,
+      preferredLanguage: userProfiles.preferredLanguage,
+    })
     .from(userProfiles)
     .where(
       and(
@@ -80,5 +75,7 @@ export async function findActiveUserIdByEmail(
       ),
     )
     .limit(1);
-  return row?.id ?? null;
+  return row
+    ? { ...row, preferredLanguage: row.preferredLanguage === "ja" ? "ja" : "th" }
+    : null;
 }
