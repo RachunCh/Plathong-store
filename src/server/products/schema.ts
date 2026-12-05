@@ -10,6 +10,13 @@ const price = z
   .transform(Number)
   .refine((value) => value > 0, "invalid_price");
 
+// Whole yen, 0 or more; empty means the cost isn't set.
+const cost = z
+  .string()
+  .trim()
+  .regex(/^(\d{1,8})?$/, "invalid_cost")
+  .transform((value) => (value === "" ? null : Number(value)));
+
 // Empty means 0.
 const quantity = z
   .string()
@@ -40,6 +47,7 @@ export const productSchema = z.object({
     .pipe(z.uuid("invalid_reference").nullable()),
   taxRateId: z.uuid("invalid_reference"),
   standardPrice: price,
+  costPrice: cost,
   lowStockThreshold: quantity,
   isActive: z.boolean(),
 });

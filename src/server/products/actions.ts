@@ -39,6 +39,8 @@ export async function saveProduct(
   // Prices are a separate permission: without it a product can be edited but its
   // prices are kept, and a new product can't be created at all.
   const canEditPrices = hasPermission(user, "product.price.edit");
+  // The cost price has its own permission and is never read or changed without it.
+  const canEditCost = hasPermission(user, "product.cost.edit");
   if (!id && !canEditPrices) return errorState(lang, "no_permission");
 
   const submitted: Record<string, string> = {
@@ -49,6 +51,7 @@ export async function saveProduct(
     categoryId: field(formData, "categoryId", 60),
     taxRateId: field(formData, "taxRateId", 60),
     standardPrice: field(formData, "standardPrice", 20),
+    costPrice: canEditCost ? field(formData, "costPrice", 20) : "",
     lowStockThreshold: field(formData, "lowStockThreshold", 20),
     quantity: field(formData, "quantity", 20),
     isActive: formData.get("isActive") === "on" ? "on" : "off",
@@ -64,6 +67,7 @@ export async function saveProduct(
   const parsed = productSchema.safeParse({
     ...submitted,
     standardPrice: canEditPrices ? submitted.standardPrice : "1",
+    costPrice: submitted.costPrice,
     isActive: submitted.isActive === "on",
   });
   if (!parsed.success) {
@@ -120,6 +124,7 @@ export async function saveProduct(
         input: parsed.data,
         groupPrices: groupPrices.prices,
         canEditPrices,
+        canEditCost,
         imagePath: newImagePath ?? (removeImage ? null : undefined),
       });
     } else {
@@ -154,16 +159,35 @@ export async function saveProduct(
 
   await deleteProductImage(result.replacedImagePath);
 
+  // The cost price is kept out of the general entries (they are readable with
+  // `audit.view`) and logged on its own, like price changes.
+  const withoutCost = (snapshot: object | null) =>
+    snapshot
+      ? Object.fromEntries(
+          Object.entries(snapshot).filter(([key]) => key !== "costPrice"),
+        )
+      : null;
   await writeAuditLog({
     actorId: user.id,
     action: id ? "product.update" : "product.create",
     entityType: "product",
     entityId: result.after.id,
-    beforeData: result.before,
+    beforeData: withoutCost(result.before),
     afterData: id
-      ? result.after
-      : { ...result.after, openingStock: result.openingStock },
+      ? withoutCost(result.after)
+      : { ...withoutCost(result.after), openingStock: result.openingStock },
   });
+
+  if ((result.before?.costPrice ?? null) !== result.after.costPrice) {
+    await writeAuditLog({
+      actorId: user.id,
+      action: "product.cost_update",
+      entityType: "product",
+      entityId: result.after.id,
+      beforeData: { costPrice: result.before?.costPrice ?? null },
+      afterData: { costPrice: result.after.costPrice },
+    });
+  }
 
   const priceView = (snapshot: typeof result.after | null) =>
     snapshot

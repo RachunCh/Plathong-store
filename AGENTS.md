@@ -19,8 +19,8 @@ passed to Client Components.
 - **Never return sensitive data to the client.** This includes password or token
   values, API keys, the service-role key, `DATABASE_URL`, internal IDs or fields
   the user has no permission to see, raw audit log data, other users' personal
-  data (phone, address), and customer-group special prices the user is not
-  entitled to see.
+  data (phone, address), customer-group special prices the user is not
+  entitled to see, and product cost prices (`product.cost.view`).
 - **Decide visibility on the server.** Check the caller's permission (for
   example `product.price.edit`) and omit restricted fields entirely, rather than
   sending them and hiding them in the UI.

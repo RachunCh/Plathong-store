@@ -23,7 +23,11 @@ export default async function EditProductPage({
   const [product, options] = await Promise.all([getProduct(id), getFormOptions()]);
   if (!product) notFound();
 
-  // Only what the form shows is sent to the browser.
+  const canEditCost = hasPermission(user, "product.cost.edit");
+  const canViewCost = canEditCost || hasPermission(user, "product.cost.view");
+
+  // Only what the form shows is sent to the browser; the cost price is left out
+  // entirely for users who may not see it.
   const formProduct = {
     id: product.id,
     sku: product.sku,
@@ -33,6 +37,7 @@ export default async function EditProductPage({
     categoryId: product.categoryId,
     taxRateId: product.taxRateId,
     standardPrice: product.standardPrice,
+    ...(canViewCost ? { costPrice: product.costPrice } : {}),
     stockQuantity: product.stockQuantity,
     lowStockThreshold: product.lowStockThreshold,
     isActive: product.isActive,
@@ -47,6 +52,8 @@ export default async function EditProductPage({
       product={formProduct}
       options={options}
       canEditPrices={hasPermission(user, "product.price.edit")}
+      canViewCost={canViewCost}
+      canEditCost={canEditCost}
     />
   );
 }

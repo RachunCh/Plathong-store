@@ -25,6 +25,8 @@ export type ProductFormProduct = {
   categoryId: string | null;
   taxRateId: string;
   standardPrice: number;
+  // Only present when the user may see the cost price.
+  costPrice?: number | null;
   stockQuantity: number;
   lowStockThreshold: number;
   isActive: boolean;
@@ -49,6 +51,8 @@ const text = {
     noCategory: "— ไม่ระบุ (None) —",
     tax: "อัตราภาษี (Tax rate)",
     price: "ราคามาตรฐาน รวมภาษี (Standard price, tax included)",
+    cost: "ราคาทุน รวมภาษี (Cost price, tax included)",
+    infoCost: "ใช้คำนวณกำไรในรายงานการขายเท่านั้น เว้นว่างได้ (ยังไม่ระบุ) เห็นเฉพาะผู้ที่มีสิทธิ์ดูราคาทุน และไม่แสดงบนใบเสร็จหรือหน้าขาย (Used only for the profit report. Optional; empty means not set. Only visible to users allowed to see cost prices; never on receipts or at the register)",
     lowStock: "แจ้งเตือนสต็อกต่ำเมื่อเหลือ (Low-stock alert at)",
     quantity: "จำนวนเริ่มต้น (Opening quantity)",
     stock: "สต็อกปัจจุบัน (Current stock)",
@@ -88,6 +92,8 @@ const text = {
     noCategory: "— なし (None) —",
     tax: "税率 (Tax rate)",
     price: "標準価格・税込 (Standard price, tax included)",
+    cost: "仕入原価・税込 (Cost price, tax included)",
+    infoCost: "売上の利益レポートにのみ使用します。任意（空欄は未設定）。仕入原価を閲覧できる権限のあるユーザーだけに表示され、レシートやレジには表示されません (Used only for the profit report. Optional; empty means not set. Only visible to users allowed to see cost prices; never on receipts or at the register)",
     lowStock: "在庫僅少の通知数量 (Low-stock alert at)",
     quantity: "初期数量 (Opening quantity)",
     stock: "現在の在庫 (Current stock)",
@@ -125,12 +131,17 @@ export function ProductForm({
   product,
   options,
   canEditPrices,
+  canViewCost,
+  canEditCost,
   suggestedSku,
 }: {
   lang: Lang;
   product?: ProductFormProduct;
   options: ProductFormOptions;
   canEditPrices: boolean;
+  // The cost price field is left out entirely without permission.
+  canViewCost: boolean;
+  canEditCost: boolean;
   // Pre-filled on a new product; the user may change it.
   suggestedSku?: string;
 }) {
@@ -268,6 +279,22 @@ export function ProductForm({
             readOnly={!canEditPrices}
             required
           />
+          {canViewCost ? (
+            <TextField
+              name="costPrice"
+              label={t.cost}
+              info={t.infoCost}
+              prefix="¥"
+              inputMode="numeric"
+              placeholder="—"
+              defaultValue={v(
+                "costPrice",
+                product?.costPrice != null ? String(product.costPrice) : "",
+              )}
+              error={state.fieldErrors.costPrice}
+              readOnly={!canEditCost}
+            />
+          ) : null}
           <TextField
             name="lowStockThreshold"
             label={t.lowStock}

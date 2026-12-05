@@ -14,6 +14,7 @@ export default async function NewProductPage() {
     return <NoAccess lang={lang} />;
   }
 
+  const canEditCost = hasPermission(user, "product.cost.edit");
   const [options, suggestedSku] = await Promise.all([
     getFormOptions(),
     suggestNextSku(),
@@ -23,6 +24,8 @@ export default async function NewProductPage() {
       lang={lang}
       options={options}
       canEditPrices
+      canViewCost={canEditCost || hasPermission(user, "product.cost.view")}
+      canEditCost={canEditCost}
       suggestedSku={suggestedSku}
     />
   );

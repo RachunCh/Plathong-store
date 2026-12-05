@@ -186,6 +186,11 @@ export const MESSAGES = {
     ja: "選択した顧客グループが正しくありません",
     en: "The selected customer group is not valid",
   },
+  invalid_cost: {
+    th: "ราคาทุนต้องเป็นเลขจำนวนเต็มตั้งแต่ 0 ขึ้นไป หรือเว้นว่าง",
+    ja: "仕入原価は0以上の整数で入力してください（空欄可）",
+    en: "Cost price must be a whole number, 0 or more (or leave empty)",
+  },
   invalid_stock_quantity: {
     th: "จำนวนต้องเป็นเลขจำนวนเต็ม 1 ขึ้นไป",
     ja: "数量は1以上の整数で入力してください",

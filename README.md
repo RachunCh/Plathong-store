@@ -47,8 +47,10 @@ in Supabase (Integrations → Cron) and re-run the schedule from
 Catalog tables: `tax_rates`, `categories`, `products`, `customer_groups`,
 `customers`, `product_group_prices` (special price per product per group) and
 `stock_movements` (append-only stock history). All prices are tax-included
-whole yen, there is no cost price, and a price is never zero (free items use an
-explicit free sale mode). These tables have RLS enabled with no policies, so they
+whole yen and a price is never zero (free items use an explicit free sale mode).
+Products also have an optional tax-included `cost_price` for the profit report; it
+is only visible with `product.cost.view` and only editable with `product.cost.edit`
+(Owner and Admin by default). These tables have RLS enabled with no policies, so they
 are reachable only through the server's database connection.
 
 ## Authentication

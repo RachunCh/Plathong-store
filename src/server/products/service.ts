@@ -63,6 +63,7 @@ export type ProductDetail = {
   categoryId: string | null;
   taxRateId: string;
   standardPrice: number;
+  costPrice: number | null;
   stockQuantity: number;
   lowStockThreshold: number;
   isActive: boolean;
@@ -82,6 +83,7 @@ export type ProductSnapshot = {
   categoryId: string | null;
   taxRateId: string;
   standardPrice: number;
+  costPrice: number | null;
   lowStockThreshold: number;
   isActive: boolean;
   imagePath: string | null;
@@ -139,6 +141,7 @@ async function readSnapshot(
       categoryId: products.categoryId,
       taxRateId: products.taxRateId,
       standardPrice: products.standardPrice,
+      costPrice: products.costPrice,
       lowStockThreshold: products.lowStockThreshold,
       isActive: products.isActive,
       imagePath: products.imagePath,
@@ -272,6 +275,7 @@ export async function getProduct(id: string): Promise<ProductDetail | null> {
       categoryId: products.categoryId,
       taxRateId: products.taxRateId,
       standardPrice: products.standardPrice,
+      costPrice: products.costPrice,
       stockQuantity: products.stockQuantity,
       lowStockThreshold: products.lowStockThreshold,
       isActive: products.isActive,
@@ -387,16 +391,18 @@ export async function createProduct(args: {
   }
 }
 
-// `canEditPrices` false keeps the standard and special prices as they are.
+// `canEditPrices` false keeps the standard and special prices as they are, and
+// `canEditCost` false keeps the cost price.
 // `imagePath`: undefined keeps the photo, null removes it, a string replaces it.
 export async function updateProduct(args: {
   id: string;
   input: ProductInput;
   groupPrices: GroupPriceInput[];
   canEditPrices: boolean;
+  canEditCost: boolean;
   imagePath: string | null | undefined;
 }): Promise<SaveProductResult> {
-  const { id, input, groupPrices, canEditPrices, imagePath } = args;
+  const { id, input, groupPrices, canEditPrices, canEditCost, imagePath } = args;
 
   try {
     return await db.transaction(async (tx): Promise<SaveProductResult> => {
@@ -414,13 +420,14 @@ export async function updateProduct(args: {
       ) {
         return { ok: false, error: "invalid_reference" };
       }
-      const { standardPrice, ...fields } = input;
+      const { standardPrice, costPrice, ...fields } = input;
 
       await tx
         .update(products)
         .set({
           ...fields,
           ...(canEditPrices ? { standardPrice } : {}),
+          ...(canEditCost ? { costPrice } : {}),
           ...(imagePath !== undefined ? { imagePath } : {}),
         })
         .where(eq(products.id, id));

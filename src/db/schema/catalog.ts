@@ -81,6 +81,9 @@ export const products = pgTable(
     // Tax-included, always above zero: free items use the explicit free sale
     // mode, never a zero price.
     standardPrice: integer("standard_price").notNull(),
+    // Purchase cost, tax-included whole yen like the prices. Empty means not set.
+    // Only used for profit reports and only visible with `product.cost.view`.
+    costPrice: integer("cost_price"),
     // Path of the photo inside the public `product-images` storage bucket.
     imagePath: text("image_path"),
     // Kept in step with `stock_movements` inside one transaction.
@@ -93,6 +96,10 @@ export const products = pgTable(
     index("products_category_id_idx").on(table.categoryId),
     index("products_tax_rate_id_idx").on(table.taxRateId),
     check("products_standard_price_check", sql`${table.standardPrice} > 0`),
+    check(
+      "products_cost_price_check",
+      sql`${table.costPrice} is null or ${table.costPrice} >= 0`,
+    ),
     check("products_stock_quantity_check", sql`${table.stockQuantity} >= 0`),
     check(
       "products_low_stock_threshold_check",

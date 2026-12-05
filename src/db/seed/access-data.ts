@@ -9,6 +9,8 @@ export const PERMISSIONS = [
   { code: "product.view", module: "product", nameTh: "ดูสินค้า", nameJa: "商品の閲覧" },
   { code: "product.manage", module: "product", nameTh: "จัดการสินค้าและหมวดหมู่", nameJa: "商品・カテゴリの管理" },
   { code: "product.price.edit", module: "product", nameTh: "แก้ไขราคาสินค้า", nameJa: "販売価格の編集" },
+  { code: "product.cost.view", module: "product", nameTh: "ดูราคาทุนสินค้า", nameJa: "仕入原価の閲覧" },
+  { code: "product.cost.edit", module: "product", nameTh: "แก้ไขราคาทุนสินค้า", nameJa: "仕入原価の編集" },
   { code: "inventory.adjust", module: "inventory", nameTh: "ปรับปรุงสต็อก", nameJa: "在庫の調整" },
   { code: "customer.view", module: "customer", nameTh: "ดูลูกค้า", nameJa: "顧客の閲覧" },
   { code: "customer.manage", module: "customer", nameTh: "จัดการลูกค้า (รวมการกำหนดกลุ่ม)", nameJa: "顧客の管理（グループ割り当て含む）" },
