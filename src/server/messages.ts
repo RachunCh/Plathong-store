@@ -116,11 +116,6 @@ export const MESSAGES = {
     ja: "新しいパスワードは現在のパスワードと異なるものにしてください",
     en: "The new password must be different from the old one",
   },
-  password_changed: {
-    th: "เปลี่ยนรหัสผ่านเรียบร้อยแล้ว กรุณาเข้าสู่ระบบด้วยรหัสผ่านใหม่",
-    ja: "パスワードを変更しました。新しいパスワードでログインしてください",
-    en: "Your password has been changed. Please log in with the new password.",
-  },
   invalid_email: {
     th: "อีเมลไม่ถูกต้อง",
     ja: "メールアドレスが正しくありません",

@@ -68,25 +68,20 @@ check. Login, failed login, and logout are written to `audit_logs`.
 
 "Forgot password?" on the login page opens `/forgot-password`, which asks for the
 account email. The answer is always the same message, so it can't be used to find
-out who has an account, and the email is only sent to an active staff account.
-The emailed link opens `/reset-password/confirm`, where the user presses
-**Continue** (so mail scanners that open links can't use up the one-time link).
-After that, `/reset-password` accepts a new password (min 12 characters, different
-from the old one); it can only be reached through a confirmed link, and saving
-signs the user out on every device. The request and the completed reset are
+out who has an account. For an active staff account the app emails a one-time link
+(through the app's own SMTP settings, see Users below), at most 5 an hour and 1 a
+minute per account. The link opens `/reset-password/confirm`, where the user
+presses **Continue** (so mail scanners that open links can't use up the one-time
+link). After that, `/reset-password` accepts a new password (min 12 characters,
+different from the old one); it can only be reached through a confirmed link, and
+saving signs the user out on every device. The request and the completed reset are
 written to the audit log (the password never is).
 
-**Supabase setup this needs** (Dashboard → Authentication):
-
-1. **URL Configuration:** set **Site URL** to the live address (for example
-   `https://www.plathong-asian-food.app`) and add it under **Redirect URLs**
-   (`https://www.plathong-asian-food.app/**`).
-2. **Emails → Templates → Reset Password:** make the link
-   `{{ .SiteURL }}/reset-password/confirm?token_hash={{ .TokenHash }}&type=recovery`
-   (this works from any device or browser).
-3. **SMTP Settings:** configure a custom SMTP provider. Supabase's built-in email
-   service is heavily rate-limited and only delivers to your own team members, so
-   staff would not receive reset emails without it.
+Supabase only creates the one-time token (admin API); the email itself is sent by
+the app, so no Supabase email template, Supabase SMTP, Site URL, or Redirect URL
+setup is needed. Links last as long as Supabase's **Email OTP Expiration**
+(Authentication → Sign In / Providers → Email; default 1 hour, up to 24 hours).
+Raise it so a new user's welcome link doesn't expire before they open it.
 
 ### First-time setup
 
@@ -146,15 +141,14 @@ themselves or touch an Owner. You can't change your own role or deactivate
 yourself, and there is always at least one active Owner. Users are deactivated,
 never deleted: deactivating blocks access at once and bans the login.
 
-**Passwords are never set by an admin.** Creating a user makes the account through
-the Supabase Auth admin API (needs `SUPABASE_SECRET_KEY`) with a random initial
-password that the system emails to the user (in their language, English second).
-Nobody else sees it, and it is never logged. At the first login the user is sent to
-`/change-password` and can't use anything else until they choose their own
-password (min 12 characters). If the email can't be sent, the account is not
-created. Any signed-in user can change their password later from "Change
-password" in the sidebar (it asks for the current password and signs other devices
-out), and "Forgot password" on the login page covers a lost one.
+**Nobody but the user ever sets or sees a password.** Creating a user makes the
+account through the Supabase Auth admin API (needs `SUPABASE_SECRET_KEY`) with no
+password at all, and emails the user (in their language, English second) a
+one-time link to set their own. If the link can't be created or the email can't be
+sent, the account is not created. A user whose link expired uses "Forgot
+password?" on the login page. Any signed-in user can also change their password
+from "Change password" in the sidebar (it asks for the current password and signs
+other devices out).
 
 Sending email needs SMTP settings in the environment (see `.env.example`):
 `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`. Any provider
@@ -167,7 +161,7 @@ written to the audit log.
 The repository contains the application foundation, the user/role/permission/audit
 database schema, staff login with route protection, and screens for tax rates,
 customer groups, categories, products (with photos and opening stock), and stock
-in/adjustments with history, customers, user management, and password reset.
+in/adjustments with history, customers, user management, and password setup/reset.
 POS and orders
 have not yet been implemented.
 

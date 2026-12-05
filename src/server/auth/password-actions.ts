@@ -76,18 +76,25 @@ export async function confirmRecovery(
 
   const supabase = await createSupabaseServerClient();
   let failed = true;
+  // Only the reason code is logged (never the token), so a failure can be told
+  // apart on the server: expired, already used, or something else.
   if (code) {
-    failed = Boolean((await supabase.auth.exchangeCodeForSession(code)).error);
+    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    if (error) console.error("Reset link check failed", error.code, error.status);
+    failed = Boolean(error);
   } else if (tokenHash && type === "recovery") {
-    failed = Boolean(
-      (await supabase.auth.verifyOtp({ type: "recovery", token_hash: tokenHash })).error,
-    );
+    const { error } = await supabase.auth.verifyOtp({ type: "recovery", token_hash: tokenHash });
+    if (error) console.error("Reset link check failed", error.code, error.status);
+    failed = Boolean(error);
+  } else {
+    console.error("Reset link check failed: missing token");
   }
 
   // The reset only works for an active staff profile.
   if (!failed) {
     const { data } = await supabase.auth.getUser();
     if (!data.user || !(await loadUserAccess(data.user.id))) {
+      console.error("Reset link refused: no active staff profile for this account");
       await supabase.auth.signOut();
       failed = true;
     }
@@ -139,7 +146,8 @@ export async function updatePassword(
   });
   await supabase.auth.signOut({ scope: "global" });
   await clearRecovery();
-  return successState(lang, "password_changed");
+  // Straight to the login page, with a notice that the password is set.
+  redirect("/login?reset=1");
 }
 
 // Lets a signed-in user choose a new password. It asks for the current one first.

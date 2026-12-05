@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useActionState, useRef, useState, useSyncExternalStore } from "react";
 import { Brand } from "@/components/brand";
 import { LanguageToggle } from "@/components/language-toggle";
@@ -25,6 +26,7 @@ const text = {
     passwordPlaceholder: "กรอกรหัสผ่านของคุณ (Enter your password)",
     remember: "จดจำอีเมลบนเครื่องนี้ (Remember email on this terminal)",
     forgot: "ลืมรหัสผ่าน? (Forgot password?)",
+    resetDone: "ตั้งรหัสผ่านเรียบร้อยแล้ว กรุณาเข้าสู่ระบบด้วยรหัสผ่านใหม่ (Your password is set. Please log in with it.)",
     submit: "เข้าสู่ระบบ / Log in",
     pending: "กำลังเข้าสู่ระบบ… / Logging in…",
     footer: "ไม่มีระบบสมัครสมาชิกสาธารณะ · สร้างบัญชีโดย Admin เท่านั้น",
@@ -45,6 +47,7 @@ const text = {
     passwordPlaceholder: "パスワードを入力 (Enter your password)",
     remember: "この端末にメールアドレスを保存 (Remember email on this terminal)",
     forgot: "パスワードをお忘れですか？ (Forgot password?)",
+    resetDone: "パスワードを設定しました。新しいパスワードでログインしてください (Your password is set. Please log in with it.)",
     submit: "ログイン / Log in",
     pending: "ログイン中… / Logging in…",
     footer: "一般の会員登録はありません · アカウントは管理者のみ作成できます",
@@ -68,6 +71,7 @@ const initialState: LoginState = { message: "" };
 
 export function LoginScreen() {
   const lang = useLanguage();
+  const resetDone = useSearchParams().get("reset") === "1";
   const [showPassword, setShowPassword] = useState(false);
   const [state, formAction, pending] = useActionState(login, initialState);
   const rememberRef = useRef<HTMLInputElement>(null);
@@ -118,6 +122,11 @@ export function LoginScreen() {
           className="space-y-5 px-6 py-7"
         >
           <input type="hidden" name="lang" value={lang} />
+          {resetDone ? (
+            <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
+              {t.resetDone}
+            </p>
+          ) : null}
           <div>
             <label htmlFor="email" className="block text-sm font-bold">
               {t.emailLabel}

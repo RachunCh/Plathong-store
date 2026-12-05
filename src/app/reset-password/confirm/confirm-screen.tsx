@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { AuthFrame } from "@/components/auth-frame";
 import { FormStatus, SubmitButton } from "@/components/form-controls";
+import { buttonClasses } from "@/components/pill-button";
 import { useLanguage } from "@/lib/language";
 import { initialFormState } from "@/server/action-state";
 import { confirmRecovery } from "@/server/auth/password-actions";
@@ -40,19 +41,23 @@ export function ConfirmScreen({
 
   return (
     <AuthFrame lang={lang} title={t.title} subtitle={t.subtitle}>
-      <form action={formAction} className="space-y-5">
-        <input type="hidden" name="lang" value={lang} />
-        <input type="hidden" name="token_hash" value={tokenHash} />
-        <input type="hidden" name="type" value={type} />
-        <input type="hidden" name="code" value={code} />
-        <SubmitButton variant="primary" pendingLabel={t.pending}>{t.next}</SubmitButton>
-        <FormStatus state={state} />
-      </form>
       {state.status === "error" ? (
-        <Link href="/forgot-password" className="inline-block text-sm font-semibold text-accent hover:underline">
-          {t.again}
-        </Link>
-      ) : null}
+        // The link can't work again, so offer a new one instead of the button.
+        <div className="space-y-5">
+          <FormStatus state={state} />
+          <Link href="/forgot-password" className={buttonClasses("primary")}>
+            {t.again}
+          </Link>
+        </div>
+      ) : (
+        <form action={formAction} className="space-y-5">
+          <input type="hidden" name="lang" value={lang} />
+          <input type="hidden" name="token_hash" value={tokenHash} />
+          <input type="hidden" name="type" value={type} />
+          <input type="hidden" name="code" value={code} />
+          <SubmitButton variant="primary" pendingLabel={t.pending}>{t.next}</SubmitButton>
+        </form>
+      )}
     </AuthFrame>
   );
 }
