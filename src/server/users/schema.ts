@@ -18,7 +18,6 @@ export const createUserSchema = z.object({
   displayName,
   roleId: z.uuid("invalid_role"),
   preferredLanguage: language,
-  password,
 });
 
 export const updateUserSchema = z.object({

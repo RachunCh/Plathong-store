@@ -43,18 +43,6 @@ export async function deleteAuthUser(id: string): Promise<void> {
   if (error) console.error("deleteUser failed", error.code, error.message);
 }
 
-export async function setAuthPassword(
-  id: string,
-  password: string,
-): Promise<AuthResult> {
-  const { error } = await admin().auth.admin.updateUserById(id, { password });
-  if (error) {
-    console.error("setPassword failed", error.code, error.message);
-    return { ok: false, error: "account_failed" };
-  }
-  return { ok: true };
-}
-
 // A banned account can't sign in or refresh its session.
 export async function setAuthBanned(
   id: string,

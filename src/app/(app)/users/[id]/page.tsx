@@ -8,7 +8,7 @@ import {
   getUser,
   listAssignableRoles,
 } from "@/server/users/service";
-import { ResetPasswordForm, UserForm } from "../user-form";
+import { UserForm } from "../user-form";
 
 export const metadata: Metadata = { title: "Edit user" };
 
@@ -43,22 +43,19 @@ export default async function EditUserPage({
   }
 
   return (
-    <div className="space-y-5">
-      <UserForm
-        key={`${target.displayName}-${target.roleId}-${target.preferredLanguage}-${target.isActive}`}
-        lang={lang}
-        isSelf={id === current.id}
-        roles={roleOptions}
-        user={{
-          id: target.id,
-          email: target.email,
-          displayName: target.displayName,
-          roleId: target.roleId,
-          preferredLanguage: target.preferredLanguage,
-          isActive: target.isActive,
-        }}
-      />
-      <ResetPasswordForm lang={lang} userId={target.id} />
-    </div>
+    <UserForm
+      key={`${target.displayName}-${target.roleId}-${target.preferredLanguage}-${target.isActive}`}
+      lang={lang}
+      isSelf={id === current.id}
+      roles={roleOptions}
+      user={{
+        id: target.id,
+        email: target.email,
+        displayName: target.displayName,
+        roleId: target.roleId,
+        preferredLanguage: target.preferredLanguage,
+        isActive: target.isActive,
+      }}
+    />
   );
 }

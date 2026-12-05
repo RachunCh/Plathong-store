@@ -101,6 +101,31 @@ export const MESSAGES = {
     ja: "画像のアップロードに失敗しました。もう一度お試しください",
     en: "Photo upload failed. Please try again.",
   },
+  reset_requested: {
+    th: "ถ้าอีเมลนี้มีบัญชีอยู่ ระบบได้ส่งลิงก์ตั้งรหัสผ่านใหม่แล้ว กรุณาตรวจสอบกล่องจดหมาย (รวมถึงจดหมายขยะ) ลิงก์ใช้ได้ในเวลาจำกัด",
+    ja: "このメールアドレスのアカウントがある場合、パスワード再設定のリンクを送信しました。受信トレイ（迷惑メールも）をご確認ください。リンクの有効期限は限られています",
+    en: "If this email has an account, we've sent a link to set a new password. Check your inbox (and spam). The link is valid for a limited time.",
+  },
+  reset_rate_limited: {
+    th: "ขอลิงก์บ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่",
+    ja: "リクエストが多すぎます。しばらくしてからもう一度お試しください",
+    en: "Too many requests. Please wait a moment and try again.",
+  },
+  reset_link_invalid: {
+    th: "ลิงก์ไม่ถูกต้องหรือหมดอายุแล้ว กรุณาขอลิงก์ใหม่",
+    ja: "リンクが無効、または期限切れです。新しいリンクをリクエストしてください",
+    en: "This link is invalid or has expired. Please request a new one.",
+  },
+  password_same: {
+    th: "รหัสผ่านใหม่ต้องไม่เหมือนรหัสผ่านเดิม",
+    ja: "新しいパスワードは現在のパスワードと異なるものにしてください",
+    en: "The new password must be different from the old one",
+  },
+  password_changed: {
+    th: "เปลี่ยนรหัสผ่านเรียบร้อยแล้ว กรุณาเข้าสู่ระบบด้วยรหัสผ่านใหม่",
+    ja: "パスワードを変更しました。新しいパスワードでログインしてください",
+    en: "Your password has been changed. Please log in with the new password.",
+  },
   invalid_email: {
     th: "อีเมลไม่ถูกต้อง",
     ja: "メールアドレスが正しくありません",
@@ -140,6 +165,21 @@ export const MESSAGES = {
     th: "ต้องมีเจ้าของ (Owner) ที่ใช้งานอยู่อย่างน้อย 1 คน",
     ja: "有効なオーナーが最低1人必要です",
     en: "There must be at least one active Owner",
+  },
+  email_failed: {
+    th: "ส่งอีเมลรหัสผ่านเริ่มต้นไม่สำเร็จ จึงยังไม่ได้สร้างบัญชี กรุณาตรวจสอบอีเมลและการตั้งค่าส่งอีเมล แล้วลองใหม่",
+    ja: "初期パスワードのメール送信に失敗したため、アカウントは作成されていません。メールアドレスとメール送信設定を確認して、もう一度お試しください",
+    en: "The initial-password email couldn't be sent, so the account was not created. Check the email address and mail settings, then try again.",
+  },
+  current_password_wrong: {
+    th: "รหัสผ่านปัจจุบันไม่ถูกต้อง",
+    ja: "現在のパスワードが正しくありません",
+    en: "The current password is incorrect",
+  },
+  password_updated: {
+    th: "เปลี่ยนรหัสผ่านแล้ว",
+    ja: "パスワードを変更しました",
+    en: "Password changed",
   },
   account_failed: {
     th: "ดำเนินการกับบัญชีไม่สำเร็จ กรุณาลองใหม่",

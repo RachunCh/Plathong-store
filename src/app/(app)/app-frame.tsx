@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { PillContent, pillClasses } from "@/components/pill-button";
 import { logout } from "@/server/auth/actions";
 import { requireUser } from "@/server/auth/session";
@@ -8,10 +9,12 @@ const copy = {
   th: {
     menu: "เมนูหลัก (Main menu)",
     logout: "ออกจากระบบ / Log out",
+    password: "เปลี่ยนรหัสผ่าน (Change password)",
   },
   ja: {
     menu: "メインメニュー (Main menu)",
     logout: "ログアウト / Log out",
+    password: "パスワード変更 (Change password)",
   },
 } as const;
 
@@ -35,6 +38,12 @@ export async function AppFrame({ children }: { children: React.ReactNode }) {
       menuLabel={t.menu}
       sidebarFooter={
         <>
+          <Link
+            href="/change-password"
+            className="block text-xs font-semibold text-slate-300 underline-offset-2 hover:underline"
+          >
+            {t.password}
+          </Link>
           <form action={logout}>
             <button type="submit" className={pillClasses("dark", { full: true })}>
               <PillContent icon="logout" variant="dark" full>

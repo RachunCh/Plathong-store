@@ -3,7 +3,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 
 // Only these paths are reachable without signing in.
-const PUBLIC_PATHS = new Set(["/", "/login"]);
+const PUBLIC_PATHS = new Set([
+  "/",
+  "/login",
+  "/forgot-password",
+  "/reset-password/confirm",
+]);
 
 // Optimistic check only: it refreshes the session cookie and redirects early.
 // Real authorization happens in the data access layer (src/server/auth).

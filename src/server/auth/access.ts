@@ -1,6 +1,6 @@
 import "server-only";
 
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { permissions, rolePermissions, roles, userProfiles } from "@/db/schema";
 
@@ -10,6 +10,8 @@ export type CurrentUser = {
   preferredLanguage: "th" | "ja";
   role: { code: string; nameTh: string; nameJa: string };
   permissions: ReadonlySet<string>;
+  // True until a user with a system-generated initial password sets their own.
+  mustChangePassword: boolean;
 };
 
 // Loads the profile and permissions for a Supabase auth user id. Returns null
@@ -23,6 +25,7 @@ export async function loadUserAccess(
       displayName: userProfiles.displayName,
       preferredLanguage: userProfiles.preferredLanguage,
       isActive: userProfiles.isActive,
+      mustChangePassword: userProfiles.mustChangePassword,
       roleId: roles.id,
       roleCode: roles.code,
       roleNameTh: roles.nameTh,
@@ -51,5 +54,31 @@ export async function loadUserAccess(
       nameJa: profile.roleNameJa,
     },
     permissions: new Set(grants.map((grant) => grant.code)),
+    mustChangePassword: profile.mustChangePassword,
   };
+}
+
+export async function clearMustChangePassword(userId: string): Promise<void> {
+  await db
+    .update(userProfiles)
+    .set({ mustChangePassword: false })
+    .where(eq(userProfiles.id, userId));
+}
+
+// Id of the active staff profile that signs in with this email, if any. Used so
+// password-reset emails are only sent to real, active accounts.
+export async function findActiveUserIdByEmail(
+  email: string,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ id: userProfiles.id })
+    .from(userProfiles)
+    .where(
+      and(
+        eq(userProfiles.isActive, true),
+        sql`exists (select 1 from auth.users u where u.id = ${userProfiles.id} and lower(u.email) = ${email})`,
+      ),
+    )
+    .limit(1);
+  return row?.id ?? null;
 }

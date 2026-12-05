@@ -20,7 +20,7 @@ const text = {
     edit: "แก้ไข (Edit)",
     you: "คุณ (You)",
     total: (n: number) => `${n} บัญชี (${n} users)`,
-    created: "เพิ่มผู้ใช้แล้ว (User added)",
+    created: "เพิ่มผู้ใช้แล้ว และส่งรหัสผ่านเริ่มต้นทางอีเมลแล้ว (User added; initial password emailed)",
     updated: "บันทึกผู้ใช้แล้ว (User saved)",
   },
   ja: {
@@ -34,7 +34,7 @@ const text = {
     edit: "編集 (Edit)",
     you: "あなた (You)",
     total: (n: number) => `${n}件 (${n} users)`,
-    created: "ユーザーを追加しました (User added)",
+    created: "ユーザーを追加し、初期パスワードをメールで送信しました (User added; initial password emailed)",
     updated: "ユーザーを保存しました (User saved)",
   },
 } as const;

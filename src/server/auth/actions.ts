@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { writeAuditLog } from "@/server/audit";
 import { loadUserAccess } from "./access";
-import { getCurrentUser } from "./session";
+import { getSessionUser } from "./session";
 
 export type LoginState = { message: string; email?: string };
 
@@ -68,11 +68,11 @@ export async function login(
     entityId: access.id,
   });
 
-  redirect("/dashboard");
+  redirect(access.mustChangePassword ? "/change-password" : "/dashboard");
 }
 
 export async function logout() {
-  const user = await getCurrentUser();
+  const user = await getSessionUser();
   const supabase = await createSupabaseServerClient();
   await supabase.auth.signOut();
 

@@ -4,21 +4,14 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { FormState } from "@/server/action-state";
-import { errorState, guard, successState } from "@/server/action-helpers";
+import { errorState, guard } from "@/server/action-helpers";
 import { writeAuditLog } from "@/server/audit";
 import { fieldErrorsFromIssues, text } from "@/server/messages";
-import {
-  createUserSchema,
-  resetPasswordSchema,
-  updateSelfSchema,
-  updateUserSchema,
-} from "./schema";
-import {
-  createUser,
-  resetPassword,
-  updateUser,
-  userAuditView,
-} from "./service";
+import { sendMail } from "@/server/mail";
+import { siteUrl } from "@/server/site-url";
+import { initialPasswordEmail } from "./initial-password";
+import { createUserSchema, updateSelfSchema, updateUserSchema } from "./schema";
+import { createUser, updateUser, userAuditView } from "./service";
 
 const field = (formData: FormData, name: string, max: number) =>
   String(formData.get(name) ?? "").slice(0, max);
@@ -29,8 +22,8 @@ const errorField: Record<string, string> = {
   cannot_manage_user: "roleId",
 };
 
-// Creates a user, or updates one when the form includes its id. Passwords are
-// never echoed back to the form or written to the audit log.
+// Creates a user, or updates one when the form includes its id. A new user gets a
+// system-generated initial password by email; nobody sets or sees a password here.
 export async function saveUser(
   _previousState: FormState,
   formData: FormData,
@@ -55,10 +48,7 @@ export async function saveUser(
   };
 
   if (!id) {
-    const parsed = createUserSchema.safeParse({
-      ...submitted,
-      password: field(formData, "password", 200),
-    });
+    const parsed = createUserSchema.safeParse(submitted);
     if (!parsed.success) {
       return errorState(
         lang,
@@ -68,7 +58,17 @@ export async function saveUser(
       );
     }
 
-    const result = await createUser(actor, parsed.data);
+    const loginUrl = `${await siteUrl()}/login`;
+    const result = await createUser(actor, parsed.data, async (password) => {
+      const message = initialPasswordEmail({
+        lang: parsed.data.preferredLanguage,
+        name: parsed.data.displayName,
+        email: parsed.data.email,
+        password,
+        loginUrl,
+      });
+      await sendMail({ to: parsed.data.email, ...message });
+    });
     if (!result.ok) {
       const key = errorField[result.error];
       return errorState(
@@ -148,45 +148,4 @@ export async function saveUser(
   revalidatePath("/users");
   revalidatePath(`/users/${id}`);
   redirect("/users?saved=updated");
-}
-
-// Sets a new password for a user. The password is never logged.
-export async function resetUserPassword(
-  _previousState: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const { user, denied } = await guard("user.manage");
-  if (denied) return denied;
-  const lang = user.preferredLanguage;
-
-  const id = field(formData, "id", 60);
-  if (!z.uuid().safeParse(id).success) return errorState(lang, "not_found");
-
-  const parsed = resetPasswordSchema.safeParse({
-    password: field(formData, "password", 200),
-    confirm: field(formData, "confirm", 200),
-  });
-  if (!parsed.success) {
-    return errorState(
-      lang,
-      "invalid_input",
-      fieldErrorsFromIssues(parsed.error.issues, lang),
-    );
-  }
-
-  const result = await resetPassword(
-    { id: user.id, roleCode: user.role.code },
-    id,
-    parsed.data.password,
-  );
-  if (!result.ok) return errorState(lang, result.error);
-
-  await writeAuditLog({
-    actorId: user.id,
-    action: "user.password_reset",
-    entityType: "user",
-    entityId: id,
-    afterData: { email: result.user.email },
-  });
-  return successState(lang, "saved");
 }

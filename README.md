@@ -64,6 +64,30 @@ profile and permissions from the database. Call them at the start of every
 Server Action, Route Handler, and data query; hiding a button is not an access
 check. Login, failed login, and logout are written to `audit_logs`.
 
+### Forgot password
+
+"Forgot password?" on the login page opens `/forgot-password`, which asks for the
+account email. The answer is always the same message, so it can't be used to find
+out who has an account, and the email is only sent to an active staff account.
+The emailed link opens `/reset-password/confirm`, where the user presses
+**Continue** (so mail scanners that open links can't use up the one-time link).
+After that, `/reset-password` accepts a new password (min 12 characters, different
+from the old one); it can only be reached through a confirmed link, and saving
+signs the user out on every device. The request and the completed reset are
+written to the audit log (the password never is).
+
+**Supabase setup this needs** (Dashboard → Authentication):
+
+1. **URL Configuration:** set **Site URL** to the live address (for example
+   `https://www.plathong-asian-food.app`) and add it under **Redirect URLs**
+   (`https://www.plathong-asian-food.app/**`).
+2. **Emails → Templates → Reset Password:** make the link
+   `{{ .SiteURL }}/reset-password/confirm?token_hash={{ .TokenHash }}&type=recovery`
+   (this works from any device or browser).
+3. **SMTP Settings:** configure a custom SMTP provider. Supabase's built-in email
+   service is heavily rate-limited and only delivers to your own team members, so
+   staff would not receive reset emails without it.
+
 ### First-time setup
 
 1. In Supabase → **Authentication → Sign In / Providers**, turn **off** "Allow new
@@ -116,15 +140,26 @@ the audit log (a group change as its own `customer.group_change` entry).
 
 ## Users
 
-`/users` (permission `user.manage`) creates and manages staff accounts. Accounts
-are created through the Supabase Auth admin API on the server (needs
-`SUPABASE_SECRET_KEY`), then given a profile and a role. Owners manage everyone;
-Admins manage Staff accounts only, so an Admin can't promote themselves or touch
-an Owner. You can't change your own role or deactivate yourself, and there is
-always at least one active Owner. Users are deactivated, never deleted:
-deactivating blocks access at once and bans the login. Owners and Admins can set a
-new password for a user they manage (min 12 characters, never logged or shown
-again). Create, edit, role change, deactivate/reactivate, and password reset are
+`/users` (permission `user.manage`) creates and manages staff accounts. Owners
+manage everyone; Admins manage Staff accounts only, so an Admin can't promote
+themselves or touch an Owner. You can't change your own role or deactivate
+yourself, and there is always at least one active Owner. Users are deactivated,
+never deleted: deactivating blocks access at once and bans the login.
+
+**Passwords are never set by an admin.** Creating a user makes the account through
+the Supabase Auth admin API (needs `SUPABASE_SECRET_KEY`) with a random initial
+password that the system emails to the user (in their language, English second).
+Nobody else sees it, and it is never logged. At the first login the user is sent to
+`/change-password` and can't use anything else until they choose their own
+password (min 12 characters). If the email can't be sent, the account is not
+created. Any signed-in user can change their password later from "Change
+password" in the sidebar (it asks for the current password and signs other devices
+out), and "Forgot password" on the login page covers a lost one.
+
+Sending email needs SMTP settings in the environment (see `.env.example`):
+`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`. Any provider
+works (Resend, SendGrid, Amazon SES, ...); set them in Vercel too and mark the
+password Sensitive. Create, edit, role change, and deactivate/reactivate are
 written to the audit log.
 
 ## Current status
@@ -132,11 +167,12 @@ written to the audit log.
 The repository contains the application foundation, the user/role/permission/audit
 database schema, staff login with route protection, and screens for tax rates,
 customer groups, categories, products (with photos and opening stock), and stock
-in/adjustments with history, customers, and user management. POS and orders
+in/adjustments with history, customers, user management, and password reset.
+POS and orders
 have not yet been implemented.
 
 Planned next: import stock from an Excel/CSV file (see the system specification,
-section A), a page for users to change their own password, the audit log
+section A), the audit log
 screen, and POS.
 
 Business rules and sensitive values (including prices and tax calculations)

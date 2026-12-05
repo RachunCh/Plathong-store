@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useRef, useState, useSyncExternalStore } from "react";
 import { Brand } from "@/components/brand";
 import { LanguageToggle } from "@/components/language-toggle";
@@ -23,6 +24,7 @@ const text = {
     passwordLabel: "รหัสผ่าน (Password)",
     passwordPlaceholder: "กรอกรหัสผ่านของคุณ (Enter your password)",
     remember: "จดจำอีเมลบนเครื่องนี้ (Remember email on this terminal)",
+    forgot: "ลืมรหัสผ่าน? (Forgot password?)",
     submit: "เข้าสู่ระบบ / Log in",
     pending: "กำลังเข้าสู่ระบบ… / Logging in…",
     footer: "ไม่มีระบบสมัครสมาชิกสาธารณะ · สร้างบัญชีโดย Admin เท่านั้น",
@@ -42,6 +44,7 @@ const text = {
     passwordLabel: "パスワード (Password)",
     passwordPlaceholder: "パスワードを入力 (Enter your password)",
     remember: "この端末にメールアドレスを保存 (Remember email on this terminal)",
+    forgot: "パスワードをお忘れですか？ (Forgot password?)",
     submit: "ログイン / Log in",
     pending: "ログイン中… / Logging in…",
     footer: "一般の会員登録はありません · アカウントは管理者のみ作成できます",
@@ -166,6 +169,15 @@ export function LoginScreen() {
                 <EyeIcon open={showPassword} className="size-5" />
               </button>
             </div>
+          </div>
+
+          <div className="-mt-2 text-right">
+            <Link
+              href="/forgot-password"
+              className="text-sm font-semibold text-accent hover:underline"
+            >
+              {t.forgot}
+            </Link>
           </div>
 
           <label className="flex cursor-pointer items-start gap-3 text-sm text-slate-700">

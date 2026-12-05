@@ -94,6 +94,9 @@ export const userProfiles = pgTable(
       .notNull()
       .references(() => roles.id, { onDelete: "restrict" }),
     isActive: boolean("is_active").notNull().default(true),
+    // Set for accounts created with a system-generated initial password; the user
+    // must choose their own password before using the app.
+    mustChangePassword: boolean("must_change_password").notNull().default(false),
     createdBy: uuid("created_by").references(
       (): AnyPgColumn => userProfiles.id,
       { onDelete: "set null" },
