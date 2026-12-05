@@ -114,16 +114,30 @@ deleted. Creating and editing needs `customer.manage` (Owner, Admin and Staff);
 viewing needs `customer.view`. Creating, editing, and changing a customer's group are written to
 the audit log (a group change as its own `customer.group_change` entry).
 
+## Users
+
+`/users` (permission `user.manage`) creates and manages staff accounts. Accounts
+are created through the Supabase Auth admin API on the server (needs
+`SUPABASE_SECRET_KEY`), then given a profile and a role. Owners manage everyone;
+Admins manage Staff accounts only, so an Admin can't promote themselves or touch
+an Owner. You can't change your own role or deactivate yourself, and there is
+always at least one active Owner. Users are deactivated, never deleted:
+deactivating blocks access at once and bans the login. Owners and Admins can set a
+new password for a user they manage (min 12 characters, never logged or shown
+again). Create, edit, role change, deactivate/reactivate, and password reset are
+written to the audit log.
+
 ## Current status
 
 The repository contains the application foundation, the user/role/permission/audit
 database schema, staff login with route protection, and screens for tax rates,
 customer groups, categories, products (with photos and opening stock), and stock
-in/adjustments with history, and customers. POS and orders have not yet been
-implemented.
+in/adjustments with history, customers, and user management. POS and orders
+have not yet been implemented.
 
 Planned next: import stock from an Excel/CSV file (see the system specification,
-section A), user management, audit log screen, and POS.
+section A), a page for users to change their own password, the audit log
+screen, and POS.
 
 Business rules and sensitive values (including prices and tax calculations)
 must remain on the server. Protect internal operations with

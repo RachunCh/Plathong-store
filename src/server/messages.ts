@@ -101,6 +101,51 @@ export const MESSAGES = {
     ja: "画像のアップロードに失敗しました。もう一度お試しください",
     en: "Photo upload failed. Please try again.",
   },
+  invalid_email: {
+    th: "อีเมลไม่ถูกต้อง",
+    ja: "メールアドレスが正しくありません",
+    en: "Invalid email address",
+  },
+  duplicate_email: {
+    th: "มีบัญชีที่ใช้อีเมลนี้อยู่แล้ว",
+    ja: "このメールアドレスのアカウントはすでに存在します",
+    en: "An account with this email already exists",
+  },
+  password_too_short: {
+    th: "รหัสผ่านต้องมีอย่างน้อย 12 ตัวอักษร",
+    ja: "パスワードは12文字以上にしてください",
+    en: "Password must be at least 12 characters",
+  },
+  password_mismatch: {
+    th: "รหัสผ่านทั้งสองช่องไม่ตรงกัน",
+    ja: "パスワードが一致しません",
+    en: "The two passwords don't match",
+  },
+  invalid_role: {
+    th: "บทบาทที่เลือกไม่ถูกต้อง",
+    ja: "選択した役割が正しくありません",
+    en: "The selected role is not valid",
+  },
+  cannot_manage_user: {
+    th: "คุณไม่มีสิทธิ์จัดการผู้ใช้นี้หรือกำหนดบทบาทนี้",
+    ja: "このユーザーまたは役割を管理する権限がありません",
+    en: "You can't manage this user or assign this role",
+  },
+  cannot_change_self: {
+    th: "เปลี่ยนบทบาทหรือปิดใช้งานบัญชีของตัวเองไม่ได้",
+    ja: "自分自身の役割変更や無効化はできません",
+    en: "You can't change your own role or deactivate yourself",
+  },
+  last_owner: {
+    th: "ต้องมีเจ้าของ (Owner) ที่ใช้งานอยู่อย่างน้อย 1 คน",
+    ja: "有効なオーナーが最低1人必要です",
+    en: "There must be at least one active Owner",
+  },
+  account_failed: {
+    th: "ดำเนินการกับบัญชีไม่สำเร็จ กรุณาลองใหม่",
+    ja: "アカウントの処理に失敗しました。もう一度お試しください",
+    en: "The account change failed. Please try again.",
+  },
   invalid_phone: {
     th: "เบอร์โทรไม่ถูกต้อง (ตัวเลข 8-15 หลัก เว้นวรรคหรือขีดได้)",
     ja: "電話番号が正しくありません（8〜15桁。スペースやハイフンは可）",

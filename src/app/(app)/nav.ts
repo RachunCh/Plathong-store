@@ -96,7 +96,19 @@ const NAV: NavDefinition[] = [
       en: "All prices are tax-included; tax is extracted per product's rate. A rate used by products can't change its percentage — create a new rate instead.",
     },
   },
-  { href: "/users", th: "ผู้ใช้งาน", ja: "ユーザー", en: "Users", permission: "user.manage", available: false },
+  {
+    href: "/users",
+    th: "ผู้ใช้งาน",
+    ja: "ユーザー",
+    en: "Users",
+    permission: "user.manage",
+    available: true,
+    info: {
+      th: "สร้างบัญชีพนักงานและกำหนดบทบาท (เจ้าของ ผู้ดูแล พนักงาน) เจ้าของจัดการได้ทุกบัญชี ผู้ดูแลจัดการได้เฉพาะพนักงาน ปิดใช้งานแทนการลบ และต้องมีเจ้าของที่ใช้งานอยู่อย่างน้อย 1 คน",
+      ja: "スタッフのアカウントを作成し、役割（オーナー・管理者・スタッフ）を設定します。オーナーはすべて、管理者はスタッフのみ管理できます。削除ではなく無効にします。有効なオーナーが最低1人必要です。",
+      en: "Create staff accounts and set roles (Owner, Admin, Staff). Owners manage everyone; Admins manage Staff only. Deactivate instead of deleting. There must always be one active Owner.",
+    },
+  },
   { href: "/audit", th: "บันทึกการตรวจสอบ", ja: "監査ログ", en: "Audit Log", permission: "audit.view", available: false },
 ];
 
