@@ -141,8 +141,10 @@ export function CheckboxField({
   );
 }
 
-// Active / inactive switch. Submits `name=on` when active (like a checkbox); the
-// label and icon change as it is toggled.
+// Active / inactive switch. Sends `name=on` when active and `name=off` otherwise.
+// The state lives in React and is sent from a hidden field: a real checkbox would
+// be reset by the browser after every save (even a failed one) while the switch
+// on screen kept its old look, so the screen and the saved value could disagree.
 export function StatusToggle({
   name,
   labels,
@@ -158,17 +160,19 @@ export function StatusToggle({
 
   return (
     <div className="flex items-center gap-2">
-      <label className="group inline-flex cursor-pointer items-center gap-3">
-        <input
-          type="checkbox"
-          name={name}
-          checked={active}
-          onChange={(event) => setActive(event.target.checked)}
-          className="peer sr-only"
-        />
+      {/* Re-created when the state changes, so a form reset keeps the current value. */}
+      <input key={String(active)} type="hidden" name={name} value={active ? "on" : "off"} />
+      <button
+        type="button"
+        role="switch"
+        aria-checked={active}
+        aria-label={active ? labels.active : labels.inactive}
+        onClick={() => setActive((value) => !value)}
+        className="group inline-flex cursor-pointer items-center gap-3 rounded-full focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/25"
+      >
         <span
           aria-hidden="true"
-          className={`relative h-7 w-14 shrink-0 rounded-full transition-colors peer-focus-visible:ring-4 peer-focus-visible:ring-accent/25 ${
+          className={`relative h-7 w-14 shrink-0 rounded-full transition-colors ${
             active ? "bg-emerald-500" : "bg-slate-300"
           }`}
         >
@@ -181,11 +185,11 @@ export function StatusToggle({
           </span>
         </span>
         <span
-          className={`text-sm font-semibold ${active ? "text-emerald-700" : "text-slate-500"}`}
+          className={`pr-1 text-sm font-semibold ${active ? "text-emerald-700" : "text-slate-500"}`}
         >
           {active ? labels.active : labels.inactive}
         </span>
-      </label>
+      </button>
       {info ? <InfoTip text={info} /> : null}
     </div>
   );

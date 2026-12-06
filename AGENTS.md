@@ -57,6 +57,32 @@ search in `src/app/(app)/products/product-search.tsx` is the reference.
   fields the popup renders (never restricted fields unless the user has the
   permission).
 
+## Tests are part of every change (required)
+
+A feature or bug fix is **not done** until its tests are written and passing. Do
+this every time, without being asked:
+
+1. **Bug fix: write the regression test first.** Reproduce the bug in a test, see
+   it fail, then fix it. Put it next to the related tests.
+2. **New feature: add tests in the same change.** Unit tests (`tests/unit`) for
+   validation/pure logic; database tests (`tests/integration`) for services,
+   permissions and migrations (real PostgreSQL); browser tests (`tests/e2e`) for
+   what a person does on the screen, including the unhappy path (invalid input,
+   duplicates, no permission, a failed save followed by a retry).
+3. **Run before saying done:** `npm test` (fast) and the Playwright specs for the
+   screens you touched (`npx playwright test tests/e2e/<name>.spec.ts`); run the
+   whole `npm run test:all` before a release or when shared code changed
+   (`form-controls`, auth, `messages.ts`, `db`).
+4. New screens must follow the existing e2e patterns (`tests/e2e/helpers.ts`:
+   `reset`, `loginAs`, `addProduct`, `button`, `expectMessage` ...).
+
+Rules for tests: they never read `.env*` and never touch a real database, Supabase
+or mail server; the harness starts a throw-away PostgreSQL and fake Supabase/SMTP
+servers on `127.0.0.1` (`tests/support`). Prefer `expectMessage`/`expect.poll`
+over fixed sleeps. Use `:visible` selectors (Next keeps the previous page hidden in
+the DOM). Interactive controls must stay testable by role (`role=switch`,
+`role=radio`) rather than relying on native form-reset behavior.
+
 ## Feature structure (follow for every new screen)
 
 Customers and tax rates are the reference implementations (`src/server/customers`,

@@ -1,0 +1,144 @@
+import { describe, expect, it } from "vitest";
+import {
+  categorySchema,
+  openingQuantitySchema,
+  parseGroupPrices,
+  productSchema,
+} from "@/server/products/schema";
+
+const TAX_ID = "11111111-1111-4111-8111-111111111111";
+const valid = {
+  sku: "pt-000001",
+  barcode: "",
+  nameTh: "ลูกชิ้น",
+  nameJa: "団子",
+  categoryId: "",
+  taxRateId: TAX_ID,
+  standardPrice: "200",
+  costPrice: "",
+  lowStockThreshold: "5",
+  isActive: true,
+};
+const parse = (patch: Record<string, unknown> = {}) =>
+  productSchema.safeParse({ ...valid, ...patch });
+const firstMessage = (patch: Record<string, unknown>) => {
+  const result = parse(patch);
+  return result.success ? null : result.error.issues[0].message;
+};
+
+describe("productSchema", () => {
+  it("accepts a normal product and uppercases the SKU", () => {
+    const result = parse();
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.sku).toBe("PT-000001");
+      expect(result.data.standardPrice).toBe(200);
+      expect(result.data.lowStockThreshold).toBe(5);
+      expect(result.data.barcode).toBeNull();
+      expect(result.data.categoryId).toBeNull();
+      expect(result.data.costPrice).toBeNull();
+    }
+  });
+
+  it.each(["0", "-5", "12.5", "abc", "", "123456789"])(
+    "rejects the standard price %j (whole yen above 0, at most 8 digits)",
+    (price) => {
+      expect(firstMessage({ standardPrice: price })).toBe("invalid_price");
+    },
+  );
+
+  it("requires a name in both languages", () => {
+    expect(firstMessage({ nameTh: "   " })).toBe("required");
+    expect(firstMessage({ nameJa: "" })).toBe("required");
+  });
+
+  it("limits the SKU to letters, digits and . _ - /", () => {
+    expect(parse({ sku: "AB 12" }).success).toBe(false);
+    expect(parse({ sku: "AB#12" }).success).toBe(false);
+    expect(parse({ sku: "A.B_C-1/2" }).success).toBe(true);
+    expect(parse({ sku: "" }).success).toBe(false);
+    expect(parse({ sku: "X".repeat(41) }).success).toBe(false);
+  });
+
+  it("allows an empty barcode (stored as null) and rejects symbols", () => {
+    expect(parse({ barcode: "4901234567894" }).success).toBe(true);
+    expect(parse({ barcode: "49-01" }).success).toBe(false);
+  });
+
+  it("rejects a tax rate id that isn't a uuid", () => {
+    expect(firstMessage({ taxRateId: "nope" })).toBe("invalid_reference");
+  });
+
+  describe("cost price", () => {
+    it("is optional: empty means not set", () => {
+      const result = parse({ costPrice: "  " });
+      expect(result.success && result.data.costPrice).toBeNull();
+    });
+    it("accepts 0 and whole yen", () => {
+      const zero = parse({ costPrice: "0" });
+      expect(zero.success && zero.data.costPrice).toBe(0);
+      const some = parse({ costPrice: "120" });
+      expect(some.success && some.data.costPrice).toBe(120);
+    });
+    it.each(["-1", "12.5", "abc", "123456789"])("rejects %j", (cost) => {
+      expect(firstMessage({ costPrice: cost })).toBe("invalid_cost");
+    });
+  });
+});
+
+describe("openingQuantitySchema", () => {
+  it("treats empty as 0 and accepts whole numbers", () => {
+    expect(openingQuantitySchema.parse("")).toBe(0);
+    expect(openingQuantitySchema.parse("25")).toBe(25);
+  });
+  it.each(["-1", "1.5", "abc", "12345678"])("rejects %j", (value) => {
+    expect(openingQuantitySchema.safeParse(value).success).toBe(false);
+  });
+});
+
+describe("parseGroupPrices", () => {
+  const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const form = (entries: Record<string, string>) => {
+    const data = new FormData();
+    for (const [key, value] of Object.entries(entries)) data.set(key, value);
+    return data;
+  };
+
+  it("keeps filled prices, skips empty ones and ignores other fields", () => {
+    const { prices, errors } = parseGroupPrices(
+      form({ [`groupPrice:${A}`]: "150", [`groupPrice:${B}`]: " ", sku: "X" }),
+    );
+    expect(prices).toEqual([{ customerGroupId: A, price: 150 }]);
+    expect(errors).toEqual({});
+  });
+
+  it("reports an invalid price against that field", () => {
+    const { prices, errors } = parseGroupPrices(
+      form({ [`groupPrice:${A}`]: "0", [`groupPrice:${B}`]: "abc" }),
+    );
+    expect(prices).toEqual([]);
+    expect(errors).toEqual({
+      [`groupPrice:${A}`]: "invalid_price",
+      [`groupPrice:${B}`]: "invalid_price",
+    });
+  });
+
+  it("ignores fields whose group id isn't a uuid", () => {
+    const { prices, errors } = parseGroupPrices(form({ "groupPrice:evil": "100" }));
+    expect(prices).toEqual([]);
+    expect(errors).toEqual({});
+  });
+});
+
+describe("categorySchema", () => {
+  it("defaults the order to 0 and requires both names", () => {
+    const ok = categorySchema.parse({ nameTh: "ก", nameJa: "あ", sortOrder: "", isActive: true });
+    expect(ok.sortOrder).toBe(0);
+    expect(categorySchema.safeParse({ nameTh: "", nameJa: "あ", sortOrder: "1", isActive: true }).success).toBe(false);
+  });
+  it("rejects a non-numeric or oversized order", () => {
+    expect(categorySchema.safeParse({ nameTh: "ก", nameJa: "あ", sortOrder: "x", isActive: true }).success).toBe(false);
+    expect(categorySchema.safeParse({ nameTh: "ก", nameJa: "あ", sortOrder: "12345", isActive: true }).success).toBe(false);
+  });
+});

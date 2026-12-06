@@ -21,6 +21,32 @@ npm run lint
 npm run build
 ```
 
+## Testing
+
+```bash
+npm test          # unit + database tests (about 10 seconds)
+npm run test:e2e  # builds the app and drives it in a real browser (about 4 minutes)
+npm run test:all  # lint + everything above
+npm run test:watch
+```
+
+- `tests/unit`: validation, image processing, messages, password emails.
+- `tests/integration`: services, permissions, migrations and seed data against a
+  real PostgreSQL that is started from the `embedded-postgres` package in a
+  temporary folder (nothing to install, nothing persisted).
+- `tests/e2e`: Playwright specs for login and passwords, products, stock and refill
+  alerts, customers, tax rates, categories, customer groups, users, security and
+  the layout on phone-sized screens. They run against a production build with fake
+  Supabase Auth/Storage and a fake mail server (`tests/support/services.ts`).
+
+The tests never read `.env.local` and only use `127.0.0.1`, so they cannot touch
+the real database, accounts or email. The first run needs
+`npx playwright install chromium webkit`. Failed e2e runs keep screenshots and
+traces in `test-results/` (`npx playwright show-trace <trace.zip>`). GitHub Actions
+runs everything on each push and pull request (`.github/workflows/test.yml`).
+See [AGENTS.md](./AGENTS.md#tests-are-part-of-every-change-required) for the rules
+about adding tests with every change.
+
 ## Database
 
 PostgreSQL (Supabase) with [Drizzle ORM](https://orm.drizzle.team). Copy

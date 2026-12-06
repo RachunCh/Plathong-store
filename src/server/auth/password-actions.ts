@@ -158,7 +158,7 @@ export async function changePassword(
 ): Promise<FormState> {
   const lang = langOf(formData);
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  if (!user) redirect("/session-ended");
 
   const current = field(formData, "current", 200);
   const parsed = resetPasswordSchema.safeParse({

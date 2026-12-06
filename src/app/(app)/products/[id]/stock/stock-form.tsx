@@ -9,6 +9,7 @@ import { saveStockMovement } from "@/server/stock/actions";
 
 const text = {
   th: {
+    modeLabel: "ประเภทรายการ (Type)",
     stockIn: "รับสินค้าเข้า (Stock in)",
     adjust: "ปรับสต็อก (Adjust)",
     inQuantity: "จำนวนที่รับเข้า (Quantity received)",
@@ -21,6 +22,7 @@ const text = {
     pending: "กำลังบันทึก… (Saving…)",
   },
   ja: {
+    modeLabel: "種別 (Type)",
     stockIn: "入庫 (Stock in)",
     adjust: "在庫調整 (Adjust)",
     inQuantity: "入庫数量 (Quantity received)",
@@ -58,28 +60,28 @@ export function StockForm({
   return (
     <form action={formAction} className="space-y-4">
       <input type="hidden" name="productId" value={productId} />
+      {/* The chosen mode lives in state and is sent from here. (Radio inputs would be
+          reset to "Stock in" by the form reset after every save, while the screen
+          still showed "Adjust".) The key re-creates it so a reset keeps the choice. */}
+      <input key={mode} type="hidden" name="mode" value={mode} />
 
       <div className="flex items-center gap-2">
-        <div role="radiogroup" className="inline-flex rounded-xl bg-slate-100 p-1">
+        <div role="radiogroup" aria-label={t.modeLabel} className="inline-flex rounded-xl bg-slate-100 p-1">
           {modes.map((item) => (
-            <label
+            <button
               key={item.value}
+              type="button"
+              role="radio"
+              aria-checked={mode === item.value}
+              onClick={() => setMode(item.value)}
               className={`cursor-pointer rounded-lg px-4 py-1.5 text-sm font-semibold transition ${
                 mode === item.value
                   ? "bg-white text-ink shadow"
                   : "text-slate-500 hover:text-ink"
               }`}
             >
-              <input
-                type="radio"
-                name="mode"
-                value={item.value}
-                checked={mode === item.value}
-                onChange={() => setMode(item.value)}
-                className="sr-only"
-              />
               {item.label}
-            </label>
+            </button>
           ))}
         </div>
         <InfoTip text={t.infoMode} />

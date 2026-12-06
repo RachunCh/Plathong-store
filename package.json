@@ -11,7 +11,11 @@
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx --env-file=.env.local src/db/seed/index.ts",
     "db:create-owner": "tsx --env-file=.env.local src/db/seed/owner.ts",
-    "db:setup-storage": "tsx --env-file=.env.local src/db/seed/storage.ts"
+    "db:setup-storage": "tsx --env-file=.env.local src/db/seed/storage.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "test:all": "npm run lint && vitest run && playwright test"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -26,16 +30,25 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/turbopack": "4.3.3",
+    "@types/mailparser": "^3.9.0",
     "@types/node": "^20",
     "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/smtp-server": "^3.5.13",
     "drizzle-kit": "^0.31.11",
+    "embedded-postgres": "^19.0.0-beta.20",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "mailparser": "^3.15.2",
+    "pg": "^8.23.1",
+    "smtp-server": "^3.21.9",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^4.1.12"
   }
 }

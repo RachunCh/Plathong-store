@@ -1,0 +1,199 @@
+import { expect, test, type Page } from "@playwright/test";
+import { addCategory, addCustomer, addGroup, addProduct, button, expectMessage, link, loginAs, reset, settle, sql } from "./helpers";
+
+test.beforeEach(async () => {
+  await reset();
+});
+
+const rates = () =>
+  sql<{ rate: number; is_default: boolean; is_active: boolean }>(
+    "select rate_percentage::float rate, is_default, is_active from tax_rates order by rate_percentage",
+  );
+const toggle = (page: Page) => page.getByRole("switch");
+const row = (page: Page, text: string | RegExp) => page.getByRole("row", { name: text });
+
+async function addRate(page: Page, percent: string, name = `Rate ${percent}`) {
+  await page.goto("/tax-rates/new");
+  await page.locator('input[name="nameTh"]').fill(name);
+  await page.locator('input[name="nameJa"]').fill(name);
+  await page.locator('input[name="ratePercentage"]').fill(percent);
+  await button(page, "Add tax rate").click();
+}
+
+test.describe("tax rates", () => {
+  test("8% is the default from the start, and a new product begins with it", async ({ page }) => {
+    await loginAs(page, "admin");
+    expect(await rates()).toEqual([
+      { rate: 8, is_default: true, is_active: true },
+      { rate: 10, is_default: false, is_active: true },
+    ]);
+    await page.goto("/products/new");
+    await expect(page.locator('select[name="taxRateId"] option:checked')).toContainText("8%");
+  });
+
+  test("a new rate can be added; it is not the default; invalid and duplicate rates are refused", async ({ page }) => {
+    await loginAs(page, "admin");
+    await addRate(page, "0");
+    await expect(page).toHaveURL(/\/tax-rates\?saved=created/);
+    expect((await rates()).map((r) => [r.rate, r.is_default])).toEqual([[0, false], [8, true], [10, false]]);
+
+    await addRate(page, "8");
+    await expectMessage(page, "This tax rate already exists");
+
+    for (const bad of ["abc", "-1", "101", "1.234", ""]) {
+      await page.locator('input[name="ratePercentage"]').fill(bad);
+      await button(page, "Add tax rate").click();
+      await expectMessage(page, "Enter a rate from 0 to 100 (up to 2 decimals)");
+    }
+    expect(await rates()).toHaveLength(3);
+  });
+
+  test("choosing another default moves the default, and new products follow it", async ({ page }) => {
+    await loginAs(page, "admin");
+    await page.goto("/tax-rates");
+    await row(page, /10%/).getByRole("radio").click();
+    await expect.poll(async () => (await rates()).find((r) => r.is_default)?.rate).toBe(10);
+    expect((await rates()).filter((r) => r.is_default)).toHaveLength(1);
+
+    await page.goto("/products/new");
+    await expect(page.locator('select[name="taxRateId"] option:checked')).toContainText("10%");
+  });
+
+  test("an inactive rate can't be the default, and the default can't be deactivated", async ({ page }) => {
+    await loginAs(page, "admin");
+    await sql("update tax_rates set is_active = false where rate_percentage = 10");
+    await page.goto("/tax-rates");
+    await expect(row(page, /10%/).getByRole("radio")).toBeDisabled();
+
+    const eight = (await sql<{ id: string }>("select id from tax_rates where rate_percentage = 8"))[0].id;
+    await page.goto(`/tax-rates/${eight}`);
+    await toggle(page).click();
+    await button(page, "Save").click();
+    await expectMessage(page, "The default tax rate must be active. Choose another default before deactivating this rate.");
+    expect((await rates()).find((r) => r.rate === 8)?.is_active).toBe(true);
+  });
+
+  test("a rate used by products has a locked percentage, but can be renamed and deactivated", async ({ page }) => {
+    await addProduct({ sku: "T-1", taxPercentage: 10 });
+    await loginAs(page, "admin");
+    const ten = (await sql<{ id: string }>("select id from tax_rates where rate_percentage = 10"))[0].id;
+    await page.goto(`/tax-rates/${ten}`);
+
+    await expect(page.locator('input[name="ratePercentage"]')).toHaveAttribute("readonly", "");
+
+    await page.locator('input[name="nameJa"]').fill("標準税率");
+    await toggle(page).click();
+    await button(page, "Save").click();
+    await expect(page).toHaveURL(/saved=updated/);
+    expect((await rates()).find((r) => r.rate === 10)?.is_active).toBe(false);
+  });
+
+  test("the list shows how many products use each rate", async ({ page }) => {
+    await addProduct({ sku: "T-2", taxPercentage: 8 });
+    await addProduct({ sku: "T-3", taxPercentage: 8 });
+    await loginAs(page, "admin");
+    await page.goto("/tax-rates");
+    await expect(row(page, /8%/)).toContainText("2");
+  });
+
+  test("Staff can't open the tax rates", async ({ page }) => {
+    await loginAs(page, "staff");
+    await page.goto("/tax-rates");
+    await expect(page.getByText(/don't have permission|ไม่มีสิทธิ์/i).first()).toBeVisible();
+  });
+});
+
+test.describe("categories", () => {
+  test("add, edit, deactivate; a duplicate name is refused", async ({ page }) => {
+    await loginAs(page, "admin");
+    await page.goto("/categories/new");
+    await page.locator('input[name="nameTh"]').fill("เครื่องดื่ม");
+    await page.locator('input[name="nameJa"]').fill("飲料");
+    await button(page, "Add category").click();
+    await expect(page).toHaveURL(/\/categories\?saved=created/);
+    await expect(row(page, /เครื่องดื่ม/)).toBeVisible();
+
+    await page.goto("/categories/new");
+    await page.locator('input[name="nameTh"]').fill("เครื่องดื่ม");
+    await page.locator('input[name="nameJa"]').fill("飲料");
+    await button(page, "Add category").click();
+    await expectMessage(page, "This name already exists");
+
+    await page.goto("/categories");
+    await link(page, "Edit").first().click();
+    await page.locator('input[name="nameJa"]').fill("ドリンク");
+    await toggle(page).click();
+    await button(page, "Save").click();
+    await expect(page).toHaveURL(/saved=updated/);
+    const [saved] = await sql<{ name_ja: string; is_active: boolean }>("select name_ja, is_active from categories");
+    expect(saved).toEqual({ name_ja: "ドリンク", is_active: false });
+  });
+
+  test("the edit page shows the current data, not an older copy", async ({ page }) => {
+    const id = await addCategory("Before");
+    await loginAs(page, "admin");
+    await page.goto(`/categories/${id}`);
+    await expect(page.locator('input[name="nameTh"]')).toHaveValue("Before");
+    await sql("update categories set name_th = 'After' where id = $1", [id]);
+    await page.goto("/categories");
+    await page.goto(`/categories/${id}`);
+    await expect(page.locator('input[name="nameTh"]')).toHaveValue("After");
+  });
+
+  test("the switch stays where it is after a failed save", async ({ page }) => {
+    await addCategory("Taken");
+    const id = await addCategory("Mine");
+    await loginAs(page, "admin");
+    await page.goto(`/categories/${id}`);
+    await toggle(page).click();
+    await page.locator('input[name="nameTh"]').fill("Taken");
+    await page.locator('input[name="nameJa"]').fill("Taken");
+    await button(page, "Save").click();
+    await expectMessage(page, "This name already exists");
+    await expect(toggle(page)).toHaveAttribute("aria-checked", "false");
+  });
+});
+
+test.describe("customer groups", () => {
+  test("add, rename, and a duplicate name is refused", async ({ page }) => {
+    await loginAs(page, "admin");
+    await page.goto("/customer-groups/new");
+    await page.locator('input[name="name"]').fill("Wholesale");
+    await button(page, "Add group").click();
+    await expect(page).toHaveURL(/\/customer-groups\?saved=created/);
+
+    await page.goto("/customer-groups/new");
+    await page.locator('input[name="name"]').fill("wholesale");
+    await button(page, "Add group").click();
+    await expectMessage(page, "This name already exists");
+  });
+
+  test("a group with customers can't be deleted; an empty one can, with its special prices", async ({ page }) => {
+    const used = await addGroup("Used");
+    const empty = await addGroup("Empty");
+    await addCustomer({ name: "Member", groupId: used });
+    const product = await addProduct({ sku: "G-1" });
+    await sql("insert into product_group_prices (product_id, customer_group_id, price) values ($1,$2,90)", [product, empty]);
+    await loginAs(page, "admin");
+
+    await page.goto(`/customer-groups/${used}`);
+    await expect(button(page, "Delete")).toBeDisabled();
+
+    await page.goto(`/customer-groups/${empty}`);
+    page.once("dialog", (dialog) => dialog.accept());
+    await button(page, "Delete").click();
+    await expect(page).toHaveURL(/saved=deleted/);
+    expect((await sql("select 1 from customer_groups where id = $1", [empty])).length).toBe(0);
+    expect((await sql("select 1 from product_group_prices")).length).toBe(0);
+  });
+
+  test("cancelling the delete confirmation keeps the group", async ({ page }) => {
+    const group = await addGroup("Keep");
+    await loginAs(page, "admin");
+    await page.goto(`/customer-groups/${group}`);
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await button(page, "Delete").click();
+    await settle(page, 300);
+    expect((await sql("select 1 from customer_groups where id = $1", [group])).length).toBe(1);
+  });
+});

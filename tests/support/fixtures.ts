@@ -1,0 +1,109 @@
+import { randomUUID } from "node:crypto";
+import { rows, run } from "./db-helpers";
+
+// Small helpers that insert test data straight into the database.
+
+export async function roleId(code: "owner" | "admin" | "staff"): Promise<string> {
+  const [row] = await rows<{ id: string }>("select id from roles where code = $1", [code]);
+  return row.id;
+}
+
+export async function taxRateId(percentage = 8): Promise<string> {
+  const [row] = await rows<{ id: string }>(
+    "select id from tax_rates where rate_percentage = $1",
+    [percentage],
+  );
+  return row.id;
+}
+
+export async function addUser(
+  options: {
+    email?: string;
+    name?: string;
+    role?: "owner" | "admin" | "staff";
+    lang?: "th" | "ja";
+    active?: boolean;
+  } = {},
+): Promise<{ id: string; email: string }> {
+  const id = randomUUID();
+  const email = options.email ?? `user-${id.slice(0, 8)}@test.local`;
+  const active = options.active ?? true;
+  await run("insert into auth.users (id, email) values ($1, $2)", [id, email]);
+  await run(
+    `insert into user_profiles (id, display_name, preferred_language, role_id, is_active, deactivated_at)
+     values ($1, $2, $3, $4, $5, $6)`,
+    [
+      id,
+      options.name ?? "Test User",
+      options.lang ?? "th",
+      await roleId(options.role ?? "staff"),
+      active,
+      active ? null : new Date().toISOString(),
+    ],
+  );
+  return { id, email };
+}
+
+let skuCounter = 0;
+
+export async function addProduct(
+  options: {
+    sku?: string;
+    nameTh?: string;
+    nameJa?: string;
+    price?: number;
+    cost?: number | null;
+    stock?: number;
+    threshold?: number;
+    active?: boolean;
+    taxPercentage?: number;
+    categoryId?: string | null;
+    barcode?: string | null;
+  } = {},
+): Promise<string> {
+  skuCounter += 1;
+  const [row] = await rows<{ id: string }>(
+    `insert into products (sku, barcode, name_th, name_ja, tax_rate_id, category_id, standard_price, cost_price, stock_quantity, low_stock_threshold, is_active)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning id`,
+    [
+      options.sku ?? `T-${String(skuCounter).padStart(4, "0")}`,
+      options.barcode ?? null,
+      options.nameTh ?? `สินค้า ${skuCounter}`,
+      options.nameJa ?? `商品${skuCounter}`,
+      await taxRateId(options.taxPercentage ?? 8),
+      options.categoryId ?? null,
+      options.price ?? 100,
+      options.cost ?? null,
+      options.stock ?? 0,
+      options.threshold ?? 0,
+      options.active ?? true,
+    ],
+  );
+  return row.id;
+}
+
+export async function addCategory(nameTh: string, nameJa = nameTh, sortOrder = 0): Promise<string> {
+  const [row] = await rows<{ id: string }>(
+    "insert into categories (name_th, name_ja, sort_order) values ($1,$2,$3) returning id",
+    [nameTh, nameJa, sortOrder],
+  );
+  return row.id;
+}
+
+export async function addGroup(name: string): Promise<string> {
+  const [row] = await rows<{ id: string }>(
+    "insert into customer_groups (name) values ($1) returning id",
+    [name],
+  );
+  return row.id;
+}
+
+export async function addCustomer(
+  options: { name?: string; phone?: string | null; groupId: string; active?: boolean },
+): Promise<string> {
+  const [row] = await rows<{ id: string }>(
+    "insert into customers (name, phone, customer_group_id, is_active) values ($1,$2,$3,$4) returning id",
+    [options.name ?? "Customer", options.phone ?? null, options.groupId, options.active ?? true],
+  );
+  return row.id;
+}

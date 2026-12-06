@@ -1,0 +1,181 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { rows, run, resetDatabase } from "../support/db-helpers";
+import { withFreshDatabase } from "../support/fresh-db";
+import { addProduct, addUser, addGroup, roleId } from "../support/fixtures";
+import {
+  applyMigrationFile,
+  applyMigrations,
+  migrationFiles,
+  seedBase,
+} from "../support/seed-base";
+
+async function fails(promise: Promise<unknown>, pattern: RegExp) {
+  await expect(promise).rejects.toThrow(pattern);
+}
+
+describe("migrations", () => {
+  it("apply cleanly from nothing, in order", async () => {
+    await withFreshDatabase(async (db) => {
+      await applyMigrations(db);
+      const tables = (await db.query("select tablename from pg_tables where schemaname='public' order by 1")).map((r) => r.tablename);
+      expect(tables).toEqual(
+        expect.arrayContaining([
+          "audit_logs", "categories", "customer_groups", "customers", "permissions",
+          "product_group_prices", "products", "role_permissions", "roles", "stock_movements",
+          "tax_rates", "user_profiles",
+        ]),
+      );
+    });
+  });
+
+  it("0010 makes the existing 8% rate the default on a database that already had rates", async () => {
+    await withFreshDatabase(async (db) => {
+      const tenFile = migrationFiles().find((f) => f.startsWith("0010"))!;
+      await applyMigrations(db, { before: tenFile });
+      await db.exec("insert into tax_rates (name_th,name_ja,rate_percentage) values ('ten','ten',10),('eight','eight',8)");
+      await applyMigrationFile(db, tenFile);
+      const result = await db.query("select rate_percentage::int r, is_default d from tax_rates order by 1");
+      expect(result).toEqual([{ r: 8, d: true }, { r: 10, d: false }]);
+    });
+  });
+
+  it("0006 gives Staff the customer.manage permission on an existing database", async () => {
+    await withFreshDatabase(async (db) => {
+      const file = migrationFiles().find((f) => f.startsWith("0006"))!;
+      await applyMigrations(db, { before: file });
+      await db.exec(`insert into roles (code,name_th,name_ja) values ('staff','a','b');
+        insert into permissions (code,module,name_th,name_ja) values ('customer.manage','customer','x','y')`);
+      await applyMigrationFile(db, file);
+      await applyMigrationFile(db, file); // safe to run again
+      const grants = await db.query("select count(*)::int c from role_permissions");
+      expect(grants[0].c).toBe(1);
+    });
+  });
+});
+
+describe("seed data", () => {
+  beforeEach(resetDatabase);
+
+  const grants = async (role: string) =>
+    (
+      await rows<{ code: string }>(
+        `select p.code from role_permissions rp join roles r on r.id = rp.role_id
+         join permissions p on p.id = rp.permission_id where r.code = $1 order by 1`,
+        [role],
+      )
+    ).map((r) => r.code);
+
+  it("the Owner has every permission; the Admin lacks only role and settings management", async () => {
+    const all = (await rows<{ code: string }>("select code from permissions order by 1")).map((r) => r.code);
+    expect(await grants("owner")).toEqual(all);
+    expect(await grants("admin")).toEqual(all.filter((c) => c !== "role.manage" && c !== "settings.manage"));
+  });
+
+  it("Staff can sell and manage customers but never see or change prices, costs or settings", async () => {
+    const staff = await grants("staff");
+    expect(staff).toEqual(["customer.manage", "customer.view", "product.view", "sale.create"]);
+    for (const forbidden of ["product.cost.view", "product.cost.edit", "product.price.edit", "inventory.adjust", "user.manage", "tax.manage"]) {
+      expect(staff).not.toContain(forbidden);
+    }
+  });
+
+  it("starts with the 8% food rate as the default and 10% as the other rate", async () => {
+    const rates = await rows<{ r: number; d: boolean }>("select rate_percentage::int r, is_default d from tax_rates order by 1");
+    expect(rates).toEqual([{ r: 8, d: true }, { r: 10, d: false }]);
+  });
+
+  it("can be seeded into a fresh database (the seed data matches the schema)", async () => {
+    await withFreshDatabase(async (db) => {
+      await applyMigrations(db);
+      await expect(seedBase(db)).resolves.toBeUndefined();
+    });
+  });
+});
+
+describe("database rules", () => {
+  beforeEach(resetDatabase);
+
+  it("stock history cannot be edited or deleted", async () => {
+    const { id: userId } = await addUser();
+    const productId = await addProduct({ stock: 5 });
+    await run(
+      "insert into stock_movements (product_id, quantity_change, quantity_after, reason, created_by) values ($1, 5, 5, 'stock_in', $2)",
+      [productId, userId],
+    );
+    await fails(run("update stock_movements set quantity_change = 99"), /append-only/);
+    await fails(run("delete from stock_movements"), /append-only/);
+    await fails(run("truncate stock_movements"), /append-only/);
+  });
+
+  it("the audit log cannot be edited or deleted", async () => {
+    await run("insert into audit_logs (action, entity_type) values ('x', 'y')");
+    await fails(run("update audit_logs set action = 'z'"), /append-only|immutable|not allowed/i);
+    await fails(run("delete from audit_logs"), /append-only|immutable|not allowed/i);
+  });
+
+  it("stock can never be negative, a movement can't be zero, and an adjustment needs a note", async () => {
+    const { id: userId } = await addUser();
+    const productId = await addProduct();
+    await fails(run("update products set stock_quantity = -1 where id = $1", [productId]), /products_stock_quantity_check/);
+    const insert = (change: number, after: number, reason: string, note: string | null) =>
+      run(
+        "insert into stock_movements (product_id, quantity_change, quantity_after, reason, note, created_by) values ($1,$2,$3,$4,$5,$6)",
+        [productId, change, after, reason, note, userId],
+      );
+    await fails(insert(0, 0, "stock_in", null), /stock_movements_change_check/);
+    await fails(insert(-5, -1, "sale", null), /stock_movements_after_check/);
+    await fails(insert(1, 1, "adjustment", "   "), /stock_movements_adjustment_note_check/);
+    await fails(insert(1, 1, "gift", null), /stock_movements_reason_check/);
+  });
+
+  it("a selling price is always above 0 and a cost price is never negative (null is fine)", async () => {
+    await fails(addProduct({ price: 0 }), /products_standard_price_check/);
+    await fails(addProduct({ cost: -1 }), /products_cost_price_check/);
+    await expect(addProduct({ cost: 0 })).resolves.toBeTruthy();
+    await expect(addProduct({ cost: null })).resolves.toBeTruthy();
+  });
+
+  it("SKU and barcode are unique", async () => {
+    await addProduct({ sku: "DUP", barcode: "123" });
+    await fails(addProduct({ sku: "DUP" }), /duplicate key/);
+    await fails(addProduct({ barcode: "123" }), /duplicate key/);
+  });
+
+  it("only one tax rate can be the default, and it must be active", async () => {
+    await fails(run("update tax_rates set is_default = true where rate_percentage = 10"), /tax_rates_one_default_idx|duplicate key/);
+    await run("update tax_rates set is_default = false");
+    await fails(
+      run("update tax_rates set is_active = false, is_default = true where rate_percentage = 10"),
+      /tax_rates_default_active_check/,
+    );
+  });
+
+  it("customer groups have unique names ignoring case, and a group with customers can't be deleted", async () => {
+    const group = await addGroup("VIP");
+    await fails(addGroup("vip"), /duplicate key/);
+    await run("insert into customers (name, customer_group_id) values ('A', $1)", [group]);
+    await fails(run("delete from customer_groups where id = $1", [group]), /foreign key/);
+  });
+
+  it("two customers can both have no phone, but a phone number is unique", async () => {
+    const group = await addGroup("G");
+    await run("insert into customers (name, customer_group_id) values ('A', $1), ('B', $1)", [group]);
+    await run("insert into customers (name, phone, customer_group_id) values ('C', '0901', $1)", [group]);
+    await fails(run("insert into customers (name, phone, customer_group_id) values ('D', '0901', $1)", [group]), /duplicate key/);
+  });
+
+  it("a user profile needs a real login account and can't be deleted while it exists", async () => {
+    await fails(
+      run("insert into user_profiles (id, display_name, role_id) values ($1, 'x', $2)", ["99999999-9999-4999-8999-999999999999", await roleId("staff")]),
+      /foreign key/,
+    );
+    const { id } = await addUser();
+    await fails(run("delete from auth.users where id = $1", [id]), /foreign key/);
+  });
+
+  it("a deactivated profile must record when (and an active one must not)", async () => {
+    const { id } = await addUser();
+    await fails(run("update user_profiles set is_active = false where id = $1", [id]), /deactivated_consistency/);
+    await fails(run("update user_profiles set deactivated_at = now() where id = $1", [id]), /deactivated_consistency/);
+  });
+});

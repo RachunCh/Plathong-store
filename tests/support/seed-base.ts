@@ -1,0 +1,97 @@
+import fs from "node:fs";
+import path from "node:path";
+import { PERMISSIONS, ROLES } from "../../src/db/seed/access-data";
+import { DEFAULT_TAX_RATES } from "../../src/db/seed/catalog-data";
+
+// A tiny database interface so the same helpers work against a plain `pg` client
+// (the setup code and end-to-end services) and the app's own postgres.js client
+// (the database tests).
+export type Db = {
+  exec: (sql: string) => Promise<unknown>;
+  query: (sql: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
+};
+
+export const MIGRATIONS_DIR = path.resolve(__dirname, "../../drizzle");
+
+// Stand-ins for the Supabase pieces the migrations refer to.
+const SUPABASE_PREAMBLE = `
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated; END IF;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon; END IF;
+END $$;
+CREATE SCHEMA auth;
+CREATE TABLE auth.users (id uuid PRIMARY KEY, email text);
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT NULL::uuid $$;
+`;
+
+export function migrationFiles(): string[] {
+  return fs
+    .readdirSync(MIGRATIONS_DIR)
+    .filter((file) => file.endsWith(".sql"))
+    .sort();
+}
+
+// Applies the real migration files (the same ones `npm run db:migrate` runs).
+export async function applyMigrations(
+  db: Db,
+  options: { before?: string } = {},
+): Promise<void> {
+  await db.exec(SUPABASE_PREAMBLE);
+  for (const file of migrationFiles()) {
+    if (options.before && file >= options.before) break;
+    await applyMigrationFile(db, file);
+  }
+}
+
+export async function applyMigrationFile(db: Db, file: string): Promise<void> {
+  const sqlText = fs.readFileSync(path.join(MIGRATIONS_DIR, file), "utf8");
+  for (const statement of sqlText.split("--> statement-breakpoint")) {
+    if (statement.trim()) await db.exec(statement);
+  }
+}
+
+// The same data `npm run db:seed` writes (permissions, roles, role grants, tax rates).
+export async function seedBase(db: Db): Promise<void> {
+  for (const permission of PERMISSIONS) {
+    await db.query(
+      "insert into permissions (code, module, name_th, name_ja) values ($1,$2,$3,$4)",
+      [permission.code, permission.module, permission.nameTh, permission.nameJa],
+    );
+  }
+  for (const role of ROLES) {
+    const [row] = await db.query(
+      "insert into roles (code, name_th, name_ja, description, is_system) values ($1,$2,$3,$4,true) returning id",
+      [role.code, role.nameTh, role.nameJa, role.description],
+    );
+    for (const code of role.permissions) {
+      await db.query(
+        "insert into role_permissions (role_id, permission_id) select $1, id from permissions where code = $2",
+        [row.id, code],
+      );
+    }
+  }
+  for (const rate of DEFAULT_TAX_RATES) {
+    await db.query(
+      "insert into tax_rates (name_th, name_ja, rate_percentage, is_default) values ($1,$2,$3,$4)",
+      [rate.nameTh, rate.nameJa, rate.ratePercentage, rate.isDefault],
+    );
+  }
+}
+
+// Empties every table (including the append-only ones, whose protection triggers
+// are switched off just for the truncate) and seeds the base data again.
+export async function resetAndSeed(db: Db): Promise<void> {
+  const tables = (
+    await db.query(
+      "select tablename from pg_tables where schemaname = 'public' order by 1",
+    )
+  ).map((row) => `"public"."${row.tablename}"`);
+  await db.exec(`
+    ALTER TABLE "public"."stock_movements" DISABLE TRIGGER USER;
+    ALTER TABLE "public"."audit_logs" DISABLE TRIGGER USER;
+    TRUNCATE ${tables.join(", ")}, "auth"."users" CASCADE;
+    ALTER TABLE "public"."stock_movements" ENABLE TRIGGER USER;
+    ALTER TABLE "public"."audit_logs" ENABLE TRIGGER USER;
+  `);
+  await seedBase(db);
+}

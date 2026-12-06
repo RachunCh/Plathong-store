@@ -26,7 +26,13 @@ export async function saveStockMovement(
     return errorState(lang, "not_found");
   }
 
-  const mode = field(formData, "mode", 20) === "adjustment" ? "adjustment" : "stock_in";
+  // The type must be named explicitly: an unknown value is an error, never a
+  // silent "stock in".
+  const modeValue = field(formData, "mode", 20);
+  if (modeValue !== "stock_in" && modeValue !== "adjustment") {
+    return errorState(lang, "invalid_input");
+  }
+  const mode = modeValue;
   const submitted = {
     mode,
     quantity: field(formData, "quantity", 20),

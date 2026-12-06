@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Change password" };
 // Signed-in users only.
 async function Gate() {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  if (!user) redirect("/session-ended");
   return <ChangePasswordScreen />;
 }
 
