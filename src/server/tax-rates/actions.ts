@@ -7,7 +7,7 @@ import { errorState, guard, successState } from "@/server/action-helpers";
 import { writeAuditLog } from "@/server/audit";
 import { fieldErrorsFromIssues, text } from "@/server/messages";
 import { taxRateSchema } from "./schema";
-import { createTaxRate, updateTaxRate } from "./service";
+import { createTaxRate, setDefaultTaxRate, updateTaxRate } from "./service";
 
 // Creates a tax rate, or updates one when the form includes its id.
 export async function saveTaxRate(
@@ -66,5 +66,34 @@ export async function saveTaxRate(
   });
 
   revalidatePath("/tax-rates");
+  return successState(lang, "saved");
+}
+
+// Makes a rate the one new products start with.
+export async function chooseDefaultTaxRate(
+  _previousState: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const { user, denied } = await guard("tax.manage");
+  if (denied) return denied;
+  const lang = user.preferredLanguage;
+
+  const id = String(formData.get("id") ?? "");
+  if (!z.uuid().safeParse(id).success) return errorState(lang, "not_found");
+
+  const result = await setDefaultTaxRate(id);
+  if (!result.ok) return errorState(lang, result.error);
+
+  await writeAuditLog({
+    actorId: user.id,
+    action: "tax_rate.set_default",
+    entityType: "tax_rate",
+    entityId: result.after.id,
+    beforeData: result.before,
+    afterData: result.after,
+  });
+
+  revalidatePath("/tax-rates");
+  revalidatePath("/products", "layout");
   return successState(lang, "saved");
 }

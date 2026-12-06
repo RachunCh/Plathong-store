@@ -13,6 +13,8 @@ export type TaxRateRow = {
   nameJa: string;
   ratePercentage: string;
   isActive: boolean;
+  // The rate a new product starts with.
+  isDefault: boolean;
   productCount: number;
 };
 
@@ -20,7 +22,14 @@ export type TaxRateSnapshot = Omit<TaxRateRow, "productCount">;
 
 export type TaxRateResult =
   | { ok: true; before: TaxRateSnapshot | null; after: TaxRateSnapshot }
-  | { ok: false; error: "duplicate_rate" | "rate_locked" | "not_found" };
+  | {
+      ok: false;
+      error:
+        | "duplicate_rate"
+        | "rate_locked"
+        | "not_found"
+        | "default_rate_inactive";
+    };
 
 const snapshotColumns = {
   id: taxRates.id,
@@ -28,6 +37,7 @@ const snapshotColumns = {
   nameJa: taxRates.nameJa,
   ratePercentage: taxRates.ratePercentage,
   isActive: taxRates.isActive,
+  isDefault: taxRates.isDefault,
 };
 
 export async function listTaxRates(): Promise<TaxRateRow[]> {
@@ -67,6 +77,11 @@ export async function updateTaxRate(
         .for("update");
       if (!before) return { ok: false, error: "not_found" };
 
+      // The default rate stays active; pick another default first.
+      if (before.isDefault && !input.isActive) {
+        return { ok: false, error: "default_rate_inactive" };
+      }
+
       if (Number(before.ratePercentage) !== Number(input.ratePercentage)) {
         const [usage] = await tx
           .select({ total: count() })
@@ -86,4 +101,44 @@ export async function updateTaxRate(
     if (isUniqueViolation(error)) return { ok: false, error: "duplicate_rate" };
     throw error;
   }
+}
+
+export type SetDefaultResult =
+  | {
+      ok: true;
+      before: TaxRateSnapshot | null;
+      after: TaxRateSnapshot;
+    }
+  | { ok: false; error: "not_found" | "default_rate_inactive" };
+
+// Makes one active rate the default for new products (the previous default is
+// cleared in the same transaction, so there is always at most one).
+export async function setDefaultTaxRate(id: string): Promise<SetDefaultResult> {
+  return db.transaction(async (tx): Promise<SetDefaultResult> => {
+    const [target] = await tx
+      .select(snapshotColumns)
+      .from(taxRates)
+      .where(eq(taxRates.id, id))
+      .for("update");
+    if (!target) return { ok: false, error: "not_found" };
+    if (!target.isActive) return { ok: false, error: "default_rate_inactive" };
+
+    const [before] = await tx
+      .select(snapshotColumns)
+      .from(taxRates)
+      .where(eq(taxRates.isDefault, true))
+      .for("update");
+    if (before?.id === id) return { ok: true, before, after: target };
+
+    await tx
+      .update(taxRates)
+      .set({ isDefault: false })
+      .where(eq(taxRates.isDefault, true));
+    const [after] = await tx
+      .update(taxRates)
+      .set({ isDefault: true })
+      .where(eq(taxRates.id, id))
+      .returning(snapshotColumns);
+    return { ok: true, before: before ?? null, after };
+  });
 }

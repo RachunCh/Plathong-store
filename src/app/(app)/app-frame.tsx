@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { PillContent, pillClasses } from "@/components/pill-button";
 import { logout } from "@/server/auth/actions";
-import { requireUser } from "@/server/auth/session";
+import { hasPermission, requireUser } from "@/server/auth/session";
+import { getRefillSummary } from "@/server/stock/alerts";
 import { AppShell } from "./app-shell";
 import { getNavItems } from "./nav";
 
@@ -26,12 +27,19 @@ const capitalize = (value: string) =>
 export async function AppFrame({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const t = copy[user.preferredLanguage];
+  // Products that need refilling, shown as a badge on the Products menu entry.
+  const refill = hasPermission(user, "inventory.adjust")
+    ? await getRefillSummary()
+    : null;
+  const badges: Record<string, number> = refill
+    ? { "/products": refill.out + refill.low }
+    : {};
   const roleName =
     user.preferredLanguage === "th" ? user.role.nameTh : user.role.nameJa;
 
   return (
     <AppShell
-      items={getNavItems(user)}
+      items={getNavItems(user, badges)}
       lang={user.preferredLanguage}
       displayName={user.displayName}
       roleLabel={`${roleName} (${capitalize(user.role.code)})`}

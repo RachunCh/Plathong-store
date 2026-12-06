@@ -33,6 +33,9 @@ export const taxRates = pgTable(
       .notNull()
       .unique(),
     isActive: boolean("is_active").notNull().default(true),
+    // The rate a new product starts with. At most one rate is the default, and it
+    // must be active.
+    isDefault: boolean("is_default").notNull().default(false),
     ...timestamps,
   },
   (table) => [
@@ -40,6 +43,13 @@ export const taxRates = pgTable(
       "tax_rates_rate_check",
       sql`${table.ratePercentage} >= 0 and ${table.ratePercentage} <= 100`,
     ),
+    check(
+      "tax_rates_default_active_check",
+      sql`not ${table.isDefault} or ${table.isActive}`,
+    ),
+    uniqueIndex("tax_rates_one_default_idx")
+      .on(table.isDefault)
+      .where(sql`${table.isDefault}`),
   ],
 ).enableRLS();
 

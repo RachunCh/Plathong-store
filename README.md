@@ -50,7 +50,15 @@ Catalog tables: `tax_rates`, `categories`, `products`, `customer_groups`,
 whole yen and a price is never zero (free items use an explicit free sale mode).
 Products also have an optional tax-included `cost_price` for the profit report; it
 is only visible with `product.cost.view` and only editable with `product.cost.edit`
-(Owner and Admin by default). These tables have RLS enabled with no policies, so they
+(Owner and Admin by default).
+
+A new product starts with the store's default tax rate: the "Default" radio on the
+Tax Rates screen (the reduced 8% food/drink rate is the default out of the box).
+Only an active rate can be the default and the default can't be deactivated until
+another is chosen; if no default is set, the first active rate is used. Each
+product's rate can still be changed.
+
+The catalog tables have RLS enabled with no policies, so they
 are reachable only through the server's database connection.
 
 ## Authentication
@@ -124,6 +132,14 @@ quantity, a reason is required). Stock never goes below zero, the product row is
 locked while it changes, every change is added to the append-only
 `stock_movements` history, and is written to the audit log. The product list can
 be filtered to low-stock and out-of-stock products.
+
+**Low-stock alerts.** A sold (active) product needs refilling when its stock is at
+or below its "Low-stock alert at" level, or is empty. The dashboard shows a
+"Needs refilling" card (empty products first, then the ones furthest below their
+level), and the Products menu entry gets a red count badge on every page. Both
+are only shown to users with `inventory.adjust`, and the product list can be
+filtered with "Needs refill". A product whose alert level is 0 is only flagged when
+it reaches 0 stock, so set the level on every product you want warnings for.
 
 ## Customers
 

@@ -50,7 +50,7 @@ export type ProductFilter = {
   q: string;
   categoryId: string | null;
   status: "all" | "active" | "inactive";
-  stock: "all" | "low" | "out";
+  stock: "all" | "low" | "out" | "refill";
   page: number;
 };
 
@@ -188,6 +188,12 @@ export async function listProducts(filter: ProductFilter) {
   if (filter.status === "active") conditions.push(eq(products.isActive, true));
   if (filter.status === "inactive") conditions.push(eq(products.isActive, false));
   if (filter.stock === "out") conditions.push(eq(products.stockQuantity, 0));
+  if (filter.stock === "refill") {
+    conditions.push(
+      eq(products.isActive, true),
+      sql`(${products.stockQuantity} = 0 or ${products.stockQuantity} <= ${products.lowStockThreshold})`,
+    );
+  }
   if (filter.stock === "low") {
     conditions.push(
       sql`${products.stockQuantity} > 0 and ${products.stockQuantity} <= ${products.lowStockThreshold}`,
@@ -324,6 +330,7 @@ export async function getFormOptions() {
         nameJa: taxRates.nameJa,
         ratePercentage: taxRates.ratePercentage,
         isActive: taxRates.isActive,
+        isDefault: taxRates.isDefault,
       })
       .from(taxRates)
       .orderBy(desc(taxRates.ratePercentage)),
@@ -332,7 +339,26 @@ export async function getFormOptions() {
       .from(customerGroups)
       .orderBy(asc(sql`lower(${customerGroups.name})`)),
   ]);
-  return { categories: categoryRows, taxRates: taxRateRows, groups: groupRows };
+  // The rate a new product starts with: the default rate set on the Tax Rates
+  // screen, or the first active rate if no default is set.
+  const activeRates = taxRateRows.filter((rate) => rate.isActive);
+  const defaultTaxRateId =
+    (activeRates.find((rate) => rate.isDefault) ?? activeRates[0])?.id ?? "";
+
+  return {
+    categories: categoryRows,
+    // Only what the form shows (the default flag is already folded into
+    // `defaultTaxRateId`).
+    taxRates: taxRateRows.map((rate) => ({
+      id: rate.id,
+      nameTh: rate.nameTh,
+      nameJa: rate.nameJa,
+      ratePercentage: rate.ratePercentage,
+      isActive: rate.isActive,
+    })),
+    groups: groupRows,
+    defaultTaxRateId,
+  };
 }
 
 export async function createProduct(args: {

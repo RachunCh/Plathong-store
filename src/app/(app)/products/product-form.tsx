@@ -38,6 +38,8 @@ export type ProductFormOptions = {
   categories: { id: string; nameTh: string; nameJa: string; isActive: boolean }[];
   taxRates: { id: string; nameTh: string; nameJa: string; ratePercentage: string; isActive: boolean }[];
   groups: { id: string; name: string }[];
+  // The tax rate a new product starts with.
+  defaultTaxRateId: string;
 };
 
 // The user's language first; English is always the second language.
@@ -259,7 +261,7 @@ export function ProductForm({
             label={t.tax}
             info={t.infoTax}
             required
-            defaultValue={v("taxRateId", product?.taxRateId ?? options.taxRates.find((r) => r.isActive)?.id ?? "")}
+            defaultValue={v("taxRateId", product?.taxRateId ?? options.defaultTaxRateId)}
             error={state.fieldErrors.taxRateId}
             options={options.taxRates
               .filter((r) => r.isActive || r.id === product?.taxRateId)

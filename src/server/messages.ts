@@ -26,6 +26,11 @@ export const MESSAGES = {
     ja: "この税率はすでに登録されています",
     en: "This tax rate already exists",
   },
+  default_rate_inactive: {
+    th: "อัตราภาษีค่าเริ่มต้นต้องเปิดใช้งานอยู่ กรุณาเลือกอัตราอื่นเป็นค่าเริ่มต้นก่อนปิดใช้งานอัตรานี้",
+    ja: "デフォルトの税率は有効である必要があります。この税率を無効にする前に、別の税率をデフォルトに選んでください",
+    en: "The default tax rate must be active. Choose another default before deactivating this rate.",
+  },
   rate_locked: {
     th: "เปลี่ยนอัตราไม่ได้ เพราะมีสินค้าใช้งานอยู่ กรุณาสร้างอัตราใหม่",
     ja: "商品で使用中のため税率は変更できません。新しい税率を作成してください",

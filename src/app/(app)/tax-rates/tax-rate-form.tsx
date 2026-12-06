@@ -17,6 +17,7 @@ export type TaxRateView = {
   nameJa: string;
   ratePercentage: string;
   isActive: boolean;
+  isDefault: boolean;
   productCount: number;
 };
 

@@ -25,9 +25,9 @@ const NAV: NavDefinition[] = [
     en: "Dashboard",
     available: true,
     info: {
-      th: "ระบบกำลังอยู่ระหว่างการพัฒนา โมดูลสินค้า สต็อก และการขายจะเพิ่มในภายหลัง",
-      ja: "システムは開発中です。商品・在庫・販売モジュールは今後追加されます。",
-      en: "The system is under development. Product, stock and sales modules will be added later.",
+      th: "ภาพรวมของร้าน สินค้าที่สต็อกใกล้หมดหรือหมดจะแสดงที่นี่ (เฉพาะผู้ที่ปรับสต็อกได้) ส่วนการขายและรายงานจะเพิ่มในภายหลัง",
+      ja: "店舗の概要です。在庫が少ない・なくなった商品がここに表示されます（在庫を調整できるユーザーのみ）。販売とレポートは今後追加されます。",
+      en: "An overview of the store. Products that are low or out of stock appear here (for users who can adjust stock). Sales and reports will be added later.",
     },
   },
   { href: "/pos", th: "ขายหน้าร้าน", ja: "店頭販売", en: "POS", permission: "sale.create", available: false },
@@ -114,7 +114,11 @@ const NAV: NavDefinition[] = [
 
 // Menu items are filtered by permission on the server, so restricted entries
 // are never sent to the browser. Pages must still check permissions themselves.
-export function getNavItems(user: CurrentUser): NavItem[] {
+// `badges` maps a menu path to a count shown next to it.
+export function getNavItems(
+  user: CurrentUser,
+  badges: Record<string, number> = {},
+): NavItem[] {
   return NAV.filter(
     (item) => !item.permission || hasPermission(user, item.permission),
   ).map((item) => ({
@@ -122,6 +126,7 @@ export function getNavItems(user: CurrentUser): NavItem[] {
     label: user.preferredLanguage === "th" ? item.th : item.ja,
     labelEn: item.en,
     available: item.available,
+    badge: badges[item.href],
     info: item.info
       ? { text: item.info[user.preferredLanguage], textEn: item.info.en }
       : undefined,

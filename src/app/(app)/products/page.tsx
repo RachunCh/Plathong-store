@@ -24,6 +24,7 @@ const text = {
     inactive: "ปิดขาย (Inactive)",
     filter: "กรอง (Filter)",
     stockFilter: "สต็อก (Stock)",
+    refillOnly: "ต้องเติมสต็อก (Needs refill)",
     lowOnly: "ใกล้หมด (Low)",
     outOnly: "หมด (Out)",
     manageStock: "สต็อก (Stock)",
@@ -56,6 +57,7 @@ const text = {
     inactive: "停止中 (Inactive)",
     filter: "絞り込み (Filter)",
     stockFilter: "在庫 (Stock)",
+    refillOnly: "補充が必要 (Needs refill)",
     lowOnly: "僅少 (Low)",
     outOnly: "なし (Out)",
     manageStock: "在庫 (Stock)",
@@ -102,7 +104,7 @@ export default async function ProductsPage({
     q: one(params.q).slice(0, 100),
     categoryId: uuid.test(one(params.category)) ? one(params.category) : null,
     status: status === "active" || status === "inactive" ? status : "all",
-    stock: stock === "low" || stock === "out" ? stock : "all",
+    stock: stock === "low" || stock === "out" || stock === "refill" ? stock : "all",
     page: Math.max(1, Math.min(10000, Number.parseInt(one(params.page), 10) || 1)),
   };
 
@@ -161,10 +163,11 @@ export default async function ProductsPage({
             <option value="inactive">{t.inactive}</option>
           </select>
         </div>
-        <div className="w-full sm:w-40">
+        <div className="w-full sm:w-48">
           <label className="block text-sm font-semibold" htmlFor="stock">{t.stockFilter}</label>
           <select id="stock" name="stock" defaultValue={filter.stock} className={selectClass}>
             <option value="all">{t.all}</option>
+            <option value="refill">{t.refillOnly}</option>
             <option value="low">{t.lowOnly}</option>
             <option value="out">{t.outOnly}</option>
           </select>

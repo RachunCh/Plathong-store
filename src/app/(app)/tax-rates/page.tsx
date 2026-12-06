@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { NoAccess } from "@/components/page-chrome";
 import { hasPermission, requireUser } from "@/server/auth/session";
 import { listTaxRates } from "@/server/tax-rates/service";
+import { DefaultRateRadio } from "./default-rate-radio";
 import { TaxRateForm } from "./tax-rate-form";
 
 export const metadata: Metadata = { title: "Tax Rates" };
@@ -39,16 +40,22 @@ export default async function TaxRatesPage() {
         <ul className="space-y-3">
           {rates.map((rate) => (
             <li
-              key={`${rate.id}-${rate.nameTh}-${rate.nameJa}-${rate.ratePercentage}-${rate.isActive}`}
+              key={`${rate.id}-${rate.nameTh}-${rate.nameJa}-${rate.ratePercentage}-${rate.isActive}-${rate.isDefault}`}
               className={`rounded-2xl border bg-white p-5 ${
                 rate.isActive ? "border-slate-200" : "border-slate-200 opacity-70"
               }`}
             >
-              {!rate.isActive ? (
-                <p className="mb-2 text-xs font-semibold text-slate-500">
-                  {t.inactive}
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-slate-500">
+                  {rate.isActive ? "" : t.inactive}
                 </p>
-              ) : null}
+                <DefaultRateRadio
+                  lang={lang}
+                  rateId={rate.id}
+                  isDefault={rate.isDefault}
+                  isActive={rate.isActive}
+                />
+              </div>
               <TaxRateForm lang={lang} rate={rate} />
             </li>
           ))}

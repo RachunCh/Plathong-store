@@ -9,6 +9,8 @@ export type NavItem = {
   label: string;
   labelEn: string;
   available: boolean;
+  // A count shown as a red badge (for example products that need refilling).
+  badge?: number;
   // Help text for the info icon next to the page title.
   info?: { text: string; textEn: string };
 };
@@ -62,6 +64,14 @@ export function NavLinks({
               {index + 1}. {item.label}{" "}
               <span className="opacity-70">({item.labelEn})</span>
             </span>
+            {item.badge ? (
+              <span
+                aria-label={`${item.badge} need attention`}
+                className="min-w-5 shrink-0 rounded-full bg-red-500 px-1.5 py-0.5 text-center text-[11px] font-bold leading-none text-white"
+              >
+                {item.badge > 99 ? "99+" : item.badge}
+              </span>
+            ) : null}
           </>
         );
 
