@@ -1,9 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { FormState } from "@/server/action-state";
-import { errorState, guard, successState } from "@/server/action-helpers";
+import { errorState, guard } from "@/server/action-helpers";
 import { writeAuditLog } from "@/server/audit";
 import { fieldErrorsFromIssues, text } from "@/server/messages";
 import { customerGroupSchema } from "./schema";
@@ -20,7 +21,8 @@ function readId(formData: FormData): string | null {
     : null;
 }
 
-// Creates a group, or renames one when the form includes its id.
+// Creates a group, or renames one when the form includes its id. On success it
+// goes back to the list.
 export async function saveCustomerGroup(
   _previousState: FormState,
   formData: FormData,
@@ -67,7 +69,8 @@ export async function saveCustomerGroup(
   });
 
   revalidatePath("/customer-groups");
-  return successState(lang, "saved");
+  revalidatePath(`/customer-groups/${result.after.id}`);
+  redirect(`/customer-groups?saved=${id ? "updated" : "created"}`);
 }
 
 export async function deleteCustomerGroup(
@@ -94,5 +97,5 @@ export async function deleteCustomerGroup(
   });
 
   revalidatePath("/customer-groups");
-  return successState(lang, "deleted");
+  redirect("/customer-groups?saved=deleted");
 }

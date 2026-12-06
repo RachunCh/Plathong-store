@@ -1,15 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { FormState } from "@/server/action-state";
-import { errorState, guard, successState } from "@/server/action-helpers";
+import { errorState, guard } from "@/server/action-helpers";
 import { writeAuditLog } from "@/server/audit";
 import { fieldErrorsFromIssues, text } from "@/server/messages";
 import { categorySchema } from "@/server/products/schema";
 import { createCategory, updateCategory } from "./service";
 
-// Creates a category, or updates one when the form includes its id.
+// Creates a category, or updates one when the form includes its id. On success it
+// goes back to the list.
 export async function saveCategory(
   _previousState: FormState,
   formData: FormData,
@@ -66,5 +68,6 @@ export async function saveCategory(
   });
 
   revalidatePath("/categories");
-  return successState(lang, "saved");
+  revalidatePath(`/categories/${result.after.id}`);
+  redirect(`/categories?saved=${id ? "updated" : "created"}`);
 }

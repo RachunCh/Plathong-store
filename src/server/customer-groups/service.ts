@@ -46,6 +46,22 @@ export async function listCustomerGroups(): Promise<CustomerGroupRow[]> {
     .orderBy(sql`lower(${customerGroups.name})`);
 }
 
+export async function getCustomerGroup(
+  id: string,
+): Promise<(CustomerGroupRow & { updatedAt: string }) | null> {
+  const [row] = await db
+    .select({
+      id: customerGroups.id,
+      name: customerGroups.name,
+      customerCount: sql<number>`(select count(*)::int from customers c where c.customer_group_id = customer_groups.id)`,
+      priceCount: sql<number>`(select count(*)::int from product_group_prices g where g.customer_group_id = customer_groups.id)`,
+      updatedAt: customerGroups.updatedAt,
+    })
+    .from(customerGroups)
+    .where(eq(customerGroups.id, id));
+  return row ? { ...row, updatedAt: row.updatedAt.toISOString() } : null;
+}
+
 export async function createCustomerGroup(
   input: CustomerGroupInput,
 ): Promise<SaveGroupResult> {

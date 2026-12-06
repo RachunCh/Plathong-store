@@ -1,6 +1,6 @@
 import "server-only";
 
-import { asc, count, eq } from "drizzle-orm";
+import { asc, count, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { categories, products } from "@/db/schema";
 import { uniqueViolationName } from "@/server/db-errors";
@@ -37,6 +37,20 @@ export async function listCategories(): Promise<CategoryRow[]> {
     .leftJoin(products, eq(products.categoryId, categories.id))
     .groupBy(categories.id)
     .orderBy(asc(categories.sortOrder), asc(categories.nameTh));
+}
+
+export async function getCategory(
+  id: string,
+): Promise<(CategoryRow & { updatedAt: string }) | null> {
+  const [row] = await db
+    .select({
+      ...snapshotColumns,
+      productCount: sql<number>`(select count(*)::int from products p where p.category_id = categories.id)`,
+      updatedAt: categories.updatedAt,
+    })
+    .from(categories)
+    .where(eq(categories.id, id));
+  return row ? { ...row, updatedAt: row.updatedAt.toISOString() } : null;
 }
 
 export async function createCategory(

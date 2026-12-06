@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import { FormStatus, SubmitButton, TextField } from "@/components/form-controls";
 import { InfoTip } from "@/components/info-tip";
+import { buttonClasses } from "@/components/pill-button";
 import type { Lang } from "@/lib/language";
 import { initialFormState } from "@/server/action-state";
 import {
@@ -10,7 +12,7 @@ import {
   saveCustomerGroup,
 } from "@/server/customer-groups/actions";
 
-export type CustomerGroupView = {
+export type CustomerGroupFormGroup = {
   id: string;
   name: string;
   customerCount: number;
@@ -25,6 +27,7 @@ const text = {
     save: "บันทึก (Save)",
     add: "เพิ่มกลุ่ม (Add group)",
     pending: "กำลังบันทึก… (Saving…)",
+    cancel: "ยกเลิก (Cancel)",
     delete: "ลบ (Delete)",
     deleting: "กำลังลบ… (Deleting…)",
     hasCustomers:
@@ -38,6 +41,7 @@ const text = {
     save: "保存 (Save)",
     add: "グループを追加 (Add group)",
     pending: "保存中… (Saving…)",
+    cancel: "キャンセル (Cancel)",
     delete: "削除 (Delete)",
     deleting: "削除中… (Deleting…)",
     hasCustomers:
@@ -47,69 +51,47 @@ const text = {
   },
 } as const;
 
-// Add form: the name field and the Add button share one line.
-export function CustomerGroupForm({ lang }: { lang: Lang }) {
-  const t = text[lang];
-  const [state, formAction] = useActionState(saveCustomerGroup, initialFormState);
-
-  return (
-    <form action={formAction} className="space-y-2">
-      <div className="flex items-start gap-2">
-        <TextField
-          key={`name-${state.values.name ?? ""}`}
-          name="name"
-          label={t.name}
-          className="min-w-0 flex-1"
-          defaultValue={state.values.name}
-          placeholder={t.placeholder}
-          error={state.fieldErrors.name}
-          required
-          maxLength={60}
-        />
-        <SubmitButton variant="success" pendingLabel={t.pending} className="mt-[1.875rem]">
-          {t.add}
-        </SubmitButton>
-      </div>
-      <FormStatus state={state} />
-    </form>
-  );
-}
-
-// One existing group: the name field, Save and Delete share one line.
-export function CustomerGroupRow({
+export function CustomerGroupForm({
   lang,
   group,
-  summary,
 }: {
   lang: Lang;
-  group: CustomerGroupView;
-  summary: string;
+  group?: CustomerGroupFormGroup;
 }) {
   const t = text[lang];
-  const [saveState, saveAction] = useActionState(saveCustomerGroup, initialFormState);
+  const [state, formAction] = useActionState(saveCustomerGroup, initialFormState);
   const [deleteState, deleteAction] = useActionState(deleteCustomerGroup, initialFormState);
-  const blocked = group.customerCount > 0;
+  const blocked = Boolean(group && group.customerCount > 0);
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-start gap-2">
-        <form action={saveAction} className="flex min-w-0 flex-1 items-start gap-2">
-          <input type="hidden" name="id" value={group.id} />
+    <div className="max-w-3xl space-y-5">
+      <form action={formAction} className="space-y-5">
+        {group ? <input type="hidden" name="id" value={group.id} /> : null}
+        <div className="rounded-2xl border border-slate-200 bg-white p-5">
           <TextField
-            key={`name-${saveState.values.name ?? ""}`}
+            key={`name-${state.values.name ?? ""}`}
             name="name"
             label={t.name}
-            className="min-w-0 flex-1"
-            defaultValue={saveState.values.name ?? group.name}
-            error={saveState.fieldErrors.name}
+            defaultValue={state.values.name ?? group?.name ?? ""}
+            placeholder={t.placeholder}
+            error={state.fieldErrors.name}
             required
             maxLength={60}
           />
-          <SubmitButton pendingLabel={t.pending} className="mt-[1.875rem]">
-            {t.save}
-          </SubmitButton>
-        </form>
+        </div>
 
+        <div className="flex flex-wrap items-center gap-3">
+          <SubmitButton variant={group ? "primary" : "success"} pendingLabel={t.pending}>
+            {group ? t.save : t.add}
+          </SubmitButton>
+          <Link href="/customer-groups" className={buttonClasses("neutral")}>
+            {t.cancel}
+          </Link>
+          <FormStatus state={state} />
+        </div>
+      </form>
+
+      {group ? (
         <form
           action={deleteAction}
           onSubmit={(event) => {
@@ -117,22 +99,16 @@ export function CustomerGroupRow({
               event.preventDefault();
             }
           }}
-          className="mt-[1.875rem] flex items-center gap-2"
+          className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-5"
         >
           <input type="hidden" name="id" value={group.id} />
-          <SubmitButton
-            variant="danger"
-            pendingLabel={t.deleting}
-            disabled={blocked}
-          >
+          <SubmitButton variant="danger" pendingLabel={t.deleting} disabled={blocked}>
             {t.delete}
           </SubmitButton>
           {blocked ? <InfoTip text={t.hasCustomers} /> : null}
+          <FormStatus state={deleteState} />
         </form>
-      </div>
-
-      <p className="text-xs text-slate-500">{summary}</p>
-      <FormStatus state={deleteState.message ? deleteState : saveState} />
+      ) : null}
     </div>
   );
 }

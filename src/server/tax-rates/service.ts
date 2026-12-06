@@ -1,6 +1,6 @@
 import "server-only";
 
-import { count, desc, eq } from "drizzle-orm";
+import { count, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { products, taxRates } from "@/db/schema";
 import { isUniqueViolation } from "@/server/db-errors";
@@ -47,6 +47,22 @@ export async function listTaxRates(): Promise<TaxRateRow[]> {
     .leftJoin(products, eq(products.taxRateId, taxRates.id))
     .groupBy(taxRates.id)
     .orderBy(desc(taxRates.ratePercentage));
+}
+
+// One rate for the edit page, with how many products use it (the percentage is
+// locked once any do) and `updatedAt` so the form starts fresh after each save.
+export async function getTaxRate(
+  id: string,
+): Promise<(TaxRateRow & { updatedAt: string }) | null> {
+  const [row] = await db
+    .select({
+      ...snapshotColumns,
+      productCount: sql<number>`(select count(*)::int from products p where p.tax_rate_id = tax_rates.id)`,
+      updatedAt: taxRates.updatedAt,
+    })
+    .from(taxRates)
+    .where(eq(taxRates.id, id));
+  return row ? { ...row, updatedAt: row.updatedAt.toISOString() } : null;
 }
 
 export async function createTaxRate(input: TaxRateInput): Promise<TaxRateResult> {

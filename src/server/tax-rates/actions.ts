@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { FormState } from "@/server/action-state";
 import { errorState, guard, successState } from "@/server/action-helpers";
@@ -9,7 +10,8 @@ import { fieldErrorsFromIssues, text } from "@/server/messages";
 import { taxRateSchema } from "./schema";
 import { createTaxRate, setDefaultTaxRate, updateTaxRate } from "./service";
 
-// Creates a tax rate, or updates one when the form includes its id.
+// Creates a tax rate, or updates one when the form includes its id. On success it
+// goes back to the list.
 export async function saveTaxRate(
   _previousState: FormState,
   formData: FormData,
@@ -66,7 +68,8 @@ export async function saveTaxRate(
   });
 
   revalidatePath("/tax-rates");
-  return successState(lang, "saved");
+  revalidatePath(`/tax-rates/${result.after.id}`);
+  redirect(`/tax-rates?saved=${id ? "updated" : "created"}`);
 }
 
 // Makes a rate the one new products start with.

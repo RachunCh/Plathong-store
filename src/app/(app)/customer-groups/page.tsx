@@ -1,69 +1,95 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { NoAccess } from "@/components/page-chrome";
+import { buttonClasses } from "@/components/pill-button";
 import { hasPermission, requireUser } from "@/server/auth/session";
 import { listCustomerGroups } from "@/server/customer-groups/service";
-import {
-  CustomerGroupForm,
-  CustomerGroupRow,
-} from "./customer-group-form";
 
 export const metadata: Metadata = { title: "Customer Groups" };
 
 const text = {
   th: {
-    add: "เพิ่มกลุ่มใหม่ (Add a group)",
-    existing: "กลุ่มทั้งหมด (All groups)",
+    add: "+ เพิ่มกลุ่ม (Add group)",
     empty: "ยังไม่มีกลุ่ม (No groups yet)",
-    counts: (customers: number, prices: number) =>
-      `ลูกค้า ${customers} คน · ราคาพิเศษ ${prices} รายการ (${customers} customers · ${prices} special prices)`,
+    name: "ชื่อกลุ่ม (Group)",
+    customers: "ลูกค้า (Customers)",
+    prices: "ราคาพิเศษ (Special prices)",
+    edit: "แก้ไข (Edit)",
+    created: "เพิ่มกลุ่มแล้ว (Group added)",
+    updated: "บันทึกกลุ่มแล้ว (Group saved)",
+    deleted: "ลบกลุ่มแล้ว (Group deleted)",
   },
   ja: {
-    add: "グループを追加 (Add a group)",
-    existing: "すべてのグループ (All groups)",
+    add: "+ グループを追加 (Add group)",
     empty: "グループはまだありません (No groups yet)",
-    counts: (customers: number, prices: number) =>
-      `顧客 ${customers}人 · 特別価格 ${prices}件 (${customers} customers · ${prices} special prices)`,
+    name: "グループ (Group)",
+    customers: "顧客 (Customers)",
+    prices: "特別価格 (Special prices)",
+    edit: "編集 (Edit)",
+    created: "グループを追加しました (Group added)",
+    updated: "グループを保存しました (Group saved)",
+    deleted: "グループを削除しました (Group deleted)",
   },
 } as const;
 
-export default async function CustomerGroupsPage() {
+type Params = Record<string, string | string[] | undefined>;
+
+export default async function CustomerGroupsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Params>;
+}) {
   const user = await requireUser();
   const lang = user.preferredLanguage;
-  if (!hasPermission(user, "customer_group.manage")) {
-    return <NoAccess lang={lang} />;
-  }
+  if (!hasPermission(user, "customer_group.manage")) return <NoAccess lang={lang} />;
 
   const t = text[lang];
   const groups = await listCustomerGroups();
+  const savedParam = (await searchParams).saved;
+  const saved = Array.isArray(savedParam) ? savedParam[0] : savedParam;
+  const banner =
+    saved === "created" ? t.created : saved === "updated" ? t.updated : saved === "deleted" ? t.deleted : null;
 
   return (
-    <>
-      <section className="rounded-2xl border border-slate-200 bg-white p-5">
-        <h2 className="mb-3 font-bold">{t.add}</h2>
-        <CustomerGroupForm lang={lang} />
-      </section>
+    <div className="space-y-5">
+      {banner ? (
+        <p role="status" className="rounded-xl bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-800">
+          {banner}
+        </p>
+      ) : null}
 
-      <section className="mt-8">
-        <h2 className="mb-3 font-bold">{t.existing}</h2>
-        {groups.length === 0 ? (
-          <p className="text-sm text-slate-500">{t.empty}</p>
-        ) : (
-          <ul className="space-y-3">
-            {groups.map((group) => (
-              <li
-                key={`${group.id}-${group.name}-${group.customerCount}-${group.priceCount}`}
-                className="rounded-2xl border border-slate-200 bg-white p-5"
-              >
-                <CustomerGroupRow
-                  lang={lang}
-                  group={group}
-                  summary={t.counts(group.customerCount, group.priceCount)}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </>
+      <div className="flex justify-end">
+        <Link href="/customer-groups/new" className={buttonClasses("success")}>{t.add}</Link>
+      </div>
+
+      {groups.length === 0 ? (
+        <p className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">{t.empty}</p>
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+          <table className="w-full min-w-[30rem] text-left text-sm">
+            <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="px-4 py-3">{t.name}</th>
+                <th className="px-3 py-3 text-right">{t.customers}</th>
+                <th className="px-3 py-3 text-right">{t.prices}</th>
+                <th className="px-3 py-3" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {groups.map((group) => (
+                <tr key={group.id}>
+                  <td className="px-4 py-2 font-semibold">{group.name}</td>
+                  <td className="px-3 py-2 text-right">{group.customerCount}</td>
+                  <td className="px-3 py-2 text-right">{group.priceCount}</td>
+                  <td className="px-3 py-2 text-right">
+                    <Link href={`/customer-groups/${group.id}`} className={buttonClasses("primary")}>{t.edit}</Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }

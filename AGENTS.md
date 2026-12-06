@@ -59,8 +59,17 @@ search in `src/app/(app)/products/product-search.tsx` is the reference.
 
 ## Feature structure (follow for every new screen)
 
-Tax rates and customer groups are the reference implementations
-(`src/server/tax-rates`, `src/server/customer-groups`, `src/app/(app)/...`).
+Customers and tax rates are the reference implementations (`src/server/customers`,
+`src/server/tax-rates`, `src/app/(app)/customers`, `src/app/(app)/tax-rates`).
+
+**Screen layout (every list-and-edit screen follows the product list):** the list
+page is a table with one **Edit** button per row, a green **+ Add** button above it
+and a green banner after a save (`?saved=created|updated`); adding and editing each
+have their own page (`/x/new`, `/x/[id]`) with one form, **Save** and **Cancel** side
+by side, and a `StatusToggle` for active/inactive. Never put a Save button on every
+row or card. The save action redirects back to the list; the edit page passes
+`updatedAt` as the form `key` and the action revalidates `/x/[id]`, so a reopened
+form never shows old values.
 
 - **`src/server/<feature>/schema.ts`**: zod validation. Error messages are codes
   from `src/server/messages.ts`, never raw text.
