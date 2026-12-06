@@ -14,6 +14,7 @@ export default async function NewUserPage() {
   const roles = await listAssignableRoles({ id: user.id, roleCode: user.role.code });
   return (
     <UserForm
+      key={roles.map((role) => role.id).join()}
       lang={lang}
       roles={roles.map((role) => ({
         id: role.id,

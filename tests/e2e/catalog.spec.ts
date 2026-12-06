@@ -59,6 +59,30 @@ test.describe("tax rates", () => {
     await expect(page.locator('select[name="taxRateId"] option:checked')).toContainText("10%");
   });
 
+  // Regression: the form of a page you had already opened was reused (Next keeps it in
+  // memory), so a new default rate was ignored until a full reload.
+  test("a new product form follows a default change made after it was last opened (no reload)", async ({ page }) => {
+    await loginAs(page, "admin");
+    const nav = page.getByRole("navigation", { name: "Main" });
+    const openNewProduct = async () => {
+      await nav.getByRole("link", { name: /\(Products\)/ }).click();
+      await link(page, "Add product").click();
+      await expect(page).toHaveURL(/\/products\/new/);
+      await expect(page.locator('input[name="sku"]:visible')).not.toHaveValue("");
+    };
+    const chosen = page.locator('select[name="taxRateId"]:visible option:checked');
+
+    await openNewProduct();
+    await expect(chosen).toContainText("8%");
+
+    await nav.getByRole("link", { name: /\(Tax Rates\)/ }).click();
+    await row(page, /10%/).getByRole("radio").click();
+    await expect.poll(async () => (await rates()).find((r) => r.is_default)?.rate).toBe(10);
+
+    await openNewProduct();
+    await expect(chosen).toContainText("10%");
+  });
+
   test("an inactive rate can't be the default, and the default can't be deactivated", async ({ page }) => {
     await loginAs(page, "admin");
     await sql("update tax_rates set is_active = false where rate_percentage = 10");

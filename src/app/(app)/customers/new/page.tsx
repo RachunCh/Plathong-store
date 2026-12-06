@@ -31,5 +31,5 @@ export default async function NewCustomerPage() {
       </div>
     );
   }
-  return <CustomerForm lang={lang} groups={groups} />;
+  return <CustomerForm key={JSON.stringify(groups)} lang={lang} groups={groups} />;
 }

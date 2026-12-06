@@ -21,6 +21,9 @@ export default async function NewProductPage() {
   ]);
   return (
     <ProductForm
+      // Next keeps a page you already opened in memory and reuses its form; a new key
+      // makes the form start fresh when the default tax rate or the lists changed.
+      key={JSON.stringify([options.defaultTaxRateId, options.categories, options.taxRates, options.groups])}
       lang={lang}
       options={options}
       canEditPrices
