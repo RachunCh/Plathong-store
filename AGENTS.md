@@ -93,7 +93,13 @@ page is a table with one **Edit** button per row, a green **+ Add** button above
 and a green banner after a save (`?saved=created|updated`); adding and editing each
 have their own page (`/x/new`, `/x/[id]`) with one form, **Save** and **Cancel** side
 by side, and a `StatusToggle` for active/inactive. Never put a Save button on every
-row or card. The save action redirects back to the list; the edit page passes
+row or card. **Long lists use infinite scroll, not Previous/Next:** the page renders
+the first batch, and `<InfiniteRows>` (`src/components/infinite-rows.tsx`, inside
+`<tbody>`, with `key={renderKey()}`) loads the next batches from a `load-more.tsx`
+Server Action that checks the permission, re-validates the filters with the shared
+`parse*Filter`, and returns rows rendered by the same row component as the first page
+(see products, customers, categories, stock history). Use a stable `order by` with an
+id tie-break. The save action redirects back to the list; the edit page passes
 `updatedAt` as the form `key` and the action revalidates `/x/[id]`, so a reopened
 form never shows old values.
 

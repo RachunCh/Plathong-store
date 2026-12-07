@@ -116,21 +116,6 @@ test.describe("recording stock", () => {
     expect(await stockOf("A-6")).toBe(0);
     await expect(page.getByText("(Out)").first()).toBeVisible();
   });
-
-  test("long histories are paged", async ({ page }) => {
-    const id = await addProduct({ sku: "A-7", stock: 0 });
-    const admin = await loginAs(page, "admin");
-    await sql(
-      `insert into stock_movements (product_id, reason, quantity_change, quantity_after, created_by)
-       select $1::uuid, 'stock_in', 1, g, $2::uuid from generate_series(1, 60) g`,
-      [id, admin.id],
-    );
-    await page.goto(`/products/${id}/stock`);
-    await expect(page.getByRole("navigation", { name: "Pages" })).toBeVisible();
-    await page.getByRole("link", { name: /Next/ }).click();
-    await expect(page).toHaveURL(/page=2/);
-    await expect(page.getByRole("link", { name: /Previous/ })).toBeVisible();
-  });
 });
 
 test.describe("who can record stock", () => {

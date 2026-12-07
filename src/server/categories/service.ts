@@ -30,13 +30,28 @@ const snapshotColumns = {
   isActive: categories.isActive,
 };
 
-export async function listCategories(): Promise<CategoryRow[]> {
-  return db
+export const CATEGORIES_PAGE_SIZE = 25;
+
+const categoryRowsQuery = () =>
+  db
     .select({ ...snapshotColumns, productCount: count(products.id) })
     .from(categories)
     .leftJoin(products, eq(products.categoryId, categories.id))
     .groupBy(categories.id)
-    .orderBy(asc(categories.sortOrder), asc(categories.nameTh));
+    .orderBy(asc(categories.sortOrder), asc(categories.nameTh), asc(categories.id));
+
+// Every category (for dropdowns).
+export async function listCategories(): Promise<CategoryRow[]> {
+  return categoryRowsQuery();
+}
+
+// One page of the category list screen (infinite scroll).
+export async function listCategoriesPage(page: number) {
+  const [{ total }] = await db.select({ total: count() }).from(categories);
+  const rows: CategoryRow[] = await categoryRowsQuery()
+    .limit(CATEGORIES_PAGE_SIZE)
+    .offset((page - 1) * CATEGORIES_PAGE_SIZE);
+  return { total, rows };
 }
 
 export async function getCategory(

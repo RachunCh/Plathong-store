@@ -2,15 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { NoAccess } from "@/components/page-chrome";
 import { buttonClasses } from "@/components/pill-button";
-import { StatusBadge } from "@/components/status-badge";
+import { InfiniteRows } from "@/components/infinite-rows";
+import { renderKey } from "@/lib/render-key";
 import { hasPermission, requireUser } from "@/server/auth/session";
-import {
-  type CustomerFilter,
-  PAGE_SIZE,
-  listCustomers,
-  listGroupOptions,
-} from "@/server/customers/service";
+import { parseCustomerFilter } from "@/server/customers/filter";
+import { PAGE_SIZE, listCustomers, listGroupOptions } from "@/server/customers/service";
+import { CustomerTableRow } from "./customer-row";
 import { CustomerSearch } from "./customer-search";
+import { loadMoreCustomers } from "./load-more";
 
 export const metadata: Metadata = { title: "Customers" };
 
@@ -29,9 +28,8 @@ const text = {
     phone: "เบอร์โทร (Phone)",
     groupCol: "กลุ่ม (Group)",
     statusCol: "สถานะ (Status)",
-    edit: "แก้ไข (Edit)",
-    prev: "← ก่อนหน้า (Previous)",
-    next: "ถัดไป (Next) →",
+    loading: "กำลังโหลด… (Loading…)",
+    retry: "ลองใหม่ (Retry)",
     total: (n: number) => `${n} ราย (${n} customers)`,
     created: "เพิ่มลูกค้าแล้ว (Customer added)",
     updated: "บันทึกลูกค้าแล้ว (Customer saved)",
@@ -50,9 +48,8 @@ const text = {
     phone: "電話番号 (Phone)",
     groupCol: "グループ (Group)",
     statusCol: "状態 (Status)",
-    edit: "編集 (Edit)",
-    prev: "← 前へ (Previous)",
-    next: "次へ (Next) →",
+    loading: "読み込み中… (Loading…)",
+    retry: "再試行 (Retry)",
     total: (n: number) => `${n}件 (${n} customers)`,
     created: "顧客を追加しました (Customer added)",
     updated: "顧客を保存しました (Customer saved)",
@@ -62,7 +59,6 @@ const text = {
 type Params = Record<string, string | string[] | undefined>;
 const one = (value: string | string[] | undefined) =>
   (Array.isArray(value) ? value[0] : value) ?? "";
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export default async function CustomersPage({
   searchParams,
@@ -74,13 +70,12 @@ export default async function CustomersPage({
   if (!hasPermission(user, "customer.view")) return <NoAccess lang={lang} />;
 
   const params = await searchParams;
-  const status = one(params.status);
-  const filter: CustomerFilter = {
-    q: one(params.q).slice(0, 100),
-    groupId: uuid.test(one(params.group)) ? one(params.group) : null,
-    status: status === "active" || status === "inactive" ? status : "all",
-    page: Math.max(1, Math.min(10000, Number.parseInt(one(params.page), 10) || 1)),
+  const listParams = {
+    q: one(params.q),
+    group: one(params.group),
+    status: one(params.status),
   };
+  const filter = parseCustomerFilter(listParams);
 
   const t = text[lang];
   const canEdit = hasPermission(user, "customer.manage");
@@ -89,17 +84,6 @@ export default async function CustomersPage({
     listGroupOptions(),
   ]);
   const saved = one(params.saved);
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-
-  const link = (page: number) => {
-    const next = new URLSearchParams();
-    if (filter.q) next.set("q", filter.q);
-    if (filter.groupId) next.set("group", filter.groupId);
-    if (filter.status !== "all") next.set("status", filter.status);
-    if (page > 1) next.set("page", String(page));
-    const query = next.toString();
-    return query ? `/customers?${query}` : "/customers";
-  };
 
   const selectClass =
     "mt-1 h-10 w-full rounded-xl border border-line bg-white px-3 outline-none focus:border-accent focus:ring-4 focus:ring-accent/15";
@@ -158,41 +142,22 @@ export default async function CustomersPage({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {rows.map((row) => (
-                <tr key={row.id} className={row.isActive ? "" : "bg-slate-50 text-slate-400"}>
-                  <td className="px-4 py-2 font-semibold">
-                    {row.name}
-                  </td>
-                  <td className="px-3 py-2">{row.phone ?? "—"}</td>
-                  <td className="px-3 py-2">
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">{row.groupName}</span>
-                  </td>
-                  <td className="px-3 py-2">
-                    <StatusBadge active={row.isActive} labels={{ active: t.active, inactive: t.inactive }} />
-                  </td>
-                  {canEdit ? (
-                    <td className="px-3 py-2 text-right">
-                      <Link href={`/customers/${row.id}`} className={buttonClasses("primary")}>{t.edit}</Link>
-                    </td>
-                  ) : null}
-                </tr>
-              ))}
+              <InfiniteRows
+                key={renderKey()}
+                initialIds={rows.map((row) => row.id)}
+                hasMore={total > PAGE_SIZE}
+                loadMore={loadMoreCustomers.bind(null, listParams)}
+                colSpan={canEdit ? 5 : 4}
+                labels={{ loading: t.loading, retry: t.retry }}
+              >
+                {rows.map((row) => (
+                  <CustomerTableRow key={row.id} row={row} lang={lang} canEdit={canEdit} />
+                ))}
+              </InfiniteRows>
             </tbody>
           </table>
         </div>
       )}
-
-      {pages > 1 ? (
-        <nav className="flex items-center justify-between text-sm" aria-label="Pages">
-          {filter.page > 1 ? (
-            <Link href={link(filter.page - 1)} className={buttonClasses("neutral")}>{t.prev}</Link>
-          ) : <span />}
-          <span className="text-slate-500">{filter.page} / {pages}</span>
-          {filter.page < pages ? (
-            <Link href={link(filter.page + 1)} className={buttonClasses("neutral")}>{t.next}</Link>
-          ) : <span />}
-        </nav>
-      ) : null}
     </div>
   );
 }

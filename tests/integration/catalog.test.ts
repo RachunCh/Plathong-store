@@ -174,3 +174,21 @@ describe("customer groups", () => {
     expect(await deleteCustomerGroup(group)).toEqual({ ok: false, error: "not_found" });
   });
 });
+
+describe("category list pages", () => {
+  it("pages in a stable order with the total, and counts products per category", async () => {
+    const { listCategoriesPage, CATEGORIES_PAGE_SIZE } = await import("@/server/categories/service");
+    for (let index = 1; index <= CATEGORIES_PAGE_SIZE + 5; index++) {
+      await addCategory(`Cat ${String(index).padStart(3, "0")}`, `C${index}`, index);
+    }
+    const first = await listCategoriesPage(1);
+    const second = await listCategoriesPage(2);
+    expect(first.total).toBe(CATEGORIES_PAGE_SIZE + 5);
+    expect(first.rows).toHaveLength(CATEGORIES_PAGE_SIZE);
+    expect(second.rows).toHaveLength(5);
+    const names = [...first.rows, ...second.rows].map((row) => row.nameTh);
+    expect(names).toEqual([...names].sort());
+    expect(new Set(names).size).toBe(names.length);
+    expect((await listCategoriesPage(3)).rows).toEqual([]);
+  });
+});

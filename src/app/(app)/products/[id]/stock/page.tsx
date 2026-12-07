@@ -2,16 +2,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import { InfiniteRows } from "@/components/infinite-rows";
 import { InfoTip } from "@/components/info-tip";
 import { NoAccess } from "@/components/page-chrome";
 import { buttonClasses } from "@/components/pill-button";
 import { ZoomableImage } from "@/components/zoomable-image";
+import { renderKey } from "@/lib/render-key";
 import { hasPermission, requireUser } from "@/server/auth/session";
 import {
   MOVEMENTS_PAGE_SIZE,
   getStockProduct,
   listMovements,
 } from "@/server/stock/service";
+import { loadMoreMovements } from "./load-more";
+import { MovementTableRow } from "./movement-row";
 import { StockForm } from "./stock-form";
 
 export const metadata: Metadata = { title: "Stock" };
@@ -35,14 +39,8 @@ const text = {
     after: "คงเหลือ (After)",
     note: "หมายเหตุ (Note)",
     by: "โดย (By)",
-    reasons: {
-      stock_in: "รับเข้า (Stock in)",
-      adjustment: "ปรับสต็อก (Adjustment)",
-      sale: "ขาย (Sale)",
-      return: "รับคืน (Return)",
-    },
-    prev: "← ก่อนหน้า (Previous)",
-    next: "ถัดไป (Next) →",
+    loading: "กำลังโหลด… (Loading…)",
+    retry: "ลองใหม่ (Retry)",
     photoView: "ดูรูปขนาดเต็ม (View photo)",
     photoClose: "ปิด (Close)",
   },
@@ -64,35 +62,14 @@ const text = {
     after: "残数 (After)",
     note: "メモ (Note)",
     by: "担当 (By)",
-    reasons: {
-      stock_in: "入庫 (Stock in)",
-      adjustment: "在庫調整 (Adjustment)",
-      sale: "販売 (Sale)",
-      return: "返品 (Return)",
-    },
-    prev: "← 前へ (Previous)",
-    next: "次へ (Next) →",
+    loading: "読み込み中… (Loading…)",
+    retry: "再試行 (Retry)",
     photoView: "写真を拡大 (View photo)",
     photoClose: "閉じる (Close)",
   },
 } as const;
 
-// Shop time, so the history reads the same wherever the server runs.
-const dateFormat = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "Asia/Tokyo",
-  dateStyle: "short",
-  timeStyle: "short",
-});
-
-type Params = Record<string, string | string[] | undefined>;
-
-export default async function StockPage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ id: string }>;
-  searchParams: Promise<Params>;
-}) {
+export default async function StockPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
   const lang = user.preferredLanguage;
   if (!hasPermission(user, "product.view")) return <NoAccess lang={lang} />;
@@ -100,28 +77,19 @@ export default async function StockPage({
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
 
-  const pageValue = (await searchParams).page;
-  const page = Math.max(
-    1,
-    Math.min(10000, Number.parseInt(String(Array.isArray(pageValue) ? pageValue[0] : pageValue ?? ""), 10) || 1),
-  );
-
   const [product, history] = await Promise.all([
     getStockProduct(id),
-    listMovements(id, page),
+    listMovements(id, 1),
   ]);
   if (!product) notFound();
 
   const t = text[lang];
   const canAdjust = hasPermission(user, "inventory.adjust");
   const canEdit = hasPermission(user, "product.manage");
-  const pages = Math.max(1, Math.ceil(history.total / MOVEMENTS_PAGE_SIZE));
   const out = product.stockQuantity === 0;
   const low = !out && product.stockQuantity <= product.lowStockThreshold;
   const primary = lang === "th" ? product.nameTh : product.nameJa;
   const secondary = lang === "th" ? product.nameJa : product.nameTh;
-  const reasonLabel = (reason: string) =>
-    t.reasons[reason as keyof typeof t.reasons] ?? reason;
 
   return (
     <div className="space-y-5">
@@ -194,34 +162,22 @@ export default async function StockPage({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {history.rows.map((row) => (
-                  <tr key={row.id}>
-                    <td className="whitespace-nowrap px-5 py-2">{dateFormat.format(new Date(row.createdAt))}</td>
-                    <td className="px-3 py-2">{reasonLabel(row.reason)}</td>
-                    <td className={`px-3 py-2 text-right font-semibold ${row.quantityChange > 0 ? "text-emerald-700" : "text-red-600"}`}>
-                      {row.quantityChange > 0 ? "+" : ""}
-                      {row.quantityChange}
-                    </td>
-                    <td className="px-3 py-2 text-right">{row.quantityAfter}</td>
-                    <td className="px-3 py-2">{row.note ?? "—"}</td>
-                    <td className="px-3 py-2">{row.createdByName ?? "—"}</td>
-                  </tr>
-                ))}
+                <InfiniteRows
+                  key={renderKey()}
+                  initialIds={history.rows.map((row) => row.id)}
+                  hasMore={history.total > MOVEMENTS_PAGE_SIZE}
+                  loadMore={loadMoreMovements.bind(null, product.id)}
+                  colSpan={6}
+                  labels={{ loading: t.loading, retry: t.retry }}
+                >
+                  {history.rows.map((row) => (
+                    <MovementTableRow key={row.id} row={row} lang={lang} />
+                  ))}
+                </InfiniteRows>
               </tbody>
             </table>
           </div>
         )}
-        {pages > 1 ? (
-          <nav className="flex items-center justify-between p-5 text-sm" aria-label="Pages">
-            {page > 1 ? (
-              <Link href={`/products/${product.id}/stock?page=${page - 1}`} className={buttonClasses("neutral")}>{t.prev}</Link>
-            ) : <span />}
-            <span className="text-slate-500">{page} / {pages}</span>
-            {page < pages ? (
-              <Link href={`/products/${product.id}/stock?page=${page + 1}`} className={buttonClasses("neutral")}>{t.next}</Link>
-            ) : <span />}
-          </nav>
-        ) : null}
       </section>
     </div>
   );

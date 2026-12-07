@@ -2,9 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { NoAccess } from "@/components/page-chrome";
 import { buttonClasses } from "@/components/pill-button";
-import { StatusBadge } from "@/components/status-badge";
+import { InfiniteRows } from "@/components/infinite-rows";
+import { renderKey } from "@/lib/render-key";
 import { hasPermission, requireUser } from "@/server/auth/session";
-import { listCategories } from "@/server/categories/service";
+import { CATEGORIES_PAGE_SIZE, listCategoriesPage } from "@/server/categories/service";
+import { CategoryTableRow } from "./category-row";
+import { loadMoreCategories } from "./load-more";
 
 export const metadata: Metadata = { title: "Categories" };
 
@@ -16,9 +19,8 @@ const text = {
     name: "ชื่อ (Name)",
     products: "สินค้า (Products)",
     status: "สถานะ (Status)",
-    active: "ใช้งาน (Active)",
-    inactive: "ปิดใช้งาน (Inactive)",
-    edit: "แก้ไข (Edit)",
+    loading: "กำลังโหลด… (Loading…)",
+    retry: "ลองใหม่ (Retry)",
     created: "เพิ่มหมวดหมู่แล้ว (Category added)",
     updated: "บันทึกหมวดหมู่แล้ว (Category saved)",
   },
@@ -29,9 +31,8 @@ const text = {
     name: "名前 (Name)",
     products: "商品 (Products)",
     status: "状態 (Status)",
-    active: "有効 (Active)",
-    inactive: "無効 (Inactive)",
-    edit: "編集 (Edit)",
+    loading: "読み込み中… (Loading…)",
+    retry: "再試行 (Retry)",
     created: "カテゴリを追加しました (Category added)",
     updated: "カテゴリを保存しました (Category saved)",
   },
@@ -49,7 +50,7 @@ export default async function CategoriesPage({
   if (!hasPermission(user, "product.manage")) return <NoAccess lang={lang} />;
 
   const t = text[lang];
-  const categories = await listCategories();
+  const { rows: categories, total } = await listCategoriesPage(1);
   const savedParam = (await searchParams).saved;
   const saved = Array.isArray(savedParam) ? savedParam[0] : savedParam;
 
@@ -80,22 +81,18 @@ export default async function CategoriesPage({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {categories.map((category) => (
-                <tr key={category.id} className={category.isActive ? "" : "bg-slate-50 text-slate-400"}>
-                  <td className="px-4 py-2 text-right text-slate-500">{category.sortOrder}</td>
-                  <td className="px-3 py-2">
-                    <p className="font-semibold">{lang === "th" ? category.nameTh : category.nameJa}</p>
-                    <p className="text-xs text-slate-500">{lang === "th" ? category.nameJa : category.nameTh}</p>
-                  </td>
-                  <td className="px-3 py-2 text-right">{category.productCount}</td>
-                  <td className="px-3 py-2">
-                    <StatusBadge active={category.isActive} labels={{ active: t.active, inactive: t.inactive }} />
-                  </td>
-                  <td className="px-3 py-2 text-right">
-                    <Link href={`/categories/${category.id}`} className={buttonClasses("primary")}>{t.edit}</Link>
-                  </td>
-                </tr>
-              ))}
+              <InfiniteRows
+                key={renderKey()}
+                initialIds={categories.map((category) => category.id)}
+                hasMore={total > CATEGORIES_PAGE_SIZE}
+                loadMore={loadMoreCategories}
+                colSpan={5}
+                labels={{ loading: t.loading, retry: t.retry }}
+              >
+                {categories.map((category) => (
+                  <CategoryTableRow key={category.id} category={category} lang={lang} />
+                ))}
+              </InfiniteRows>
             </tbody>
           </table>
         </div>

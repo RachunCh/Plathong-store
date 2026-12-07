@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { buttonClasses } from "@/components/pill-button";
 import { NoAccess } from "@/components/page-chrome";
-import { ZoomableImage } from "@/components/zoomable-image";
+import { InfiniteRows } from "@/components/infinite-rows";
+import { renderKey } from "@/lib/render-key";
 import { hasPermission, requireUser } from "@/server/auth/session";
 import { listCategories } from "@/server/categories/service";
-import {
-  PAGE_SIZE,
-  type ProductFilter,
-  listProducts,
-} from "@/server/products/service";
+import { parseProductFilter } from "@/server/products/filter";
+import { PAGE_SIZE, listProducts } from "@/server/products/service";
+import { loadMoreProducts } from "./load-more";
+import { ProductTableRow } from "./product-row";
 import { ProductSearch } from "./product-search";
 
 export const metadata: Metadata = { title: "Products" };
@@ -27,23 +27,17 @@ const text = {
     refillOnly: "ต้องเติมสต็อก (Needs refill)",
     lowOnly: "ใกล้หมด (Low)",
     outOnly: "หมด (Out)",
-    manageStock: "สต็อก (Stock)",
     add: "+ เพิ่มสินค้า (Add product)",
     empty: "ไม่พบสินค้า (No products found)",
-    viewPhoto: "ดูรูปขนาดเต็ม (View photo)",
-    closePhoto: "ปิด (Close)",
     sku: "SKU",
     name: "ชื่อสินค้า (Name)",
     cat: "หมวดหมู่ (Category)",
     tax: "ภาษี (Tax)",
     price: "ราคา (Price)",
     stock: "สต็อก (Stock)",
-    low: "ต่ำ (Low)",
     out: "หมด (Out)",
-    off: "ปิดขาย (Off)",
-    edit: "แก้ไข (Edit)",
-    prev: "← ก่อนหน้า (Previous)",
-    next: "ถัดไป (Next) →",
+    loading: "กำลังโหลด… (Loading…)",
+    retry: "ลองใหม่ (Retry)",
     total: (n: number) => `ทั้งหมด ${n} รายการ (${n} products)`,
     created: "เพิ่มสินค้าแล้ว (Product added)",
     updated: "บันทึกสินค้าแล้ว (Product saved)",
@@ -60,23 +54,17 @@ const text = {
     refillOnly: "補充が必要 (Needs refill)",
     lowOnly: "僅少 (Low)",
     outOnly: "なし (Out)",
-    manageStock: "在庫 (Stock)",
     add: "+ 商品を追加 (Add product)",
     empty: "商品が見つかりません (No products found)",
-    viewPhoto: "写真を拡大 (View photo)",
-    closePhoto: "閉じる (Close)",
     sku: "SKU",
     name: "商品名 (Name)",
     cat: "カテゴリ (Category)",
     tax: "税率 (Tax)",
     price: "価格 (Price)",
     stock: "在庫 (Stock)",
-    low: "僅少 (Low)",
     out: "なし (Out)",
-    off: "停止 (Off)",
-    edit: "編集 (Edit)",
-    prev: "← 前へ (Previous)",
-    next: "次へ (Next) →",
+    loading: "読み込み中… (Loading…)",
+    retry: "再試行 (Retry)",
     total: (n: number) => `${n}件 (${n} products)`,
     created: "商品を追加しました (Product added)",
     updated: "商品を保存しました (Product saved)",
@@ -86,7 +74,6 @@ const text = {
 type Params = Record<string, string | string[] | undefined>;
 const one = (value: string | string[] | undefined) =>
   (Array.isArray(value) ? value[0] : value) ?? "";
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export default async function ProductsPage({
   searchParams,
@@ -98,15 +85,13 @@ export default async function ProductsPage({
   if (!hasPermission(user, "product.view")) return <NoAccess lang={lang} />;
 
   const params = await searchParams;
-  const status = one(params.status);
-  const stock = one(params.stock);
-  const filter: ProductFilter = {
-    q: one(params.q).slice(0, 100),
-    categoryId: uuid.test(one(params.category)) ? one(params.category) : null,
-    status: status === "active" || status === "inactive" ? status : "all",
-    stock: stock === "low" || stock === "out" || stock === "refill" ? stock : "all",
-    page: Math.max(1, Math.min(10000, Number.parseInt(one(params.page), 10) || 1)),
+  const listParams = {
+    q: one(params.q),
+    category: one(params.category),
+    status: one(params.status),
+    stock: one(params.stock),
   };
+  const filter = parseProductFilter(listParams);
 
   const t = text[lang];
   const canEdit = hasPermission(user, "product.manage");
@@ -116,18 +101,6 @@ export default async function ProductsPage({
     listCategories(),
   ]);
   const saved = one(params.saved);
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-
-  const link = (page: number) => {
-    const next = new URLSearchParams();
-    if (filter.q) next.set("q", filter.q);
-    if (filter.categoryId) next.set("category", filter.categoryId);
-    if (filter.status !== "all") next.set("status", filter.status);
-    if (filter.stock !== "all") next.set("stock", filter.stock);
-    if (page > 1) next.set("page", String(page));
-    const query = next.toString();
-    return query ? `/products?${query}` : "/products";
-  };
 
   const selectClass =
     "mt-1 h-10 w-full rounded-xl border border-line bg-white px-3 outline-none focus:border-accent focus:ring-4 focus:ring-accent/15";
@@ -200,70 +173,22 @@ export default async function ProductsPage({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {rows.map((row) => {
-                const primary = lang === "th" ? row.nameTh : row.nameJa;
-                const secondary = lang === "th" ? row.nameJa : row.nameTh;
-                const category = lang === "th" ? row.categoryNameTh : row.categoryNameJa;
-                const out = row.stockQuantity === 0;
-                const low = !out && row.stockQuantity <= row.lowStockThreshold;
-                return (
-                  <tr key={row.id} className={row.isActive ? "" : "bg-slate-50 text-slate-400"}>
-                    <td className="px-3 py-2">
-                      <div className="size-10 overflow-hidden rounded-lg bg-slate-100">
-                        {row.imageUrl ? (
-                          <ZoomableImage
-                            src={row.imageUrl}
-                            labels={{ view: t.viewPhoto, close: t.closePhoto }}
-                            className="size-full"
-                          />
-                        ) : null}
-                      </div>
-                    </td>
-                    <td className="px-3 py-2 font-mono text-xs">{row.sku}</td>
-                    <td className="px-3 py-2">
-                      <p className="font-semibold">{primary}</p>
-                      <p className="text-xs text-slate-500">{secondary}</p>
-                      {!row.isActive ? (
-                        <span className="mt-0.5 inline-block rounded-full bg-slate-200 px-2 text-[10px] font-semibold text-slate-600">{t.off}</span>
-                      ) : null}
-                    </td>
-                    <td className="px-3 py-2">{category ?? "—"}</td>
-                    <td className="px-3 py-2 text-right">{Number(row.ratePercentage)}%</td>
-                    <td className="px-3 py-2 text-right font-semibold">¥{row.standardPrice.toLocaleString("ja-JP")}</td>
-                    <td className="px-3 py-2 text-right">
-                      <Link href={`/products/${row.id}/stock`} title={t.manageStock} className="font-semibold underline decoration-dotted underline-offset-4 hover:decoration-solid">
-                        {row.stockQuantity}
-                      </Link>
-                      {out ? (
-                        <span className="ml-2 rounded-full bg-red-100 px-2 text-[10px] font-semibold text-red-700">{t.out}</span>
-                      ) : low ? (
-                        <span className="ml-2 rounded-full bg-amber-100 px-2 text-[10px] font-semibold text-amber-700">{t.low}</span>
-                      ) : null}
-                    </td>
-                    {canEdit ? (
-                      <td className="px-3 py-2 text-right">
-                        <Link href={`/products/${row.id}`} className={buttonClasses("primary")}>{t.edit}</Link>
-                      </td>
-                    ) : null}
-                  </tr>
-                );
-              })}
+              <InfiniteRows
+                key={renderKey()}
+                initialIds={rows.map((row) => row.id)}
+                hasMore={total > PAGE_SIZE}
+                loadMore={loadMoreProducts.bind(null, listParams)}
+                colSpan={canEdit ? 8 : 7}
+                labels={{ loading: t.loading, retry: t.retry }}
+              >
+                {rows.map((row) => (
+                  <ProductTableRow key={row.id} row={row} lang={lang} canEdit={canEdit} />
+                ))}
+              </InfiniteRows>
             </tbody>
           </table>
         </div>
       )}
-
-      {pages > 1 ? (
-        <nav className="flex items-center justify-between text-sm" aria-label="Pages">
-          {filter.page > 1 ? (
-            <Link href={link(filter.page - 1)} className={buttonClasses("neutral")}>{t.prev}</Link>
-          ) : <span />}
-          <span className="text-slate-500">{filter.page} / {pages}</span>
-          {filter.page < pages ? (
-            <Link href={link(filter.page + 1)} className={buttonClasses("neutral")}>{t.next}</Link>
-          ) : <span />}
-        </nav>
-      ) : null}
     </div>
   );
 }
