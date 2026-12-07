@@ -84,11 +84,6 @@ export function parseGroupPrices(formData: FormData): {
 export const categorySchema = z.object({
   nameTh: name,
   nameJa: name,
-  sortOrder: z
-    .string()
-    .trim()
-    .transform((value) => (value === "" ? "0" : value))
-    .pipe(z.string().regex(/^\d{1,4}$/, "invalid_quantity").transform(Number)),
   isActive: z.boolean(),
 });
 

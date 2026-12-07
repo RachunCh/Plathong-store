@@ -17,7 +17,6 @@ export type CategoryFormCategory = {
   id: string;
   nameTh: string;
   nameJa: string;
-  sortOrder: number;
   isActive: boolean;
 };
 
@@ -26,27 +25,23 @@ const text = {
   th: {
     nameTh: "ชื่อภาษาไทย (Thai name)",
     nameJa: "ชื่อภาษาญี่ปุ่น (Japanese name)",
-    order: "ลำดับ (Order)",
     active: "ใช้งาน (Active)",
     inactive: "ปิดใช้งาน (Inactive)",
     save: "บันทึก (Save)",
     add: "เพิ่มหมวดหมู่ (Add category)",
     pending: "กำลังบันทึก… (Saving…)",
     cancel: "ยกเลิก (Cancel)",
-    infoOrder: "เลขน้อยแสดงก่อน (Lower numbers appear first)",
     infoActive: "ปิดใช้งานแทนการลบ สินค้าเดิมยังคงอยู่ในหมวดหมู่นี้ (Deactivate instead of deleting; existing products keep this category)",
   },
   ja: {
     nameTh: "タイ語名 (Thai name)",
     nameJa: "日本語名 (Japanese name)",
-    order: "並び順 (Order)",
     active: "有効 (Active)",
     inactive: "無効 (Inactive)",
     save: "保存 (Save)",
     add: "カテゴリを追加 (Add category)",
     pending: "保存中… (Saving…)",
     cancel: "キャンセル (Cancel)",
-    infoOrder: "小さい数字ほど先に表示されます (Lower numbers appear first)",
     infoActive: "削除ではなく無効にします。既存の商品はこのカテゴリのまま残ります (Deactivate instead of deleting; existing products keep this category)",
   },
 } as const;
@@ -80,14 +75,6 @@ export function CategoryForm({ lang, category }: { lang: Lang; category?: Catego
           error={state.fieldErrors.nameJa}
           required
           maxLength={200}
-        />
-        <TextField
-          name="sortOrder"
-          label={t.order}
-          info={t.infoOrder}
-          inputMode="numeric"
-          defaultValue={v("sortOrder", String(category?.sortOrder ?? 0))}
-          error={state.fieldErrors.sortOrder}
         />
         <div className="flex items-end pb-1.5">
           <StatusToggle

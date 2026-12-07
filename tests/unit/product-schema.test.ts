@@ -132,13 +132,11 @@ describe("parseGroupPrices", () => {
 });
 
 describe("categorySchema", () => {
-  it("defaults the order to 0 and requires both names", () => {
-    const ok = categorySchema.parse({ nameTh: "ก", nameJa: "あ", sortOrder: "", isActive: true });
-    expect(ok.sortOrder).toBe(0);
-    expect(categorySchema.safeParse({ nameTh: "", nameJa: "あ", sortOrder: "1", isActive: true }).success).toBe(false);
+  it("requires both names", () => {
+    expect(categorySchema.safeParse({ nameTh: "ก", nameJa: "あ", isActive: true }).success).toBe(true);
+    expect(categorySchema.safeParse({ nameTh: "", nameJa: "あ", isActive: true }).success).toBe(false);
   });
-  it("rejects a non-numeric or oversized order", () => {
-    expect(categorySchema.safeParse({ nameTh: "ก", nameJa: "あ", sortOrder: "x", isActive: true }).success).toBe(false);
-    expect(categorySchema.safeParse({ nameTh: "ก", nameJa: "あ", sortOrder: "12345", isActive: true }).success).toBe(false);
+  it("has no order field: a submitted order number is ignored (the list is ordered by dragging)", () => {
+    expect(categorySchema.parse({ nameTh: "ก", nameJa: "あ", sortOrder: "99", isActive: true })).not.toHaveProperty("sortOrder");
   });
 });

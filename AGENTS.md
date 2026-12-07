@@ -98,8 +98,13 @@ the first batch, and `<InfiniteRows>` (`src/components/infinite-rows.tsx`, insid
 `<tbody>`, with `key={renderKey()}`) loads the next batches from a `load-more.tsx`
 Server Action that checks the permission, re-validates the filters with the shared
 `parse*Filter`, and returns rows rendered by the same row component as the first page
-(see products, customers, categories, stock history). Use a stable `order by` with an
-id tie-break. The save action redirects back to the list; the edit page passes
+(see products, customers, stock history). Use a stable `order by` with an
+id tie-break. **A list that has an order is arranged by drag and
+drop, with no order-number field** (`@dnd-kit`; see `sortable-categories.tsx` and
+`saveCategoryOrder`): a handle on each row, the order saved when the row is dropped
+(and put back with an error if saving fails), new items added at the end, and the whole
+list shown at once (dragging needs every row). Do not call `revalidatePath` in such an
+action: it re-renders the open page and resets the list. The save action redirects back to the list; the edit page passes
 `updatedAt` as the form `key` and the action revalidates `/x/[id]`, so a reopened
 form never shows old values.
 

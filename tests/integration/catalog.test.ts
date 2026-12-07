@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetDatabase, rows } from "../support/db-helpers";
 import { addCategory, addCustomer, addGroup, addProduct, taxRateId } from "../support/fixtures";
-import { createCategory, getCategory, listCategories, updateCategory } from "@/server/categories/service";
+import { createCategory, getCategory, listCategories, reorderCategories, updateCategory } from "@/server/categories/service";
 import {
   createCustomerGroup,
   deleteCustomerGroup,
@@ -103,7 +103,7 @@ describe("tax rates", () => {
 
 describe("categories", () => {
   const input = (nameTh: string, nameJa = nameTh, extra: Record<string, unknown> = {}) => ({
-    nameTh, nameJa, sortOrder: 0, isActive: true, ...extra,
+    nameTh, nameJa, isActive: true, ...extra,
   });
 
   it("lists by order then name with product counts; getCategory counts correctly too", async () => {
@@ -125,10 +125,10 @@ describe("categories", () => {
 
   it("updates, deactivates and reports a missing category", async () => {
     const id = await addCategory("ก");
-    expect(await updateCategory(id, input("ข", "い", { sortOrder: 3, isActive: false }))).toMatchObject({
+    expect(await updateCategory(id, input("ข", "い", { isActive: false }))).toMatchObject({
       ok: true,
       before: { nameTh: "ก", isActive: true },
-      after: { nameTh: "ข", sortOrder: 3, isActive: false },
+      after: { nameTh: "ข", isActive: false },
     });
     expect(await updateCategory("00000000-0000-4000-8000-000000000000", input("x"))).toEqual({ ok: false, error: "not_found" });
   });
@@ -175,20 +175,47 @@ describe("customer groups", () => {
   });
 });
 
-describe("category list pages", () => {
-  it("pages in a stable order with the total, and counts products per category", async () => {
-    const { listCategoriesPage, CATEGORIES_PAGE_SIZE } = await import("@/server/categories/service");
-    for (let index = 1; index <= CATEGORIES_PAGE_SIZE + 5; index++) {
-      await addCategory(`Cat ${String(index).padStart(3, "0")}`, `C${index}`, index);
-    }
-    const first = await listCategoriesPage(1);
-    const second = await listCategoriesPage(2);
-    expect(first.total).toBe(CATEGORIES_PAGE_SIZE + 5);
-    expect(first.rows).toHaveLength(CATEGORIES_PAGE_SIZE);
-    expect(second.rows).toHaveLength(5);
-    const names = [...first.rows, ...second.rows].map((row) => row.nameTh);
-    expect(names).toEqual([...names].sort());
-    expect(new Set(names).size).toBe(names.length);
-    expect((await listCategoriesPage(3)).rows).toEqual([]);
+describe("category order", () => {
+  const input = (nameTh: string, nameJa = nameTh) => ({ nameTh, nameJa, isActive: true });
+  const order = async () => (await listCategories()).map((row) => row.nameTh);
+
+  it("a new category goes to the end of the list", async () => {
+    await addCategory("A", "A", 1);
+    await addCategory("B", "B", 5);
+    await createCategory(input("C", "C"));
+    await createCategory(input("D", "D"));
+    expect(await order()).toEqual(["A", "B", "C", "D"]);
+  });
+
+  it("saves a dragged order and renumbers everything 1, 2, 3...", async () => {
+    const a = await addCategory("A", "A", 0);
+    const b = await addCategory("B", "B", 0);
+    const c = await addCategory("C", "C", 0);
+    const result = await reorderCategories([c, a, b]);
+    expect(result).toEqual({ ok: true, before: [a, b, c], after: [c, a, b] });
+    expect(await order()).toEqual(["C", "A", "B"]);
+    expect((await rows("select sort_order from categories order by sort_order")).map((r) => r.sort_order)).toEqual([1, 2, 3]);
+  });
+
+  it("a category added while someone was dragging stays, after the dragged ones", async () => {
+    const a = await addCategory("A", "A", 1);
+    const b = await addCategory("B", "B", 2);
+    await addCategory("Late", "Late", 3);
+    await reorderCategories([b, a]);
+    expect(await order()).toEqual(["B", "A", "Late"]);
+  });
+
+  it("refuses an unknown id and changes nothing", async () => {
+    const a = await addCategory("A", "A", 1);
+    await addCategory("B", "B", 2);
+    expect(await reorderCategories([a, "00000000-0000-4000-8000-000000000000"])).toEqual({ ok: false, error: "not_found" });
+    expect(await order()).toEqual(["A", "B"]);
+  });
+
+  it("editing a category does not change its place", async () => {
+    await addCategory("A", "A", 1);
+    const b = await addCategory("B", "B", 2);
+    await updateCategory(b, input("B2", "B2"));
+    expect(await order()).toEqual(["A", "B2"]);
   });
 });

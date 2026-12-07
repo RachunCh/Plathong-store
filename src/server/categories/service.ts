@@ -30,28 +30,14 @@ const snapshotColumns = {
   isActive: categories.isActive,
 };
 
-export const CATEGORIES_PAGE_SIZE = 25;
-
-const categoryRowsQuery = () =>
-  db
+// Every category, in the order set by dragging on the Categories screen.
+export async function listCategories(): Promise<CategoryRow[]> {
+  return db
     .select({ ...snapshotColumns, productCount: count(products.id) })
     .from(categories)
     .leftJoin(products, eq(products.categoryId, categories.id))
     .groupBy(categories.id)
     .orderBy(asc(categories.sortOrder), asc(categories.nameTh), asc(categories.id));
-
-// Every category (for dropdowns).
-export async function listCategories(): Promise<CategoryRow[]> {
-  return categoryRowsQuery();
-}
-
-// One page of the category list screen (infinite scroll).
-export async function listCategoriesPage(page: number) {
-  const [{ total }] = await db.select({ total: count() }).from(categories);
-  const rows: CategoryRow[] = await categoryRowsQuery()
-    .limit(CATEGORIES_PAGE_SIZE)
-    .offset((page - 1) * CATEGORIES_PAGE_SIZE);
-  return { total, rows };
 }
 
 export async function getCategory(
@@ -74,7 +60,11 @@ export async function createCategory(
   try {
     const [after] = await db
       .insert(categories)
-      .values(input)
+      // A new category goes to the end of the list.
+      .values({
+        ...input,
+        sortOrder: sql`(select coalesce(max(sort_order), 0) + 1 from categories)`,
+      })
       .returning(snapshotColumns);
     return { ok: true, before: null, after };
   } catch (error) {
@@ -111,4 +101,35 @@ export async function updateCategory(
     }
     throw error;
   }
+}
+
+export type ReorderResult =
+  | { ok: true; before: string[]; after: string[] }
+  | { ok: false; error: "not_found" };
+
+// Saves the order of the list as dragged: the given categories first, in that order,
+// then any that were added meanwhile, in their current order. Everything is renumbered
+// 1, 2, 3, ... so equal numbers can never leave the order undecided.
+export async function reorderCategories(orderedIds: string[]): Promise<ReorderResult> {
+  return db.transaction(async (tx): Promise<ReorderResult> => {
+    const current = await tx
+      .select({ id: categories.id, sortOrder: categories.sortOrder })
+      .from(categories)
+      .orderBy(asc(categories.sortOrder), asc(categories.nameTh), asc(categories.id))
+      .for("update");
+
+    const known = new Set(current.map((row) => row.id));
+    if (orderedIds.some((id) => !known.has(id))) return { ok: false, error: "not_found" };
+
+    const given = new Set(orderedIds);
+    const finalOrder = [...orderedIds, ...current.map((row) => row.id).filter((id) => !given.has(id))];
+    const before = new Map(current.map((row) => [row.id, row.sortOrder]));
+
+    for (const [index, id] of finalOrder.entries()) {
+      if (before.get(id) !== index + 1) {
+        await tx.update(categories).set({ sortOrder: index + 1 }).where(eq(categories.id, id));
+      }
+    }
+    return { ok: true, before: current.map((row) => row.id), after: finalOrder };
+  });
 }

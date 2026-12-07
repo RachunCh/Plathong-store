@@ -35,7 +35,7 @@ npm run test:watch
   real PostgreSQL that is started from the `embedded-postgres` package in a
   temporary folder (nothing to install, nothing persisted).
 - `tests/e2e`: Playwright specs for login and passwords, products, stock and refill
-  alerts, infinite-scroll lists, customers, tax rates, categories, customer groups, users, security and
+  alerts, infinite-scroll lists, drag-and-drop category order, customers, tax rates, categories, customer groups, users, security and
   the layout on phone-sized screens. They run against a production build with fake
   Supabase Auth/Storage and a fake mail server (`tests/support/services.ts`).
 

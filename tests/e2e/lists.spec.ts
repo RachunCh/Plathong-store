@@ -143,23 +143,6 @@ test.describe("customers", () => {
   });
 });
 
-test.describe("categories", () => {
-  test("load more while scrolling", async ({ page }) => {
-    await sql(
-      `insert into categories (name_th, name_ja, sort_order)
-       select 'หมวด ' || lpad(g::text, 3, '0'), 'カテゴリ ' || g, g from generate_series(1, 40) g`,
-    );
-    await loginAs(page, "admin");
-    await page.goto("/categories");
-    await expect(rows(page)).toHaveCount(25);
-    await scrollUntil(page, 40);
-    await expect(rows(page)).toHaveCount(40);
-    await expect(marker(page)).toHaveCount(0);
-    const orders = await rows(page).locator("td:first-child").allInnerTexts();
-    expect(orders.map(Number)).toEqual(Array.from({ length: 40 }, (_, index) => index + 1));
-  });
-});
-
 test.describe("stock history", () => {
   test("loads older entries while scrolling, newest first", async ({ page }) => {
     const id = await addProduct({ sku: "H-1", stock: 0 });

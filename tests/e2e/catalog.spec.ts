@@ -221,3 +221,110 @@ test.describe("customer groups", () => {
     expect((await sql("select 1 from customer_groups where id = $1", [group])).length).toBe(1);
   });
 });
+
+test.describe("category order (drag and drop)", () => {
+  const order = async () => (await sql<{ name_th: string }>("select name_th from categories order by sort_order, name_th")).map((r) => r.name_th);
+  const shown = (page: Page) => page.locator("tbody tr:visible td:nth-child(2) p.font-semibold").allInnerTexts();
+  const rowOf = (page: Page, name: string) =>
+    page.locator("tbody tr:visible").filter({ has: page.locator("p.font-semibold", { hasText: new RegExp(`^${name}$`) }) });
+  const handle = (page: Page, name: string) => rowOf(page, name).getByRole("button", { name: /Drag to reorder/ });
+
+  // The drag library starts listening for arrow keys a moment after Space; a person
+  // is never faster than that, so press the keys with a short pause between them.
+  async function pressKeys(page: Page, keys: string[]) {
+    for (const key of keys) {
+      await page.keyboard.press(key);
+      await page.waitForTimeout(200);
+    }
+  }
+
+  async function seed(page: Page) {
+    await addCategory("A", "A", 1);
+    await addCategory("B", "B", 2);
+    await addCategory("C", "C", 3);
+    await loginAs(page, "admin");
+    await page.goto("/categories");
+    await expect(handle(page, "A")).toBeVisible();
+    await expect.poll(() => shown(page)).toEqual(["A", "B", "C"]);
+  }
+
+  test("a row can be moved with the keyboard (Space, arrow, Space) and the order is saved", async ({ page }) => {
+    await seed(page);
+    await handle(page, "A").focus();
+    await pressKeys(page, ["Space", "ArrowDown", "ArrowDown", "Space"]);
+
+    await expectMessage(page, "Saved");
+    expect(await order()).toEqual(["B", "C", "A"]);
+    expect(await sql("select action from audit_logs where action = 'category.reorder'")).toHaveLength(1);
+  });
+
+  test("a row can be dragged with the mouse, and the order survives a reload", async ({ page }) => {
+    await seed(page);
+    const from = (await handle(page, "C").boundingBox())!;
+    const to = (await handle(page, "A").boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + from.width / 2, from.y - 20, { steps: 5 });
+    await page.mouse.move(to.x + to.width / 2, to.y - 10, { steps: 15 });
+    await page.mouse.up();
+
+    await expectMessage(page, "Saved");
+    expect(await order()).toEqual(["C", "A", "B"]);
+    await page.reload();
+    await expect.poll(() => shown(page)).toEqual(["C", "A", "B"]);
+  });
+
+  test("the product form lists categories in the same order", async ({ page }) => {
+    await seed(page);
+    await handle(page, "A").focus();
+    await pressKeys(page, ["Space", "ArrowDown", "Space"]);
+    await expectMessage(page, "Saved");
+
+    await page.goto("/products/new");
+    const options = await page.locator('select[name="categoryId"] option').allInnerTexts();
+    expect(options.filter((text) => ["A", "B", "C"].includes(text))).toEqual(["B", "A", "C"]);
+  });
+
+  test("a new category goes to the end, and editing one keeps its place", async ({ page }) => {
+    await seed(page);
+    await page.goto("/categories/new");
+    await page.locator('input[name="nameTh"]').fill("Z-last");
+    await page.locator('input[name="nameJa"]').fill("Z-last");
+    await button(page, "Add category").click();
+    await expect(page).toHaveURL(/saved=created/);
+    await expect.poll(() => shown(page)).toEqual(["A", "B", "C", "Z-last"]);
+
+    await rowOf(page, "B").getByRole("link", { name: /\(Edit\)/ }).click();
+    await page.locator('input[name="nameTh"]:visible').fill("B renamed");
+    await page.locator('input[name="nameJa"]:visible').fill("B renamed");
+    await button(page, "Save").click();
+    await expect(page).toHaveURL(/saved=updated/);
+    await expect.poll(() => shown(page)).toEqual(["A", "B renamed", "C", "Z-last"]);
+  });
+
+  test("the category form has no order number any more", async ({ page }) => {
+    await loginAs(page, "admin");
+    await page.goto("/categories/new");
+    await expect(page.locator('input[name="sortOrder"]')).toHaveCount(0);
+  });
+
+  test("if saving the order fails, the rows go back and an error is shown", async ({ page }) => {
+    await seed(page);
+    await page.route("**/categories", (route) =>
+      route.request().method() === "POST" ? route.abort() : route.continue(),
+    );
+    await handle(page, "A").focus();
+    await pressKeys(page, ["Space", "ArrowDown", "Space"]);
+
+    await expect(page.getByRole("status").filter({ hasText: "ERROR" })).toBeVisible();
+    await expect.poll(() => shown(page)).toEqual(["A", "B", "C"]);
+    expect(await order()).toEqual(["A", "B", "C"]);
+  });
+
+  test("Staff can't open the categories", async ({ page }) => {
+    await addCategory("A", "A", 1);
+    await loginAs(page, "staff");
+    await page.goto("/categories");
+    await expect(page.getByRole("button", { name: /Drag to reorder/ })).toHaveCount(0);
+  });
+});

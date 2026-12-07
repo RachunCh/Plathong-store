@@ -32,7 +32,6 @@ export default async function EditCategoryPage({
         id: category.id,
         nameTh: category.nameTh,
         nameJa: category.nameJa,
-        sortOrder: category.sortOrder,
         isActive: category.isActive,
       }}
     />
