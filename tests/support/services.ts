@@ -243,7 +243,10 @@ const server = http.createServer(async (request, response) => {
 async function main() {
   postgres = await startPostgres(DB_PORT);
   await (await createDatabase(postgres, "plathong_e2e")).end();
-  db = dbFromPool(new Pool({ connectionString: postgres.url("plathong_e2e"), max: 4 }));
+  const pool = new Pool({ connectionString: postgres.url("plathong_e2e"), max: 4 });
+  // On shutdown PostgreSQL closes the connections; that is not an error worth printing.
+  pool.on("error", () => undefined);
+  db = dbFromPool(pool);
   await applyMigrations(db);
   await resetAndSeed(db);
   smtp.listen(SMTP_PORT, "127.0.0.1");

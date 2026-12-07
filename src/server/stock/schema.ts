@@ -29,4 +29,7 @@ export const adjustmentSchema = z.object({
   note: note.refine((value) => value !== null, "note_required"),
 });
 
+// The most one product can hold (a sanity limit).
+export const MAX_STOCK = 100_000_000;
+
 export type StockMode = "stock_in" | "adjustment";

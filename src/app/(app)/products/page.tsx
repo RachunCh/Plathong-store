@@ -28,6 +28,7 @@ const text = {
     lowOnly: "ใกล้หมด (Low)",
     outOnly: "หมด (Out)",
     add: "+ เพิ่มสินค้า (Add product)",
+    importStock: "นำเข้าสต็อก (Import stock)",
     empty: "ไม่พบสินค้า (No products found)",
     sku: "SKU",
     name: "ชื่อสินค้า (Name)",
@@ -55,6 +56,7 @@ const text = {
     lowOnly: "僅少 (Low)",
     outOnly: "なし (Out)",
     add: "+ 商品を追加 (Add product)",
+    importStock: "在庫を取り込み (Import stock)",
     empty: "商品が見つかりません (No products found)",
     sku: "SKU",
     name: "商品名 (Name)",
@@ -96,6 +98,7 @@ export default async function ProductsPage({
   const t = text[lang];
   const canEdit = hasPermission(user, "product.manage");
   const canAdd = canEdit && hasPermission(user, "product.price.edit");
+  const canImport = hasPermission(user, "inventory.adjust");
   const [{ rows, total }, categories] = await Promise.all([
     listProducts(filter),
     listCategories(),
@@ -145,10 +148,13 @@ export default async function ProductsPage({
             <option value="out">{t.outOnly}</option>
           </select>
         </div>
-        <div className="flex gap-2 pb-1.5">
+        <div className="flex flex-wrap gap-2 pb-1.5">
           <button type="submit" className={buttonClasses("search")}>{t.filter}</button>
           {canAdd ? (
             <Link href="/products/new" className={buttonClasses("success")}>{t.add}</Link>
+          ) : null}
+          {canImport ? (
+            <Link href="/products/import" className={buttonClasses("neutral")}>{t.importStock}</Link>
           ) : null}
         </div>
       </form>

@@ -28,10 +28,13 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: "npx tsx tests/support/services.ts",
+      command: "node --import tsx tests/support/services.ts",
       url: `${SERVICES}/_health`,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
+      // Lets the test database shut down cleanly. Killed hard, PostgreSQL leaves a
+      // shared-memory segment behind, and after about 30 runs the machine has none left.
+      gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 },
     },
     {
       command: "npm run build && npx next start -p 3100 -H 127.0.0.1",

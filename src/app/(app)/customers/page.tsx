@@ -117,7 +117,7 @@ export default async function CustomersPage({
             <option value="inactive">{t.inactive}</option>
           </select>
         </div>
-        <div className="flex gap-2 pb-1.5">
+        <div className="flex flex-wrap gap-2 pb-1.5">
           <button type="submit" className={buttonClasses("search")}>{t.filter}</button>
           {canEdit ? (
             <Link href="/customers/new" className={buttonClasses("success")}>{t.add}</Link>

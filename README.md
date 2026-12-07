@@ -167,6 +167,18 @@ are only shown to users with `inventory.adjust`, and the product list can be
 filtered with "Needs refill". A product whose alert level is 0 is only flagged when
 it reaches 0 stock, so set the level on every product you want warnings for.
 
+## Stock import
+
+Products → **Import stock** (needs `inventory.adjust`) loads stock from an Excel
+(.xlsx) or CSV file (UTF-8 or Shift-JIS). Download the template there: columns SKU,
+Barcode, Type (`in` adds to the stock, `count` sets it to the counted number and needs
+a Note), Quantity, Note; headers may be Thai, Japanese or English. **Check file** shows
+a preview and saves nothing; **Confirm import** saves it all in one transaction, or
+nothing at all if any row is wrong. Each row becomes a normal stock movement, and one
+`inventory.import` entry is written to the audit log. Logic lives in
+`src/server/stock-import` (`parse.ts` file reading, `plan.ts` row rules, `service.ts`
+database).
+
 ## Customers
 
 `/customers` lists customers with live search suggestions (name or phone;
@@ -205,13 +217,11 @@ written to the audit log.
 The repository contains the application foundation, the user/role/permission/audit
 database schema, staff login with route protection, and screens for tax rates,
 customer groups, categories, products (with photos and opening stock), and stock
-in/adjustments with history, customers, user management, and password setup/reset.
+in/adjustments with history and file import, customers, user management, and password setup/reset.
 POS and orders
 have not yet been implemented.
 
-Planned next: import stock from an Excel/CSV file (see the system specification,
-section A), the audit log
-screen, and POS.
+Planned next: the audit log screen and POS.
 
 Business rules and sensitive values (including prices and tax calculations)
 must remain on the server. Protect internal operations with

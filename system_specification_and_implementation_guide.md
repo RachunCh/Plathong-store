@@ -41,9 +41,9 @@
 - **Real-Time Stock Deduction:** 
   - Stock must deduct instantly upon transaction completion, preventing double-selling between in-store sales and online manual orders.
   - Every stock change (stock in, adjustment, sale, return) is written to an append-only `stock_movements` history with the quantity change, the quantity after, the reason, and who did it. Stock can never go below zero.
-- **Stock Import from File (planned, not built yet):** Staff with the `inventory.adjust` permission can import stock from an Excel (.xlsx) or CSV file, for example a supplier delivery list or a stocktake. Intended behaviour (to confirm with the owner before building):
-  - Rows are matched to products by SKU or barcode; each row is either a stock in (adds quantity) or a counted quantity (adjustment, reason required).
-  - A preview step shows matched rows, unknown SKUs, and invalid quantities, and nothing is saved until the user confirms.
+- **Stock Import from File (built):** Users with the `inventory.adjust` permission can import stock from an Excel (.xlsx) or CSV file (UTF-8 or Shift-JIS) at Products → Import stock, for example a supplier delivery list or a stocktake. Behaviour (confirmed with the owner):
+  - Rows are matched to products by SKU, or by barcode when the row has no SKU. Each row has a Type column: `in` is a stock in (adds quantity), `count` is a counted quantity (adjustment, a note/reason is required). One row per product, up to 3,000 rows and 2 MB.
+  - A preview step shows matched rows, unknown SKUs, and invalid quantities, and nothing is saved until the user confirms (the file is read and checked again on confirm).
   - The import is all-or-nothing, each row becomes a normal `stock_movements` entry (so the history and audit log stay complete), and the file is checked on the server (size and type limits, no formulas executed).
   - A downloadable template file (Thai/Japanese headers) is provided.
 
@@ -70,7 +70,7 @@
 - **Anonymous Receipt Generation (Simplified Invoice):**
   - For walk-in sales without customer profiles, the system generates a standard **Simplified Qualified Invoice (適格簡易請求書 / レシート)** compliant with Japanese NTA rules (omitting buyer name for retail sales under ¥10,000, displaying T-Number, tax breakdowns, and JPY currency).
 - **Fulfillment Selection:** Choose between **Store Pickup (店舗受取)** or **Home Delivery (自宅配送)**.
-- **Payment Processing:** Cash (with automated change calculation), Credit Card, QR Code / PayPay / IC Cards (Suica/Pasmo).
+- **Payment Processing:** The store owner confirmed the store accepts only **cash** (with automated change calculation) and **bank transfer** (recorded only, no payment integration). Credit card, QR / PayPay and IC cards are out of scope; add them later only if the owner starts accepting them.
 - **Search with Live Suggestions (applies to every search box):** As the user types, show a suggestion popup that updates with each keystroke so staff can pick a result quickly instead of typing the full value. Matches Thai name, Japanese name, SKU, and barcode; supports keyboard and touch selection; returns only the fields the popup needs and never restricted data (see `AGENTS.md`, "Search inputs: live suggestions").
 
 ### D. Online Social Order Entry (Admin-Assisted for Facebook / Line / IG)

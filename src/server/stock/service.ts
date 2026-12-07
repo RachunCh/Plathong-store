@@ -4,7 +4,7 @@ import { desc, eq, count } from "drizzle-orm";
 import { db } from "@/db";
 import { products, stockMovements, userProfiles } from "@/db/schema";
 import { productImageUrl } from "@/server/storage";
-import type { StockMode } from "./schema";
+import { MAX_STOCK, type StockMode } from "./schema";
 
 export const MOVEMENTS_PAGE_SIZE = 20;
 
@@ -90,7 +90,6 @@ export type RecordMovementResult =
     }
   | { ok: false; error: "not_found" | "same_quantity" | "stock_too_large" };
 
-const MAX_STOCK = 100_000_000;
 
 // The product row is locked, so the stock and its history change together and
 // two people can't overwrite each other. Stock can never go below zero.

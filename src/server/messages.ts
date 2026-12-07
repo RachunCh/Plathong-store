@@ -226,6 +226,81 @@ export const MESSAGES = {
     ja: "選択したカテゴリまたは税率が正しくありません",
     en: "The selected category or tax rate is not valid",
   },
+  import_no_file: {
+    th: "กรุณาเลือกไฟล์ก่อน",
+    ja: "ファイルを選択してください",
+    en: "Choose a file first",
+  },
+  import_file_too_big: {
+    th: "ไฟล์ใหญ่เกินไป (ไม่เกิน 2 MB)",
+    ja: "ファイルが大きすぎます（2MBまで）",
+    en: "The file is too big (2 MB at most)",
+  },
+  import_file_type: {
+    th: "รองรับเฉพาะไฟล์ Excel (.xlsx) หรือ CSV (.csv)",
+    ja: "Excel（.xlsx）またはCSV（.csv）ファイルのみ対応しています",
+    en: "Only Excel (.xlsx) or CSV (.csv) files are supported",
+  },
+  import_file_unreadable: {
+    th: "อ่านไฟล์ไม่ได้ ไฟล์อาจเสียหาย",
+    ja: "ファイルを読み取れません。壊れている可能性があります",
+    en: "The file can't be read; it may be damaged",
+  },
+  import_empty: {
+    th: "ไม่พบแถวข้อมูลในไฟล์",
+    ja: "ファイルにデータ行がありません",
+    en: "The file has no data rows",
+  },
+  import_too_many_rows: {
+    th: "แถวมากเกินไป (ไม่เกิน 3,000 แถวต่อไฟล์)",
+    ja: "行数が多すぎます（1ファイル3,000行まで）",
+    en: "Too many rows (3,000 at most per file)",
+  },
+  import_missing_columns: {
+    th: "ไม่พบหัวคอลัมน์ที่จำเป็น: SKU (หรือ Barcode), Type และ Quantity",
+    ja: "必要な列が見つかりません：SKU（またはBarcode）、Type、Quantity",
+    en: "Required columns not found: SKU (or Barcode), Type and Quantity",
+  },
+  import_has_errors: {
+    th: "ไฟล์ยังมีแถวที่ผิด จึงยังไม่ได้นำเข้า กรุณาแก้ไฟล์แล้วอัปโหลดใหม่",
+    ja: "エラーのある行があるため、取り込みませんでした。ファイルを修正して、もう一度アップロードしてください",
+    en: "The file still has problems, so nothing was imported. Fix the file and upload it again.",
+  },
+  import_nothing_to_do: {
+    th: "ไม่มีแถวที่ต้องเปลี่ยนสต็อก",
+    ja: "在庫を変更する行がありません",
+    en: "No row changes the stock",
+  },
+  import_done: {
+    th: "นำเข้าสต็อกแล้ว",
+    ja: "在庫を取り込みました",
+    en: "Stock imported",
+  },
+  row_no_product_key: {
+    th: "ไม่มี SKU หรือบาร์โค้ด",
+    ja: "SKUまたはバーコードがありません",
+    en: "No SKU or barcode",
+  },
+  row_unknown_product: {
+    th: "ไม่พบสินค้านี้",
+    ja: "該当する商品がありません",
+    en: "No product found",
+  },
+  row_duplicate: {
+    th: "สินค้านี้ซ้ำในไฟล์ (ใช้ได้แถวเดียวต่อสินค้า)",
+    ja: "この商品がファイル内で重複しています（1商品につき1行）",
+    en: "This product appears twice in the file (one row per product)",
+  },
+  row_type_invalid: {
+    th: "ประเภทต้องเป็น in (รับเข้า) หรือ count (นับสต็อก)",
+    ja: "種別は in（入庫）または count（棚卸）にしてください",
+    en: "Type must be in (stock in) or count (counted quantity)",
+  },
+  row_unchanged: {
+    th: "จำนวนเท่าสต็อกปัจจุบัน จะข้ามแถวนี้",
+    ja: "現在の在庫と同じため、この行はスキップされます",
+    en: "Same as the current stock; this row is skipped",
+  },
   saved: { th: "บันทึกแล้ว", ja: "保存しました", en: "Saved" },
   deleted: { th: "ลบแล้ว", ja: "削除しました", en: "Deleted" },
   unexpected: {
