@@ -109,7 +109,19 @@ const NAV: NavDefinition[] = [
       en: "Create staff accounts and set roles (Owner, Admin, Staff). Owners manage everyone; Admins manage Staff only. Deactivate instead of deleting. There must always be one active Owner.",
     },
   },
-  { href: "/audit", th: "บันทึกการตรวจสอบ", ja: "監査ログ", en: "Audit Log", permission: "audit.view", available: false },
+  {
+    href: "/audit",
+    th: "บันทึกการตรวจสอบ",
+    ja: "監査ログ",
+    en: "Audit Log",
+    permission: "audit.view",
+    available: true,
+    info: {
+      th: "บันทึกว่าใครทำอะไรเมื่อไร เช่น เข้าสู่ระบบ แก้ไขสินค้า ปรับสต็อก ดูได้อย่างเดียว แก้ไขหรือลบไม่ได้ เวลาเป็นเวลาญี่ปุ่น กดที่ \"รายละเอียด\" เพื่อดูค่าก่อนและหลังเปลี่ยน",
+      ja: "いつ・誰が・何をしたか（ログイン、商品の編集、在庫調整など）の記録です。閲覧のみで、編集・削除はできません。時刻は日本時間です。「詳細」を開くと変更前後の値が見られます。",
+      en: "A record of who did what and when (sign-ins, product edits, stock changes ...). Read-only: entries can't be edited or deleted. Times are Japan time. Open Details to see the values before and after.",
+    },
+  },
 ];
 
 // Menu items are filtered by permission on the server, so restricted entries

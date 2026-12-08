@@ -106,5 +106,5 @@
 1. **Zero Client-Side Business Logic:** All pricing rules, tax computations, and inventory validations are processed on the Node.js backend. Frontend only renders UI views.
 2. **Code Obfuscation:** If any client-side build is deployed, apply advanced obfuscation (e.g., Jscrambler) to protect source code from reverse engineering.
 3. **Session Security & RBAC:** Enforce strict Role-Based Access Control (Owner, Admin, Staff) with short-lived JWT tokens in HttpOnly Cookies and automatic idle timeout.
-4. **Audit Logging:** Record immutable logs for sensitive actions (price overrides, inventory adjustments, order deletions, user logins) to prevent internal fraud.
+4. **Audit Logging:** Record immutable logs for sensitive actions (price overrides, inventory adjustments, order deletions, user logins) to prevent internal fraud. The Audit Log screen (Owner and Admin, `audit.view`) shows them read-only, newest first, with filters and the values before and after each change; secrets are never shown and the cost price only to users who may see costs.
 5. **Database Hardening:** PostgreSQL RLS policies combined with Cloudflare WAF protection against automated scrapers and SQL injection.

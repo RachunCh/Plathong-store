@@ -87,7 +87,7 @@ test.describe("on a phone @mobile", () => {
 
   test("lists don't make the whole page scroll sideways", async ({ page }) => {
     await loginAs(page, "admin");
-    for (const path of ["/products", "/customers", "/tax-rates", "/users", "/categories", "/customer-groups"]) {
+    for (const path of ["/products", "/customers", "/tax-rates", "/users", "/categories", "/customer-groups", "/audit", "/products/import"]) {
       await page.goto(path);
       const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
       expect(fits, path).toBe(true);

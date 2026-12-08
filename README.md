@@ -179,6 +179,18 @@ nothing at all if any row is wrong. Each row becomes a normal stock movement, an
 `src/server/stock-import` (`parse.ts` file reading, `plan.ts` row rules, `service.ts`
 database).
 
+## Audit log
+
+The **Audit Log** screen (`/audit`, needs `audit.view`: Owner and Admin) is a read-only
+list of everything recorded by `writeAuditLog`: sign-ins and failed sign-ins, product,
+price, cost, stock, customer, category, tax rate and user changes. Newest first with
+infinite scroll; filter by area, person, date (Japan days) and search text (SKU, email,
+name ...). **Details** opens the before/after values, IP address and device. Entries can't
+be edited or deleted (a database trigger rejects it). Secrets are never shown, and the
+cost price only to people with `product.cost.view`. Every new action written with
+`writeAuditLog` should get a plain-words label in `src/server/audit-view/describe.ts`
+(an unlabelled action still shows, under its code).
+
 ## Customers
 
 `/customers` lists customers with live search suggestions (name or phone;
@@ -217,11 +229,11 @@ written to the audit log.
 The repository contains the application foundation, the user/role/permission/audit
 database schema, staff login with route protection, and screens for tax rates,
 customer groups, categories, products (with photos and opening stock), and stock
-in/adjustments with history and file import, customers, user management, and password setup/reset.
+in/adjustments with history and file import, customers, an audit log screen, user management, and password setup/reset.
 POS and orders
 have not yet been implemented.
 
-Planned next: the audit log screen and POS.
+Planned next: POS.
 
 Business rules and sensitive values (including prices and tax calculations)
 must remain on the server. Protect internal operations with
