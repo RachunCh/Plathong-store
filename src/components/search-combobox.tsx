@@ -15,6 +15,9 @@ export function SearchCombobox<T extends { id: string }>({
   loadingText,
   renderItem,
   onSelect,
+  onEnter,
+  clearOnSelect = false,
+  autoFocus = false,
 }: {
   endpoint: string;
   // When set, Enter without a highlighted suggestion submits the surrounding form.
@@ -26,6 +29,14 @@ export function SearchCombobox<T extends { id: string }>({
   loadingText: string;
   renderItem: (item: T, query: string) => ReactNode;
   onSelect: (item: T) => void;
+  // Called when Enter is pressed with no suggestion highlighted, with the suggestions
+  // for exactly what was typed (fetched right away, without the usual pause: a barcode
+  // scanner types the code and presses Enter within milliseconds). Return true when the
+  // text was used; otherwise it is put back in the box.
+  onEnter?: (query: string, items: T[]) => boolean | void;
+  // Empty the box after a suggestion is chosen, ready for the next search.
+  clearOnSelect?: boolean;
+  autoFocus?: boolean;
 }) {
   const listId = useId();
   const [query, setQuery] = useState(defaultValue);
@@ -55,7 +66,12 @@ export function SearchCombobox<T extends { id: string }>({
     [],
   );
 
+  // Counts every edit, so a lookup that finishes later can tell whether the person has
+  // typed (or scanned) something new since.
+  const editsRef = useRef(0);
+
   function search(value: string) {
+    editsRef.current += 1;
     setQuery(value);
     setActive(-1);
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -73,29 +89,73 @@ export function SearchCombobox<T extends { id: string }>({
     setLoading(true);
     // A short pause so a fast typist doesn't send a request per key.
     timerRef.current = setTimeout(async () => {
-      const controller = new AbortController();
-      abortRef.current = controller;
-      try {
-        const response = await fetch(
-          `${endpoint}?q=${encodeURIComponent(trimmed)}`,
-          { signal: controller.signal, headers: { accept: "application/json" } },
-        );
-        const data = response.ok ? await response.json() : [];
-        setItems(Array.isArray(data) ? data : []);
-        setLoading(false);
-      } catch (error) {
-        // An aborted request means a newer one replaced it.
-        if ((error as { name?: string }).name === "AbortError") return;
-        setItems([]);
-        setLoading(false);
-      }
+      const found = await load(trimmed);
+      if (found === null) return;
+      setItems(found);
+      setLoading(false);
     }, 200);
+  }
+
+  async function fetchItems(trimmed: string, signal?: AbortSignal): Promise<T[]> {
+    const response = await fetch(`${endpoint}?q=${encodeURIComponent(trimmed)}`, {
+      signal,
+      headers: { accept: "application/json" },
+    });
+    const data = response.ok ? await response.json() : [];
+    return Array.isArray(data) ? data : [];
+  }
+
+  // The suggestions for what is being typed. Null means a newer request replaced this one.
+  async function load(trimmed: string): Promise<T[] | null> {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    try {
+      return await fetchItems(trimmed, controller.signal);
+    } catch (error) {
+      if ((error as { name?: string }).name === "AbortError") return null;
+      return [];
+    }
+  }
+
+  function reset() {
+    setQuery("");
+    setItems([]);
+    setOpen(false);
+    setLoading(false);
+    setActive(-1);
   }
 
   function choose(item: T) {
     setOpen(false);
     setActive(-1);
+    if (clearOnSelect) reset();
     onSelect(item);
+  }
+
+  // The box is emptied at once, so the next scan always starts from an empty box however
+  // slowly the lookup answers. The lookup is its own request: typing the next code must not
+  // cancel it. If `onEnter` doesn't take the text (nothing found, or several matches) and
+  // nothing new was typed meanwhile, the text comes back with its suggestions so it can be
+  // corrected or chosen from.
+  async function enter() {
+    const trimmed = query.trim();
+    if (timerRef.current) clearTimeout(timerRef.current);
+    abortRef.current?.abort();
+    reset();
+    const edits = editsRef.current;
+    let found: T[];
+    try {
+      found = await fetchItems(trimmed);
+    } catch {
+      found = [];
+    }
+    if (onEnter?.(trimmed, found) === true) return;
+    if (editsRef.current === edits) {
+      setQuery(trimmed);
+      setItems(found);
+      setOpen(true);
+    }
   }
 
   function onKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
@@ -113,6 +173,9 @@ export function SearchCombobox<T extends { id: string }>({
       if (open && active >= 0 && items[active]) {
         event.preventDefault();
         choose(items[active]);
+      } else if (onEnter && query.trim() !== "") {
+        event.preventDefault();
+        void enter();
       }
     } else if (event.key === "Escape") {
       setOpen(false);
@@ -139,6 +202,7 @@ export function SearchCombobox<T extends { id: string }>({
         aria-autocomplete="list"
         aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
         autoComplete="off"
+        autoFocus={autoFocus}
         value={query}
         placeholder={placeholder}
         maxLength={100}

@@ -181,7 +181,9 @@ database).
 
 ## Sales (POS) — in progress
 
-Built so far (no screen yet): the money rules (`src/server/sales/calc.ts`: tax once per
+Built so far: the register screen at `/pos` (scan or search products, cart, optional
+customer for group prices, yen or percent discount, cash with change or bank transfer;
+the cart asks the server for prices and totals after every change, `quote.ts`), the money rules (`src/server/sales/calc.ts`: tax once per
 rate rounded up, discount shared between rates, decimal weights), the sales tables
 (migrations 0011-0013; sales are never deleted or edited, only cancelled) and the
 checkout (`checkout.ts`, called through the `checkoutSale` action). The checkout looks
@@ -189,8 +191,8 @@ every price up itself (group price for a customer, else standard), locks the pro
 refuses anything beyond the stock and saves the sale, its lines, tax lines, the stock
 history and the audit entry in one transaction: any problem saves nothing. Each attempt
 carries a request id, so paying twice by accident makes one sale. Receipt numbers are
-`2026-000123`, restarting each year in Japan time. Still to build: the register screen,
-the receipt and store-details setting, the sales list and cancelling a sale.
+`2026-000123`, restarting each year in Japan time. Still to build: the receipt page and
+store-details setting, the sales list and cancelling a sale.
 
 ## Audit log
 

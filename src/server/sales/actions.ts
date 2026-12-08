@@ -6,7 +6,8 @@ import { writeAuditLog } from "@/server/audit";
 import type { Lang } from "@/lib/language";
 import { type MessageCode, text } from "@/server/messages";
 import { type CheckoutError, checkout } from "./checkout";
-import { checkoutSchema } from "./schema";
+import { type Quote, quoteSale } from "./quote";
+import { checkoutSchema, quoteSchema } from "./schema";
 
 export type CheckoutResponse =
   | {
@@ -43,6 +44,17 @@ const MESSAGE: Record<CheckoutError, MessageCode> = {
   out_of_stock: "sale_out_of_stock",
   cash_too_low: "sale_cash_too_low",
 };
+
+export type QuoteResponse = { status: "ok"; quote: Quote } | { status: "error"; message: string };
+
+// The prices, tax and total for the cart, for the register to display. Saves nothing.
+export async function quoteCart(request: unknown): Promise<QuoteResponse> {
+  const { user, denied } = await guard("sale.create");
+  if (denied) return { status: "error", message: denied.message };
+  const parsed = quoteSchema.safeParse(request);
+  if (!parsed.success) return { status: "error", message: text(user.preferredLanguage, "sale_invalid_request") };
+  return { status: "ok", quote: await quoteSale(parsed.data) };
+}
 
 const error = (lang: Lang, code: MessageCode): CheckoutResponse => ({ status: "error", message: text(lang, code) });
 

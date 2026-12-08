@@ -170,7 +170,7 @@ test.describe("who can see it", () => {
     await loginAs(page, "admin");
     const nav = page.getByRole("navigation", { name: "Main" });
     await expect(nav.getByRole("link", { name: /\(Audit Log\)/ })).toBeVisible();
-    await expect(nav.getByText("Soon")).toHaveCount(1); // only POS is left
+    await expect(nav.getByText("Soon")).toHaveCount(0);
     await nav.getByRole("link", { name: /\(Audit Log\)/ }).click();
     await expect(page).toHaveURL(/\/audit/);
   });

@@ -1,0 +1,83 @@
+import "server-only";
+
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { db } from "@/db";
+import { customerGroups, customers, productGroupPrices, products, taxRates } from "@/db/schema";
+
+// What the checkout and the register's price quote both read, so they can never disagree
+// about a product or a price.
+
+export type Executor = Pick<typeof db, "select">;
+
+export type SaleProduct = {
+  id: string;
+  sku: string;
+  nameTh: string;
+  nameJa: string;
+  standardPrice: number;
+  stock: number;
+  soldByWeight: boolean;
+  isActive: boolean;
+  taxRateId: string;
+  ratePercentage: string;
+  imagePath: string | null;
+};
+
+// `lock` keeps the rows locked until the transaction ends (used when paying).
+export async function loadProducts(executor: Executor, ids: string[], lock: boolean): Promise<Map<string, SaleProduct>> {
+  if (ids.length === 0) return new Map();
+  const query = executor
+    .select({
+      id: products.id,
+      sku: products.sku,
+      nameTh: products.nameTh,
+      nameJa: products.nameJa,
+      standardPrice: products.standardPrice,
+      stock: products.stockQuantity,
+      soldByWeight: products.soldByWeight,
+      isActive: products.isActive,
+      taxRateId: products.taxRateId,
+      ratePercentage: taxRates.ratePercentage,
+      imagePath: products.imagePath,
+    })
+    .from(products)
+    .innerJoin(taxRates, eq(taxRates.id, products.taxRateId))
+    .where(inArray(products.id, ids))
+    // A fixed order, so two cashiers selling the same things can't lock crosswise.
+    .orderBy(asc(products.id));
+  const found = lock ? await query.for("update", { of: products }) : await query;
+  return new Map(found.map((product) => [product.id, product]));
+}
+
+export type SaleCustomer = {
+  id: string;
+  name: string;
+  isActive: boolean;
+  groupId: string;
+  groupName: string;
+};
+
+export async function loadCustomer(executor: Executor, customerId: string): Promise<SaleCustomer | null> {
+  const [row] = await executor
+    .select({
+      id: customers.id,
+      name: customers.name,
+      isActive: customers.isActive,
+      groupId: customers.customerGroupId,
+      groupName: customerGroups.name,
+    })
+    .from(customers)
+    .innerJoin(customerGroups, eq(customerGroups.id, customers.customerGroupId))
+    .where(eq(customers.id, customerId));
+  return row ?? null;
+}
+
+// A customer's group's special prices for these products (product id -> price).
+export async function loadGroupPrices(executor: Executor, groupId: string, ids: string[]): Promise<Map<string, number>> {
+  if (ids.length === 0) return new Map();
+  const specials = await executor
+    .select({ productId: productGroupPrices.productId, price: productGroupPrices.price })
+    .from(productGroupPrices)
+    .where(and(eq(productGroupPrices.customerGroupId, groupId), inArray(productGroupPrices.productId, ids)));
+  return new Map(specials.map((special) => [special.productId, special.price]));
+}

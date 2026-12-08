@@ -223,7 +223,9 @@ describe("suggestProducts", () => {
     for (let i = 0; i < 9; i++) await addProduct({ sku: `BAG-${i}`, nameTh: "ถุง" });
     const rice = await suggestProducts("rice");
     expect(rice.map((p) => p.sku)).toEqual(["RICE"]);
-    expect(Object.keys(rice[0]).sort()).toEqual(["id", "imageUrl", "nameJa", "nameTh", "sku", "standardPrice", "stockQuantity"]);
+    // Nothing restricted: no cost price. The register needs the barcode (to match a scan) and
+    // whether the product is sold by weight.
+    expect(Object.keys(rice[0]).sort()).toEqual(["barcode", "id", "imageUrl", "nameJa", "nameTh", "sku", "soldByWeight", "standardPrice", "stockQuantity"]);
     expect(await suggestProducts("ถุง")).toHaveLength(8);
     expect(await suggestProducts("   ")).toEqual([]);
   });

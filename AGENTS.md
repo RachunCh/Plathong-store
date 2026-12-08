@@ -137,6 +137,11 @@ form never shows old values.
   for delete, `search` (blue) for search/filter. Form buttons are 28px tall and inputs are 40px; a button placed beside
   an input is offset `mt-[1.875rem]` so it stays centered on the field. Do not
   hand-style new buttons.
+- **Register (POS):** the browser never decides money. `/pos` sends product ids and
+  quantities only; `quoteCart` (display) and `checkoutSale` (pay) both read prices through
+  `src/server/sales/cart.ts`. A search box that takes scanner input must empty itself on
+  Enter and look the code up in the background (`SearchCombobox` `onEnter`), or the next scan
+  can be lost; keep the cart in a ref so quick scans see the latest cart.
 - **Money and tax:** prices are tax-included whole yen and never zero; a tax rate's
   percentage is locked once products use it. Tax is taken out of the tax-included amount
   once per rate per receipt and rounded **up** (`src/server/sales/calc.ts`). Only

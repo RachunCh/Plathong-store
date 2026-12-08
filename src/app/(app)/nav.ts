@@ -30,7 +30,19 @@ const NAV: NavDefinition[] = [
       en: "An overview of the store. Products that are low or out of stock appear here (for users who can adjust stock). Sales and reports will be added later.",
     },
   },
-  { href: "/pos", th: "ขายหน้าร้าน", ja: "店頭販売", en: "POS", permission: "sale.create", available: false },
+  {
+    href: "/pos",
+    th: "ขายหน้าร้าน",
+    ja: "店頭販売",
+    en: "POS",
+    permission: "sale.create",
+    available: true,
+    info: {
+      th: "สแกนบาร์โค้ดหรือค้นหาสินค้าเพื่อใส่ตะกร้า เลือกลูกค้า (ถ้ามี) เพื่อใช้ราคากลุ่ม ใส่ส่วนลด รับเงินสดพร้อมคำนวณเงินทอน หรือบันทึกการโอนเงิน ขายเกินสต็อกไม่ได้ ราคาและภาษีคำนวณที่เซิร์ฟเวอร์",
+      ja: "バーコードをスキャン、または商品を検索してカートに入れます。顧客を選ぶとグループ価格が適用されます。割引、現金（お釣り計算）、銀行振込に対応。在庫を超える販売はできません。価格と税はサーバーで計算されます。",
+      en: "Scan or search products into the cart. Pick a customer (optional) for their group prices, add a discount, take cash with change, or record a bank transfer. Selling more than the stock is not possible. Prices and tax are worked out on the server.",
+    },
+  },
   {
     href: "/products",
     th: "สินค้า",

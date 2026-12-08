@@ -1,0 +1,701 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { InfoTip } from "@/components/info-tip";
+import { buttonClasses } from "@/components/pill-button";
+import { Highlight, SearchCombobox } from "@/components/search-combobox";
+import type { Lang } from "@/lib/language";
+import { REDUCED_TAX_RATE } from "@/server/sales/calc";
+import { type CheckoutResponse, checkoutSale, quoteCart } from "@/server/sales/actions";
+import type { Quote, QuoteLine, QuoteProblem } from "@/server/sales/quote";
+
+// Matches what /api/products/suggest returns.
+type Suggestion = {
+  id: string;
+  sku: string;
+  nameTh: string;
+  nameJa: string;
+  barcode: string | null;
+  standardPrice: number;
+  stockQuantity: number;
+  soldByWeight: boolean;
+  imageUrl: string | null;
+};
+
+type CustomerSuggestion = { id: string; name: string; phone: string | null; groupName: string };
+
+// The cart as the register keeps it: only which product and how many. Prices, tax and
+// totals always come from the server.
+type CartLine = {
+  productId: string;
+  sku: string;
+  nameTh: string;
+  nameJa: string;
+  soldByWeight: boolean;
+  stock: number;
+  qty: string;
+};
+
+const text = {
+  th: {
+    searchLabel: "สแกนบาร์โค้ดหรือค้นหาสินค้า (Scan or search a product)",
+    searchPlaceholder: "สแกน หรือพิมพ์ชื่อ SKU บาร์โค้ด แล้วกด Enter (Scan, or type a name, SKU or barcode and press Enter)",
+    searchInfo: "เครื่องสแกนบาร์โค้ดจะพิมพ์รหัสลงช่องนี้แล้วกด Enter เอง สินค้าจะเข้าตะกร้า ถ้าสแกนซ้ำจะเพิ่มทีละ 1 (A barcode scanner types the code here and presses Enter by itself. The product goes into the cart; scanning again adds one more)",
+    empty: "ไม่พบสินค้า (No products found)",
+    searching: "กำลังค้นหา… (Searching…)",
+    stock: "สต็อก (Stock)",
+    out: "หมด (Out)",
+    notFound: "ไม่พบสินค้านี้ (No product found for that code)",
+    several: "มีสินค้าที่ตรงหลายรายการ กรุณาเลือกจากรายการ (Several products match; choose one from the list)",
+    outOfStock: (sku: string) => `${sku} หมดสต็อก ขายไม่ได้ (is out of stock and can't be sold)`,
+    noMore: (sku: string, n: number) => `${sku} มีเหลือ ${n} เท่านั้น (only ${n} left)`,
+    cart: "ตะกร้า (Cart)",
+    cartEmpty: "ยังไม่มีสินค้า สแกนหรือค้นหาเพื่อเพิ่ม (Nothing yet; scan or search to add)",
+    remove: "เอาออก (Remove)",
+    qty: "จำนวน (Quantity)",
+    plus: "เพิ่ม (More)",
+    minus: "ลด (Less)",
+    customer: "ลูกค้า (Customer)",
+    guest: "ลูกค้าทั่วไป ไม่ระบุ (Walk-in guest)",
+    customerSearch: "ค้นหาลูกค้า เบอร์โทรหรือชื่อ (Find a customer by phone or name)",
+    customerPlaceholder: "พิมพ์เบอร์โทรหรือชื่อ (Type a phone or name)",
+    customerEmpty: "ไม่พบลูกค้า (No customers found)",
+    clearCustomer: "ไม่ระบุลูกค้า (Clear customer)",
+    discount: "ส่วนลด (Discount)",
+    discountNone: "ไม่มี (None)",
+    discountAmount: "เยน (¥)",
+    discountPercent: "เปอร์เซ็นต์ (%)",
+    discountValue: "จำนวนส่วนลด (Discount value)",
+    subtotal: "รวม (Subtotal)",
+    discountLine: "ส่วนลด (Discount)",
+    taxBase: "ยอดก่อนภาษี (Before tax)",
+    tax: "ภาษี (Tax)",
+    total: "ยอดที่ต้องชำระ (Total)",
+    payment: "การชำระเงิน (Payment)",
+    cash: "เงินสด (Cash)",
+    transfer: "โอนเงิน (Bank transfer)",
+    received: "รับเงินมา (Cash received)",
+    exact: "พอดี (Exact)",
+    change: "เงินทอน (Change)",
+    short: "เงินไม่พอ (Not enough)",
+    pay: "ชำระเงิน (Pay)",
+    paying: "กำลังบันทึก… (Saving…)",
+    updating: "กำลังคำนวณ… (Calculating…)",
+    reducedNote: "※ = ภาษีลดหย่อน 8% (reduced rate 8%)",
+    done: "ขายเรียบร้อย (Sale complete)",
+    receiptNo: "เลขที่ใบเสร็จ (Receipt no.)",
+    newSale: "ขายรายการใหม่ (New sale)",
+    changeGiven: "เงินทอน (Change)",
+    invalidQty: "จำนวนไม่ถูกต้อง (Invalid quantity)",
+    invalidDiscount: "ส่วนลดไม่ถูกต้อง (Invalid discount)",
+    problems: {
+      product_not_found: "ไม่พบสินค้านี้แล้ว (No longer exists)",
+      product_inactive: "ปิดขายแล้ว (No longer for sale)",
+      invalid_quantity: "จำนวนไม่ถูกต้อง (Invalid quantity)",
+      whole_quantity_only: "ต้องเป็นจำนวนเต็ม (Whole number only)",
+      out_of_stock: (n: number) => `สต็อกไม่พอ เหลือ ${n} (Only ${n} left)`,
+    },
+    customerProblems: {
+      customer_not_found: "ไม่พบลูกค้า (Customer not found)",
+      customer_inactive: "ลูกค้าถูกปิดใช้งาน (Customer is inactive)",
+    },
+    discountProblems: {
+      invalid_discount: "ส่วนลดไม่ถูกต้อง (Invalid discount)",
+      discount_too_large: "ส่วนลดมากกว่ายอดรวม (Discount is more than the total)",
+    },
+    errorTitle: "ยังไม่ได้บันทึกการขาย (The sale was not saved)",
+    groupPrice: "ราคากลุ่ม (Group price)",
+    perUnit: "ราคาต่อหน่วย (per unit)",
+  },
+  ja: {
+    searchLabel: "バーコードをスキャン／商品を検索 (Scan or search a product)",
+    searchPlaceholder: "スキャン、または名前・SKU・バーコードを入力してEnter (Scan, or type a name, SKU or barcode and press Enter)",
+    searchInfo: "バーコードスキャナーはこの欄にコードを入力し、自動でEnterを押します。商品がカートに入り、もう一度スキャンすると1つずつ増えます (A barcode scanner types the code here and presses Enter by itself. The product goes into the cart; scanning again adds one more)",
+    empty: "商品が見つかりません (No products found)",
+    searching: "検索中… (Searching…)",
+    stock: "在庫 (Stock)",
+    out: "なし (Out)",
+    notFound: "該当する商品がありません (No product found for that code)",
+    several: "複数の商品が一致します。一覧から選んでください (Several products match; choose one from the list)",
+    outOfStock: (sku: string) => `${sku} は在庫がなく販売できません (is out of stock and can't be sold)`,
+    noMore: (sku: string, n: number) => `${sku} は残り${n}です (only ${n} left)`,
+    cart: "カート (Cart)",
+    cartEmpty: "商品がありません。スキャンまたは検索して追加 (Nothing yet; scan or search to add)",
+    remove: "削除 (Remove)",
+    qty: "数量 (Quantity)",
+    plus: "増やす (More)",
+    minus: "減らす (Less)",
+    customer: "顧客 (Customer)",
+    guest: "一般のお客様（登録なし） (Walk-in guest)",
+    customerSearch: "電話番号または名前で顧客を検索 (Find a customer by phone or name)",
+    customerPlaceholder: "電話番号または名前を入力 (Type a phone or name)",
+    customerEmpty: "顧客が見つかりません (No customers found)",
+    clearCustomer: "顧客を外す (Clear customer)",
+    discount: "割引 (Discount)",
+    discountNone: "なし (None)",
+    discountAmount: "円 (¥)",
+    discountPercent: "割合 (%)",
+    discountValue: "割引の値 (Discount value)",
+    subtotal: "小計 (Subtotal)",
+    discountLine: "割引 (Discount)",
+    taxBase: "税抜金額 (Before tax)",
+    tax: "消費税 (Tax)",
+    total: "お支払い合計 (Total)",
+    payment: "支払方法 (Payment)",
+    cash: "現金 (Cash)",
+    transfer: "銀行振込 (Bank transfer)",
+    received: "お預かり (Cash received)",
+    exact: "ちょうど (Exact)",
+    change: "お釣り (Change)",
+    short: "不足 (Not enough)",
+    pay: "会計する (Pay)",
+    paying: "保存中… (Saving…)",
+    updating: "計算中… (Calculating…)",
+    reducedNote: "※ = 軽減税率 8% 対象 (reduced rate 8%)",
+    done: "販売が完了しました (Sale complete)",
+    receiptNo: "レシート番号 (Receipt no.)",
+    newSale: "新しい販売 (New sale)",
+    changeGiven: "お釣り (Change)",
+    invalidQty: "数量が正しくありません (Invalid quantity)",
+    invalidDiscount: "割引が正しくありません (Invalid discount)",
+    problems: {
+      product_not_found: "この商品は存在しません (No longer exists)",
+      product_inactive: "販売停止中です (No longer for sale)",
+      invalid_quantity: "数量が正しくありません (Invalid quantity)",
+      whole_quantity_only: "整数のみ (Whole number only)",
+      out_of_stock: (n: number) => `在庫不足・残り${n} (Only ${n} left)`,
+    },
+    customerProblems: {
+      customer_not_found: "顧客が見つかりません (Customer not found)",
+      customer_inactive: "顧客は無効です (Customer is inactive)",
+    },
+    discountProblems: {
+      invalid_discount: "割引が正しくありません (Invalid discount)",
+      discount_too_large: "割引額が合計を超えています (Discount is more than the total)",
+    },
+    errorTitle: "販売を保存できませんでした (The sale was not saved)",
+    groupPrice: "グループ価格 (Group price)",
+    perUnit: "単価 (per unit)",
+  },
+} as const;
+
+const yen = (value: number) => `¥${value.toLocaleString("ja-JP")}`;
+
+// "12", "0.786": up to 4 whole digits and 3 decimals, above zero.
+function parseQuantity(value: string): number | null {
+  const normalized = value.normalize("NFKC").trim();
+  if (!/^\d{1,4}(\.\d{1,3})?$/.test(normalized)) return null;
+  const number = Number(normalized);
+  return number > 0 ? number : null;
+}
+
+const parseWhole = (value: string): number | null => {
+  const normalized = value.normalize("NFKC").replace(/[,\s]/g, "");
+  return /^\d{1,9}$/.test(normalized) ? Number(normalized) : null;
+};
+
+type DiscountKind = "none" | "amount" | "percent";
+
+export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustomer: boolean }) {
+  const t = text[lang];
+  const [lines, setLines] = useState<CartLine[]>([]);
+  // The cart as of this very moment. A scanner can send the next code before React has
+  // drawn the last one, so changes are read from and written to here first.
+  const linesRef = useRef<CartLine[]>([]);
+  const commit = (next: CartLine[]) => {
+    linesRef.current = next;
+    setLines(next);
+  };
+  const [customer, setCustomer] = useState<CustomerSuggestion | null>(null);
+  const [discountKind, setDiscountKind] = useState<DiscountKind>("none");
+  const [discountText, setDiscountText] = useState("");
+  const [method, setMethod] = useState<"cash" | "bank_transfer">("cash");
+  const [cashText, setCashText] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [refresh, setRefresh] = useState(0);
+  const [paying, setPaying] = useState(false);
+  const [failure, setFailure] = useState<Extract<CheckoutResponse, { status: "error" }> | null>(null);
+  const [done, setDone] = useState<Extract<CheckoutResponse, { status: "ok" }> | null>(null);
+  const [answer, setAnswer] = useState<{ key: string; quote: Quote } | null>(null);
+  const attempt = useRef<{ key: string; id: string } | null>(null);
+  const payLock = useRef(false);
+
+  // ---- what is sent to the server ----
+  const sendable = useMemo(
+    () =>
+      lines
+        .map((line) => ({ productId: line.productId, quantity: parseQuantity(line.qty) }))
+        .filter((line): line is { productId: string; quantity: number } => line.quantity !== null),
+    [lines],
+  );
+  const discountValue = discountKind === "none" ? null : parseWhole(discountText);
+  const discountInvalid = discountKind !== "none" && discountText.trim() !== "" && (discountValue === null || discountValue < 1 || (discountKind === "percent" && discountValue > 100));
+  const discount = useMemo(
+    () =>
+      discountKind === "none" || discountValue === null || discountInvalid
+        ? ({ type: "none" } as const)
+        : ({ type: discountKind, value: discountValue } as const),
+    [discountKind, discountValue, discountInvalid],
+  );
+  const customerId = customer?.id ?? null;
+  const quoteKey = JSON.stringify({ sendable, customerId, discount, refresh });
+
+  // The server prices the cart (after a short pause) every time something changes.
+  useEffect(() => {
+    if (sendable.length === 0) return;
+    let stale = false;
+    const timer = setTimeout(async () => {
+      try {
+        const response = await quoteCart({ lines: sendable, customerId, discount });
+        if (!stale && response.status === "ok") setAnswer({ key: quoteKey, quote: response.quote });
+      } catch {
+        // The next change asks again.
+      }
+    }, 250);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [quoteKey, sendable, customerId, discount]);
+
+  const quote = lines.length > 0 && answer ? answer.quote : null;
+  const updating = lines.length > 0 && (!answer || answer.key !== quoteKey);
+  const byProduct = new Map<string, QuoteLine>((quote?.lines ?? []).map((line) => [line.productId, line]));
+
+  // ---- the cart ----
+  function addProduct(product: Suggestion) {
+    setFailure(null);
+    if (product.stockQuantity <= 0) {
+      setNotice(t.outOfStock(product.sku));
+      return;
+    }
+    const current = linesRef.current;
+    const existing = current.find((line) => line.productId === product.id);
+    const next = (parseQuantity(existing?.qty ?? "0") ?? 0) + 1;
+    if (next > product.stockQuantity) {
+      setNotice(t.noMore(product.sku, product.stockQuantity));
+      return;
+    }
+    setNotice(null);
+    commit(
+      existing
+        ? current.map((line) => (line.productId === product.id ? { ...line, qty: String(next) } : line))
+        : [
+            ...current,
+            {
+              productId: product.id,
+              sku: product.sku,
+              nameTh: product.nameTh,
+              nameJa: product.nameJa,
+              soldByWeight: product.soldByWeight,
+              stock: product.stockQuantity,
+              qty: "1",
+            },
+          ],
+    );
+  }
+
+  function onEnter(query: string, found: Suggestion[]): boolean {
+    const wanted = query.normalize("NFKC").trim();
+    const exact = found.find((item) => item.sku.toLowerCase() === wanted.toLowerCase() || item.barcode === wanted);
+    const pick = exact ?? (found.length === 1 ? found[0] : undefined);
+    if (pick) {
+      addProduct(pick);
+      return true;
+    }
+    setNotice(found.length === 0 ? t.notFound : t.several);
+    return false;
+  }
+
+  const setQty = (productId: string, qty: string) => {
+    setFailure(null);
+    commit(linesRef.current.map((line) => (line.productId === productId ? { ...line, qty } : line)));
+  };
+  const step = (line: CartLine, delta: number) => {
+    const current = parseQuantity(line.qty) ?? 0;
+    const next = Math.round((current + delta) * 1000) / 1000;
+    if (next <= 0) return;
+    if (next > line.stock) {
+      setNotice(t.noMore(line.sku, line.stock));
+      return;
+    }
+    setNotice(null);
+    setQty(line.productId, String(next));
+  };
+  const removeLine = (productId: string) => {
+    setFailure(null);
+    commit(linesRef.current.filter((line) => line.productId !== productId));
+  };
+
+  // ---- payment ----
+  const total = quote?.total ?? null;
+  const cash = parseWhole(cashText);
+  const cashOk = method === "bank_transfer" || (cash !== null && total !== null && cash >= total);
+  const change = method === "cash" && cash !== null && total !== null && cash >= total ? cash - total : null;
+  const quantitiesValid = lines.every((line) => parseQuantity(line.qty) !== null);
+  const canPay =
+    !done && !paying && !updating && quote?.ready === true && quantitiesValid && !discountInvalid && cashOk;
+
+  async function pay() {
+    if (!canPay || payLock.current) return;
+    payLock.current = true;
+    setPaying(true);
+    setFailure(null);
+    const key = JSON.stringify({ quoteKey, method, cash });
+    // A retry of the same cart reuses the id, so a repeat can never make a second sale.
+    if (attempt.current?.key !== key) attempt.current = { key, id: crypto.randomUUID() };
+    try {
+      const response = await checkoutSale({
+        requestId: attempt.current.id,
+        lines: sendable,
+        customerId,
+        discount,
+        payment: method === "cash" ? { method: "cash", cashReceived: cash ?? 0 } : { method: "bank_transfer" },
+      });
+      if (response.status === "ok") setDone(response);
+      else {
+        setFailure(response);
+        setRefresh((value) => value + 1);
+      }
+    } catch {
+      setFailure({ status: "error", message: "ERROR" });
+    } finally {
+      payLock.current = false;
+      setPaying(false);
+    }
+  }
+
+  function newSale() {
+    commit([]);
+    setCustomer(null);
+    setDiscountKind("none");
+    setDiscountText("");
+    setMethod("cash");
+    setCashText("");
+    setNotice(null);
+    setFailure(null);
+    setDone(null);
+    setAnswer(null);
+    attempt.current = null;
+  }
+
+  if (done) {
+    return (
+      <section role="status" className="mx-auto max-w-lg space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center">
+        <p className="text-xl font-bold text-emerald-800">{t.done}</p>
+        <p className="text-sm text-slate-600">{t.receiptNo}</p>
+        <p className="font-mono text-2xl font-bold" data-testid="receipt-number">{done.receiptNumber}</p>
+        <p className="text-3xl font-bold">{yen(done.total)}</p>
+        {done.changeGiven !== null ? (
+          <p className="text-lg">
+            {t.changeGiven}: <span className="font-bold">{yen(done.changeGiven)}</span>
+          </p>
+        ) : null}
+        <button type="button" onClick={newSale} className={buttonClasses("success")}>
+          {t.newSale}
+        </button>
+      </section>
+    );
+  }
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_24rem]">
+      <div className="space-y-4">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <div className="flex items-end gap-2">
+            <div className="min-w-0 flex-1">
+              <SearchCombobox<Suggestion>
+                endpoint="/api/products/suggest"
+                label={t.searchLabel}
+                placeholder={t.searchPlaceholder}
+                emptyText={t.empty}
+                loadingText={t.searching}
+                autoFocus
+                clearOnSelect
+                onSelect={addProduct}
+                onEnter={onEnter}
+                renderItem={(item, query) => {
+                  const primary = lang === "th" ? item.nameTh : item.nameJa;
+                  const out = item.stockQuantity <= 0;
+                  return (
+                    <div className={`flex items-center gap-3 ${out ? "opacity-60" : ""}`}>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold">
+                          <Highlight value={primary} query={query} />
+                        </p>
+                        <p className="truncate font-mono text-xs text-slate-500">
+                          <Highlight value={item.sku} query={query} />
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="text-sm font-semibold">{yen(item.standardPrice)}</p>
+                        <p className={`text-xs ${out ? "font-semibold text-red-600" : "text-slate-500"}`}>
+                          {out ? t.out : `${t.stock} ${item.stockQuantity}`}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                }}
+              />
+            </div>
+            <InfoTip text={t.searchInfo} className="mb-2.5" />
+          </div>
+          {notice ? (
+            <p role="status" className="mt-2 rounded-lg bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-800">
+              {notice}
+            </p>
+          ) : null}
+        </div>
+
+        <section className="rounded-2xl border border-slate-200 bg-white" aria-label={t.cart}>
+          <h2 className="px-5 pt-4 font-bold">{t.cart}</h2>
+          {lines.length === 0 ? (
+            <p className="p-5 text-sm text-slate-500">{t.cartEmpty}</p>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {lines.map((line) => {
+                const priced = byProduct.get(line.productId);
+                const primary = lang === "th" ? line.nameTh : line.nameJa;
+                const secondary = lang === "th" ? line.nameJa : line.nameTh;
+                const parsed = parseQuantity(line.qty);
+                const problem: QuoteProblem | null = parsed === null ? "invalid_quantity" : (priced?.problem ?? null);
+                const problemText = !problem
+                  ? null
+                  : problem === "out_of_stock"
+                    ? t.problems.out_of_stock(priced?.stock ?? line.stock)
+                    : t.problems[problem];
+                return (
+                  <li key={line.productId} data-testid="cart-line" data-sku={line.sku} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+                    <div className="min-w-0 flex-1 basis-48">
+                      <p className="truncate text-sm font-semibold">
+                        {priced && priced.ratePercentage === REDUCED_TAX_RATE ? <span aria-label="reduced rate">※</span> : null}
+                        {primary}
+                      </p>
+                      <p className="truncate text-xs text-slate-500">
+                        <span className="font-mono">{line.sku}</span> · {secondary}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {priced ? (
+                          <>
+                            {yen(priced.unitPrice)} {t.perUnit}
+                            {priced.priceSource === "group" ? (
+                              <span className="ml-1 rounded-full bg-indigo-100 px-1.5 text-[10px] font-semibold text-indigo-700">{t.groupPrice}</span>
+                            ) : null}
+                          </>
+                        ) : null}
+                      </p>
+                      {problemText ? <p role="alert" className="text-xs font-semibold text-red-600">{problemText}</p> : null}
+                    </div>
+                    <div className="flex items-center gap-1" role="group" aria-label={t.qty}>
+                      <button
+                        type="button"
+                        aria-label={t.minus}
+                        disabled={line.soldByWeight ? false : (parsed ?? 0) <= 1}
+                        onClick={() => step(line, -1)}
+                        className="grid size-9 cursor-pointer place-items-center rounded-lg bg-slate-100 text-lg font-bold hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        −
+                      </button>
+                      <input
+                        aria-label={`${t.qty} ${line.sku}`}
+                        inputMode="decimal"
+                        value={line.qty}
+                        onChange={(event) => setQty(line.productId, event.target.value)}
+                        className={`h-9 w-20 rounded-lg border px-2 text-center ${problem ? "border-red-400 bg-red-50" : "border-line"}`}
+                      />
+                      <button
+                        type="button"
+                        aria-label={t.plus}
+                        disabled={(parsed ?? 0) + 1 > line.stock}
+                        onClick={() => step(line, 1)}
+                        className="grid size-9 cursor-pointer place-items-center rounded-lg bg-slate-100 text-lg font-bold hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        +
+                      </button>
+                    </div>
+                    <p className={`w-24 text-right font-semibold ${updating ? "opacity-40" : ""}`}>
+                      {priced?.lineTotal != null ? yen(priced.lineTotal) : "—"}
+                    </p>
+                    <button
+                      type="button"
+                      aria-label={`${t.remove} ${line.sku}`}
+                      onClick={() => removeLine(line.productId)}
+                      className="grid size-9 cursor-pointer place-items-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
+                    >
+                      ✕
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      <aside className="space-y-4">
+        {canPickCustomer ? (
+          <section className="rounded-2xl border border-slate-200 bg-white p-5">
+            {customer ? (
+              <div>
+                <p className="text-sm font-semibold">{t.customer}</p>
+                <div className="mt-1 flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold" data-testid="customer-name">{customer.name}</p>
+                    <p className="text-xs text-slate-500">{customer.groupName}{customer.phone ? ` · ${customer.phone}` : ""}</p>
+                  </div>
+                  <button type="button" onClick={() => { setCustomer(null); setFailure(null); }} className={buttonClasses("neutral")}>
+                    {t.clearCustomer}
+                  </button>
+                </div>
+                {quote?.customerProblem ? (
+                  <p role="alert" className="mt-1 text-xs font-semibold text-red-600">{t.customerProblems[quote.customerProblem]}</p>
+                ) : null}
+              </div>
+            ) : (
+              <div>
+                <SearchCombobox<CustomerSuggestion>
+                  endpoint="/api/customers/suggest"
+                  label={t.customerSearch}
+                  placeholder={t.customerPlaceholder}
+                  emptyText={t.customerEmpty}
+                  loadingText={t.searching}
+                  clearOnSelect
+                  onSelect={(item) => { setCustomer(item); setFailure(null); }}
+                  renderItem={(item, query) => (
+                    <div>
+                      <p className="text-sm font-semibold"><Highlight value={item.name} query={query} /></p>
+                      <p className="text-xs text-slate-500">{item.groupName}{item.phone ? ` · ${item.phone}` : ""}</p>
+                    </div>
+                  )}
+                />
+                <p className="mt-1 text-xs text-slate-500">{t.guest}</p>
+              </div>
+            )}
+          </section>
+        ) : null}
+
+        <section className="space-y-2 rounded-2xl border border-slate-200 bg-white p-5">
+          <p className="text-sm font-semibold">{t.discount}</p>
+          <div role="radiogroup" aria-label={t.discount} className="inline-flex rounded-xl bg-slate-100 p-1">
+            {([["none", t.discountNone], ["amount", t.discountAmount], ["percent", t.discountPercent]] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={discountKind === value}
+                onClick={() => { setDiscountKind(value); setFailure(null); if (value === "none") setDiscountText(""); }}
+                className={`cursor-pointer rounded-lg px-3 py-1.5 text-sm font-semibold transition ${discountKind === value ? "bg-white shadow" : "text-slate-500 hover:text-ink"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {discountKind !== "none" ? (
+            <div>
+              <input
+                aria-label={t.discountValue}
+                inputMode="numeric"
+                value={discountText}
+                onChange={(event) => { setDiscountText(event.target.value); setFailure(null); }}
+                className={`h-10 w-full rounded-xl border px-3 ${discountInvalid ? "border-red-400 bg-red-50" : "border-line"}`}
+              />
+              {discountInvalid ? <p role="alert" className="mt-1 text-xs font-semibold text-red-600">{t.invalidDiscount}</p> : null}
+              {quote?.discountProblem ? <p role="alert" className="mt-1 text-xs font-semibold text-red-600">{t.discountProblems[quote.discountProblem]}</p> : null}
+            </div>
+          ) : null}
+        </section>
+
+        <section className="space-y-2 rounded-2xl border border-slate-200 bg-white p-5" aria-label={t.total}>
+          <dl className={`space-y-1 text-sm ${updating ? "opacity-50" : ""}`}>
+            <div className="flex justify-between"><dt>{t.subtotal}</dt><dd data-testid="subtotal">{quote?.subtotal != null ? yen(quote.subtotal) : "—"}</dd></div>
+            {quote?.discountAmount ? (
+              <div className="flex justify-between text-emerald-700"><dt>{t.discountLine}</dt><dd data-testid="discount">−{yen(quote.discountAmount)}</dd></div>
+            ) : null}
+            {(quote?.taxLines ?? []).map((taxLine) => (
+              <div key={taxLine.ratePercentage} data-testid="tax-line" className="rounded-lg bg-slate-50 px-2 py-1 text-xs text-slate-600">
+                <div className="flex justify-between"><span>{taxLine.ratePercentage}% {t.taxBase}</span><span>{yen(taxLine.taxableIncl - taxLine.taxAmount)}</span></div>
+                <div className="flex justify-between"><span>{taxLine.ratePercentage}% {t.tax}</span><span>{yen(taxLine.taxAmount)}</span></div>
+              </div>
+            ))}
+            <div className="flex items-baseline justify-between border-t border-slate-200 pt-2 text-lg font-bold">
+              <dt>{t.total}</dt><dd data-testid="total">{quote?.total != null ? yen(quote.total) : "—"}</dd>
+            </div>
+          </dl>
+          {(quote?.taxLines ?? []).some((taxLine) => taxLine.ratePercentage === REDUCED_TAX_RATE) ? (
+            <p className="text-[11px] text-slate-500">{t.reducedNote}</p>
+          ) : null}
+        </section>
+
+        <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
+          <p className="text-sm font-semibold">{t.payment}</p>
+          <div role="radiogroup" aria-label={t.payment} className="inline-flex rounded-xl bg-slate-100 p-1">
+            {([["cash", t.cash], ["bank_transfer", t.transfer]] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={method === value}
+                onClick={() => { setMethod(value); setFailure(null); }}
+                className={`cursor-pointer rounded-lg px-3 py-1.5 text-sm font-semibold transition ${method === value ? "bg-white shadow" : "text-slate-500 hover:text-ink"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {method === "cash" ? (
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <input
+                  aria-label={t.received}
+                  inputMode="numeric"
+                  value={cashText}
+                  placeholder={t.received}
+                  onChange={(event) => { setCashText(event.target.value); setFailure(null); }}
+                  className="h-10 min-w-0 flex-1 rounded-xl border border-line px-3 text-right"
+                />
+                <button type="button" disabled={total === null} onClick={() => total !== null && setCashText(String(total))} className={`${buttonClasses("neutral")} disabled:opacity-50`}>
+                  {t.exact}
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {[1000, 5000, 10000].map((amount) => (
+                  <button key={amount} type="button" onClick={() => setCashText(String(amount))} className={buttonClasses("neutral")}>
+                    {yen(amount)}
+                  </button>
+                ))}
+              </div>
+              {cash !== null && total !== null ? (
+                change !== null ? (
+                  <p className="text-lg font-bold text-emerald-700" data-testid="change">{t.change}: {yen(change)}</p>
+                ) : (
+                  <p role="alert" className="text-sm font-semibold text-red-600">{t.short}: {yen(total - cash)}</p>
+                )
+              ) : null}
+            </div>
+          ) : null}
+
+          {failure ? (
+            <div role="alert" className="space-y-1 rounded-xl bg-red-50 p-3 text-sm text-red-800">
+              <p className="font-semibold">{t.errorTitle}</p>
+              <p>{failure.message}</p>
+              {failure.shortages?.map((shortage) => (
+                <p key={shortage.productId} className="font-mono text-xs">
+                  {shortage.sku}: {shortage.requested} → {shortage.available}
+                </p>
+              ))}
+            </div>
+          ) : null}
+
+          <button
+            type="button"
+            disabled={!canPay}
+            onClick={() => void pay()}
+            className={`${buttonClasses("primary")} w-full justify-center disabled:cursor-not-allowed disabled:opacity-50`}
+          >
+            {paying ? t.paying : updating ? t.updating : t.pay}
+          </button>
+        </section>
+      </aside>
+    </div>
+  );
+}

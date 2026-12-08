@@ -1,19 +1,9 @@
 import "server-only";
 
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import {
-  customerGroups,
-  customers,
-  productGroupPrices,
-  products,
-  receiptCounters,
-  saleItems,
-  saleTaxLines,
-  sales,
-  stockMovements,
-  taxRates,
-} from "@/db/schema";
+import { products, receiptCounters, saleItems, saleTaxLines, sales, stockMovements } from "@/db/schema";
+import { type SaleCustomer, loadCustomer, loadGroupPrices, loadProducts } from "./cart";
 import { roundQuantity } from "@/server/stock/schema";
 import { type CalcError, type Discount, MAX_LINES, calculateSale, changeFor, toMilli } from "./calc";
 
@@ -119,25 +109,7 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
   return db.transaction(async (tx): Promise<CheckoutResult> => {
     // Locked in a fixed order, so two cashiers selling the same things can't wait on each
     // other crosswise. Until this transaction ends, nobody else can sell or change these.
-    const found = await tx
-      .select({
-        id: products.id,
-        sku: products.sku,
-        nameTh: products.nameTh,
-        nameJa: products.nameJa,
-        standardPrice: products.standardPrice,
-        stock: products.stockQuantity,
-        soldByWeight: products.soldByWeight,
-        isActive: products.isActive,
-        taxRateId: products.taxRateId,
-        ratePercentage: taxRates.ratePercentage,
-      })
-      .from(products)
-      .innerJoin(taxRates, eq(taxRates.id, products.taxRateId))
-      .where(inArray(products.id, [...wanted.keys()]))
-      .orderBy(asc(products.id))
-      .for("update", { of: products });
-    const byId = new Map(found.map((product) => [product.id, product]));
+    const byId = await loadProducts(tx, [...wanted.keys()], true);
 
     // Sent again after it was already paid (checked after the lock, so a second copy
     // arriving at the same moment waits for the first and then finds it).
@@ -151,36 +123,16 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
     }
 
     // A customer brings their group's special prices.
-    let customer: { id: string; name: string; groupId: string; groupName: string } | null = null;
+    let customer: SaleCustomer | null = null;
     if (input.customerId) {
-      const [row] = await tx
-        .select({
-          id: customers.id,
-          name: customers.name,
-          isActive: customers.isActive,
-          groupId: customers.customerGroupId,
-          groupName: customerGroups.name,
-        })
-        .from(customers)
-        .innerJoin(customerGroups, eq(customerGroups.id, customers.customerGroupId))
-        .where(eq(customers.id, input.customerId));
+      const row = await loadCustomer(tx, input.customerId);
       if (!row) return fail("customer_not_found");
       if (!row.isActive) return fail("customer_inactive");
       customer = row;
     }
-    const groupPrices = new Map<string, number>();
-    if (customer) {
-      const specials = await tx
-        .select({ productId: productGroupPrices.productId, price: productGroupPrices.price })
-        .from(productGroupPrices)
-        .where(
-          and(
-            eq(productGroupPrices.customerGroupId, customer.groupId),
-            inArray(productGroupPrices.productId, [...wanted.keys()]),
-          ),
-        );
-      for (const special of specials) groupPrices.set(special.productId, special.price);
-    }
+    const groupPrices = customer
+      ? await loadGroupPrices(tx, customer.groupId, [...wanted.keys()])
+      : new Map<string, number>();
 
     // Quantities, and then the stock: nothing can be sold that isn't on the shelf.
     const shortages: Shortage[] = [];

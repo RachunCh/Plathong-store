@@ -41,8 +41,10 @@ export type ProductSuggestion = {
   sku: string;
   nameTh: string;
   nameJa: string;
+  barcode: string | null;
   standardPrice: number;
   stockQuantity: number;
+  soldByWeight: boolean;
   imageUrl: string | null;
 };
 
@@ -256,8 +258,10 @@ export async function suggestProducts(
       sku: products.sku,
       nameTh: products.nameTh,
       nameJa: products.nameJa,
+      barcode: products.barcode,
       standardPrice: products.standardPrice,
       stockQuantity: products.stockQuantity,
+      soldByWeight: products.soldByWeight,
       imagePath: products.imagePath,
     })
     .from(products)

@@ -10,6 +10,9 @@
 // - A quantity may have up to 3 decimals (products sold by weight, e.g. 0.786 kg); the
 //   line total is the price x quantity rounded to the nearest yen.
 
+// Food and drink are taxed at the reduced rate; receipts mark those items with ※.
+export const REDUCED_TAX_RATE = 8;
+
 export const MAX_LINES = 200;
 export const MAX_QUANTITY = 9999;
 // Quantities are handled in thousandths so no floating point arithmetic is involved.
