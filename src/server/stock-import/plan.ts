@@ -1,5 +1,5 @@
 import type { MessageCode } from "@/server/messages";
-import { MAX_STOCK, type StockMode } from "@/server/stock/schema";
+import { MAX_STOCK, QUANTITY_PATTERN, type StockMode, roundQuantity } from "@/server/stock/schema";
 import type { RawRow } from "./parse";
 
 export type ImportProduct = {
@@ -9,6 +9,8 @@ export type ImportProduct = {
   nameTh: string;
   nameJa: string;
   stock: number;
+  // Only products sold by weight may have decimals.
+  soldByWeight: boolean;
 };
 
 // What a row will do, decided from the file and the stock right now.
@@ -47,10 +49,10 @@ export function parseType(value: string): StockMode | null {
   return null;
 }
 
-// "1,000" and full-width digits are fine; anything else that isn't a whole number isn't.
+// "1,000" and full-width digits are fine. Up to 3 decimals (checked against the product).
 function parseQuantity(value: string): number | null {
   const text = normalize(value).replace(/[,\s]/g, "");
-  return /^\d{1,7}$/.test(text) ? Number(text) : null;
+  return QUANTITY_PATTERN.test(text) ? Number(text) : null;
 }
 
 export type ProductIndex = {
@@ -104,15 +106,18 @@ export function planImport(rows: RawRow[], index: ProductIndex): PlanRow[] {
     const mode = parseType(row.type);
     if (!mode) return fail("row_type_invalid", { product });
     const quantity = parseQuantity(row.quantity);
-    if (quantity === null || (mode === "stock_in" && quantity < 1)) {
+    if (quantity === null || (mode === "stock_in" && quantity <= 0)) {
       return fail(mode === "stock_in" ? "invalid_stock_quantity" : "invalid_quantity", { product, mode });
+    }
+    if (!product.soldByWeight && !Number.isInteger(quantity)) {
+      return fail("whole_quantity_only", { product, mode });
     }
     const note = normalize(row.note) || null;
     if (note && note.length > 500) return fail("too_long", { product, mode, quantity });
     if (mode === "adjustment" && !note) return fail("note_required", { product, mode, quantity });
 
     const before = product.stock;
-    const after = mode === "stock_in" ? before + quantity : quantity;
+    const after = roundQuantity(mode === "stock_in" ? before + quantity : quantity);
     const known = { product, mode, quantity, note, before, after };
     if (after > MAX_STOCK) return fail("stock_too_large", known);
     if (after === before) return { ...base, ...known, status: "unchanged", message: "row_unchanged" };

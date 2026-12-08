@@ -138,5 +138,9 @@ form never shows old values.
   an input is offset `mt-[1.875rem]` so it stays centered on the field. Do not
   hand-style new buttons.
 - **Money and tax:** prices are tax-included whole yen and never zero; a tax rate's
-  percentage is locked once products use it.
+  percentage is locked once products use it. Tax is taken out of the tax-included amount
+  once per rate per receipt and rounded **up** (`src/server/sales/calc.ts`). Only
+  products flagged sold by weight have decimal quantities (up to 3); all the rest are
+  whole numbers. Quantity columns are `numeric(12,3)` read as numbers, so raw SQL in
+  tests needs `::float`.
 

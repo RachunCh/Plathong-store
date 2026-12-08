@@ -201,6 +201,16 @@ export const MESSAGES = {
     ja: "数量は1以上の整数で入力してください",
     en: "Quantity must be a whole number, 1 or more",
   },
+  whole_quantity_only: {
+    th: "สินค้านี้ไม่ได้ขายตามน้ำหนัก จำนวนต้องเป็นเลขจำนวนเต็ม",
+    ja: "この商品は計り売りではないため、数量は整数で入力してください",
+    en: "This product isn't sold by weight, so the quantity must be a whole number",
+  },
+  weight_has_decimal_stock: {
+    th: "เปลี่ยนเป็นสินค้าที่ไม่ขายตามน้ำหนักไม่ได้ เพราะสต็อกปัจจุบันมีเศษทศนิยม ให้ปรับสต็อกเป็นจำนวนเต็มก่อน",
+    ja: "現在の在庫に小数があるため、計り売りを解除できません。先に在庫を整数に調整してください",
+    en: "Can't turn off sold by weight while the stock has decimals; adjust the stock to a whole number first",
+  },
   stock_too_large: {
     th: "จำนวนสต็อกรวมมากเกินไป",
     ja: "在庫の合計数が大きすぎます",

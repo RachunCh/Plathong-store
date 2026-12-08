@@ -1,11 +1,17 @@
 import { z } from "zod";
 
 // Error messages are codes turned into bilingual text.
-const wholeNumber = (code: string, min: number) =>
+// A quantity may have up to 3 decimals (for products sold by weight); whether a product
+// accepts decimals is checked against the product itself in the service.
+export const QUANTITY_PATTERN = /^\d{1,7}(\.\d{1,3})?$/;
+
+export const roundQuantity = (value: number) => Math.round(value * 1000) / 1000;
+
+const quantityNumber = (code: string, min: number) =>
   z
     .string()
     .trim()
-    .regex(/^\d{1,7}$/, code)
+    .regex(QUANTITY_PATTERN, code)
     .transform(Number)
     .refine((value) => value >= min, code);
 
@@ -19,13 +25,13 @@ const note = z
 // quantity that was counted, and always needs a reason.
 export const stockInSchema = z.object({
   mode: z.literal("stock_in"),
-  quantity: wholeNumber("invalid_stock_quantity", 1),
+  quantity: quantityNumber("invalid_stock_quantity", 0.001),
   note,
 });
 
 export const adjustmentSchema = z.object({
   mode: z.literal("adjustment"),
-  quantity: wholeNumber("invalid_quantity", 0),
+  quantity: quantityNumber("invalid_quantity", 0),
   note: note.refine((value) => value !== null, "note_required"),
 });
 

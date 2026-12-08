@@ -59,12 +59,13 @@ export async function addProduct(
     taxPercentage?: number;
     categoryId?: string | null;
     barcode?: string | null;
+    soldByWeight?: boolean;
   } = {},
 ): Promise<string> {
   skuCounter += 1;
   const [row] = await rows<{ id: string }>(
-    `insert into products (sku, barcode, name_th, name_ja, tax_rate_id, category_id, standard_price, cost_price, stock_quantity, low_stock_threshold, is_active)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning id`,
+    `insert into products (sku, barcode, name_th, name_ja, tax_rate_id, category_id, standard_price, cost_price, stock_quantity, low_stock_threshold, is_active, sold_by_weight)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning id`,
     [
       options.sku ?? `T-${String(skuCounter).padStart(4, "0")}`,
       options.barcode ?? null,
@@ -77,6 +78,7 @@ export async function addProduct(
       options.stock ?? 0,
       options.threshold ?? 0,
       options.active ?? true,
+      options.soldByWeight ?? false,
     ],
   );
   return row.id;

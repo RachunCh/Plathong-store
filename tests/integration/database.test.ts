@@ -39,6 +39,30 @@ describe("migrations", () => {
     });
   });
 
+  it("0012 keeps existing whole-number stock and history, and the append-only history still protects itself", async () => {
+    await withFreshDatabase(async (db) => {
+      const file = migrationFiles().find((f) => f.startsWith("0012"))!;
+      await applyMigrations(db, { before: file });
+      await db.exec(`
+        insert into auth.users (id, email) values ('00000000-0000-4000-8000-000000000001', 'a@x.test');
+        insert into roles (code,name_th,name_ja) values ('staff','a','b');
+        insert into user_profiles (id, display_name, preferred_language, role_id)
+          values ('00000000-0000-4000-8000-000000000001', 'A', 'th', (select id from roles));
+        insert into tax_rates (name_th,name_ja,rate_percentage) values ('t','t',8);
+        insert into products (sku,name_th,name_ja,tax_rate_id,standard_price,stock_quantity)
+          values ('P-1','n','n',(select id from tax_rates),100,42);
+        insert into stock_movements (product_id,quantity_change,quantity_after,reason,created_by)
+          values ((select id from products),42,42,'stock_in','00000000-0000-4000-8000-000000000001');
+      `);
+      await applyMigrationFile(db, file);
+      const product = await db.query("select stock_quantity::float s, sold_by_weight w from products");
+      expect(product).toEqual([{ s: 42, w: false }]);
+      const movement = await db.query("select quantity_change::float c, quantity_after::float a from stock_movements");
+      expect(movement).toEqual([{ c: 42, a: 42 }]);
+      await expect(db.exec("update stock_movements set quantity_change = 1")).rejects.toThrow(/append-only/);
+    });
+  });
+
   it("0006 gives Staff the customer.manage permission on an existing database", async () => {
     await withFreshDatabase(async (db) => {
       const file = migrationFiles().find((f) => f.startsWith("0006"))!;

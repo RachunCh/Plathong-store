@@ -54,14 +54,17 @@
   - Each product links to a `tax_rate_id`, allowing flexible assignment of different tax rates per product.
 - **Qualified Invoice Requirements:**
   - Generated receipts/invoices must display the store's **Registered Invoice Issuer Number (適格請求書発行事業者の登録番号 - T-Number)**, sub-totals separated by each active tax rate, and total consumption tax collected according to National Tax Agency (NTA) standards.
+- **Sold by weight:** A product can be flagged "sold by weight" (for example priced per kg). Only these products accept decimal quantities, up to 3 decimals (e.g. 0.786), in sales, stock in, stock counts and file imports; every other product holds whole numbers. A line total is the unit price times the quantity, rounded to the nearest yen (0.786 × ¥1,200 = ¥943). Stock can't be switched back to whole-number selling while it has decimals.
 - **Currency & Rounding:**
   - Japanese Yen (JPY) - Integer-based calculations with standard NTA rounding rules.
 - **Tax-Included Pricing:**
   - All prices entered in the system (standard price and customer-group special prices) are **tax-included (税込)**. The price a customer sees is the price they pay.
-  - Tax is calculated by extracting it from the tax-included total, per tax rate: for each rate on a receipt, sum the tax-included amounts, then tax = amount × rate ÷ (100 + rate), with the rounding applied once per rate per receipt, as required for Qualified Invoices. The tax-excluded subtotal is the tax-included amount minus that tax.
+  - Tax is calculated by extracting it from the tax-included total, per tax rate: for each rate on a receipt, sum the tax-included amounts, then tax = amount × rate ÷ (100 + rate), with the rounding applied once per rate per receipt, as required for Qualified Invoices. The store rounds the tax **up** to whole yen (confirmed from its own delivery note: ¥10,921 at 8% contains ¥808.96 of tax, printed as ¥809). The tax-excluded subtotal is the tax-included amount minus that tax.
   - Prices and tax amounts are stored as integer yen; the calculation runs on the server only.
 
 ### C. In-Store Sales & Guest Checkout (POS-like Web Interface)
+- **Reference document:** The store's existing delivery note (納品書, e.g. 納品No. 000015559) is the model for the printed layout: store name, postal address, phone and T-number at the top; a numbered line table with ※ on reduced-rate (8%) items, quantity, tax-included unit price and amount; per tax rate the amount before tax (対象), the tax (消費税) and the total (合計); the note "※印は軽減税率(8%)適用商品"; product names in Japanese followed by Thai. The in-store receipt is a narrow version of it; the A4 delivery note belongs with online orders (section D), which also have non-product lines such as COD fee (代引き手数料), cool fee (クール料金) and shipping (送料), charged at 10%.
+- **Stock check at the register:** a product can't be sold beyond its stock. The register limits the quantity, and the server checks again at payment with the product rows locked, so two cashiers can't both sell the last item; a refused sale saves nothing.
 - **Authentication & RBAC:** Staff login with restricted roles (No access to price editing, user management, or system settings).
 - **Free (¥0) Items:** Gifts and products given to a manufacturer are sold at ¥0 using an explicit "free" mode, never by leaving a price empty or zero. It requires the `sale.free` permission and a reason (gift, for manufacturer, or other with a note), still creates a normal order and deducts stock, and is recorded in the audit log.
 - **Customer Options (CRM vs. Guest):**
@@ -72,6 +75,14 @@
 - **Fulfillment Selection:** Choose between **Store Pickup (店舗受取)** or **Home Delivery (自宅配送)**.
 - **Payment Processing:** The store owner confirmed the store accepts only **cash** (with automated change calculation) and **bank transfer** (recorded only, no payment integration). Credit card, QR / PayPay and IC cards are out of scope; add them later only if the owner starts accepting them.
 - **Search with Live Suggestions (applies to every search box):** As the user types, show a suggestion popup that updates with each keystroke so staff can pick a result quickly instead of typing the full value. Matches Thai name, Japanese name, SKU, and barcode; supports keyboard and touch selection; returns only the fields the popup needs and never restricted data (see `AGENTS.md`, "Search inputs: live suggestions").
+
+### Store details (printed on receipts and delivery notes)
+Confirmed by the store owner (from its delivery note and company profile). These are the starting values of the store-details setting (Owner only, `settings.manage`); receipts read them from the database, never from the code.
+- Company: 株式会社 プラトーン・アジアンフード / Plathong Asian Food Co.,Ltd.
+- Address: 〒290-0051 千葉県市原市君塚2-13-11 パールグレイ1階 / 290-0051 Chiba-ken, Ichihara-shi, Kimizuka 2-13-11, Parugurei 1F
+- Phone: 0436-23-1542
+- Email: plathongstore@gmail.com (kept off the narrow receipt)
+- Registered Invoice Issuer Number (T-number): **T9040001055774** (confirmed by the owner)
 
 ### D. Online Social Order Entry (Admin-Assisted for Facebook / Line / IG)
 - **Lead & Customer Profiling:** Capture social channel tags (Facebook, Line, IG), customer name, Japanese postal code (7 digits `〒 XXX-XXXX` with auto-filling Prefecture/City/Town), and detailed shipping address.

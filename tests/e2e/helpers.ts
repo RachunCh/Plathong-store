@@ -59,14 +59,15 @@ export async function addProduct(options: {
   taxPercentage?: number;
   categoryId?: string | null;
   barcode?: string | null;
+  soldByWeight?: boolean;
 }): Promise<string> {
   const [row] = await sql<{ id: string }>(
-    `insert into products (sku, barcode, name_th, name_ja, tax_rate_id, category_id, standard_price, cost_price, stock_quantity, low_stock_threshold, is_active)
-     values ($1,$2,$3,$4,(select id from tax_rates where rate_percentage = $5),$6,$7,$8,$9,$10,$11) returning id`,
+    `insert into products (sku, barcode, name_th, name_ja, tax_rate_id, category_id, standard_price, cost_price, stock_quantity, low_stock_threshold, is_active, sold_by_weight)
+     values ($1,$2,$3,$4,(select id from tax_rates where rate_percentage = $5),$6,$7,$8,$9,$10,$11,$12) returning id`,
     [
       options.sku, options.barcode ?? null, options.nameTh ?? `สินค้า ${options.sku}`, options.nameJa ?? `商品 ${options.sku}`,
       options.taxPercentage ?? 8, options.categoryId ?? null, options.price ?? 100, options.cost ?? null,
-      options.stock ?? 0, options.threshold ?? 0, options.active ?? true,
+      options.stock ?? 0, options.threshold ?? 0, options.active ?? true, options.soldByWeight ?? false,
     ],
   );
   return row.id;

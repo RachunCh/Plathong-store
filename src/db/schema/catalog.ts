@@ -96,8 +96,14 @@ export const products = pgTable(
     costPrice: integer("cost_price"),
     // Path of the photo inside the public `product-images` storage bucket.
     imagePath: text("image_path"),
-    // Kept in step with `stock_movements` inside one transaction.
-    stockQuantity: integer("stock_quantity").notNull().default(0),
+    // Kept in step with `stock_movements` inside one transaction. Up to 3 decimals, and
+    // only for products sold by weight; every other product holds whole numbers.
+    stockQuantity: numeric("stock_quantity", { precision: 12, scale: 3, mode: "number" })
+      .notNull()
+      .default(0),
+    // Sold by weight (for example per kg): quantities at the register and in stock may
+    // have up to 3 decimals, such as 0.786.
+    soldByWeight: boolean("sold_by_weight").notNull().default(false),
     lowStockThreshold: integer("low_stock_threshold").notNull().default(0),
     isActive: boolean("is_active").notNull().default(true),
     ...timestamps,
@@ -111,6 +117,10 @@ export const products = pgTable(
       sql`${table.costPrice} is null or ${table.costPrice} >= 0`,
     ),
     check("products_stock_quantity_check", sql`${table.stockQuantity} >= 0`),
+    check(
+      "products_stock_whole_check",
+      sql`${table.soldByWeight} or ${table.stockQuantity} = trunc(${table.stockQuantity})`,
+    ),
     check(
       "products_low_stock_threshold_check",
       sql`${table.lowStockThreshold} >= 0`,
@@ -149,8 +159,8 @@ export const stockMovements = pgTable(
       .notNull()
       .references(() => products.id, { onDelete: "restrict" }),
     // Signed: positive adds stock, negative removes it.
-    quantityChange: integer("quantity_change").notNull(),
-    quantityAfter: integer("quantity_after").notNull(),
+    quantityChange: numeric("quantity_change", { precision: 12, scale: 3, mode: "number" }).notNull(),
+    quantityAfter: numeric("quantity_after", { precision: 12, scale: 3, mode: "number" }).notNull(),
     reason: text("reason").notNull(),
     note: text("note"),
     createdBy: uuid("created_by")

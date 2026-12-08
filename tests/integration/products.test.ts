@@ -30,6 +30,7 @@ async function input(patch: Partial<ProductInput> = {}): Promise<ProductInput> {
     standardPrice: 200,
     costPrice: null,
     lowStockThreshold: 0,
+    soldByWeight: false,
     isActive: true,
     ...patch,
   };
@@ -71,9 +72,9 @@ describe("createProduct", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.after).toMatchObject({ sku: "NEW-1", standardPrice: 200, costPrice: 120, groupPrices: [{ customerGroupId: group, price: 150 }] });
-    const history = await rows("select reason, quantity_change c, quantity_after a, created_by from stock_movements");
+    const history = await rows("select reason, quantity_change::float c, quantity_after::float a, created_by from stock_movements");
     expect(history).toEqual([{ reason: "stock_in", c: 40, a: 40, created_by: actorId }]);
-    expect((await rows<{ s: number }>("select stock_quantity s from products"))[0].s).toBe(40);
+    expect((await rows<{ s: number }>("select stock_quantity::float s from products"))[0].s).toBe(40);
   });
 
   it("writes no stock history when there is no opening quantity", async () => {
@@ -146,7 +147,7 @@ describe("updateProduct", () => {
     const created = await create({}, { openingQuantity: 12 });
     if (!created.ok) throw new Error("setup failed");
     await update(created.after.id, { standardPrice: 300 });
-    expect((await rows<{ s: number }>("select stock_quantity s from products"))[0].s).toBe(12);
+    expect((await rows<{ s: number }>("select stock_quantity::float s from products"))[0].s).toBe(12);
   });
 });
 
@@ -259,5 +260,34 @@ describe("getFormOptions", () => {
     await addGroup("Wholesale");
     await addGroup("Member");
     expect((await getFormOptions()).groups.map((g) => g.name)).toEqual(["Member", "Wholesale"]);
+  });
+});
+
+describe("products sold by weight", () => {
+  it("can be created with a decimal opening quantity, which is recorded as a stock in", async () => {
+    const result = await createProduct({
+      input: await input({ soldByWeight: true }), groupPrices: [], openingQuantity: 12.5, imagePath: null, actorId,
+    });
+    expect(result).toMatchObject({ ok: true, after: { soldByWeight: true }, openingStock: 12.5 });
+    expect((await rows<{ s: number }>("select stock_quantity::float s from products"))[0].s).toBe(12.5);
+    const history = await rows("select quantity_change::float c, quantity_after::float a from stock_movements");
+    expect(history).toEqual([{ c: 12.5, a: 12.5 }]);
+  });
+
+  it("can't be switched back to 'by piece' while the stock has decimals, but can once it is whole", async () => {
+    const created = await createProduct({
+      input: await input({ soldByWeight: true }), groupPrices: [], openingQuantity: 1.5, imagePath: null, actorId,
+    });
+    if (!created.ok) throw new Error("setup failed");
+    const id = created.after.id;
+    const update = async () =>
+      updateProduct({
+        id, input: await input({ soldByWeight: false }), groupPrices: [], canEditPrices: true, canEditCost: true, imagePath: undefined,
+      });
+    expect(await update()).toEqual({ ok: false, error: "weight_has_decimal_stock" });
+    expect((await rows<{ w: boolean }>("select sold_by_weight w from products"))[0].w).toBe(true);
+
+    await rows("update products set stock_quantity = 2 where id = $1", [id]);
+    expect(await update()).toMatchObject({ ok: true, after: { soldByWeight: false } });
   });
 });

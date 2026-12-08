@@ -40,6 +40,7 @@ export default async function EditProductPage({
     ...(canViewCost ? { costPrice: product.costPrice } : {}),
     stockQuantity: product.stockQuantity,
     lowStockThreshold: product.lowStockThreshold,
+    soldByWeight: product.soldByWeight,
     isActive: product.isActive,
     imageUrl: product.imageUrl,
     groupPrices: product.groupPrices,

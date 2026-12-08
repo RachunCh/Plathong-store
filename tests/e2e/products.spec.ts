@@ -369,3 +369,42 @@ test("signing in is required for the product pages @mobile", async ({ page }) =>
   await addUser({ email: "a@x.test", role: "admin" });
   await login(page, "a@x.test");
 });
+
+test.describe("products sold by weight", () => {
+  test("the switch makes a product weighed; its opening quantity may have decimals", async ({ page }) => {
+    await loginAs(page, "admin");
+    await openNewProduct(page);
+    await fillProduct(page, { sku: "KG-9", nameTh: "มะละกอ", nameJa: "パパイヤ", price: "1200", quantity: "12.5" });
+    await page.getByRole("switch", { name: /Sold by piece/ }).click();
+    await expect(page.getByRole("switch", { name: /Sold by weight/ })).toHaveAttribute("aria-checked", "true");
+    await save(page);
+    await expect(page).toHaveURL(/saved=created/);
+
+    const [product] = await sql<{ sold_by_weight: boolean; stock_quantity: number }>("select sold_by_weight, stock_quantity from products");
+    expect(product).toEqual({ sold_by_weight: true, stock_quantity: 12.5 });
+    await expect(page.getByRole("row", { name: /KG-9/ })).toContainText("12.5");
+  });
+
+  test("a decimal opening quantity on a product sold by piece is refused, and what was typed is kept", async ({ page }) => {
+    await loginAs(page, "admin");
+    await openNewProduct(page);
+    await fillProduct(page, { sku: "PC-9", quantity: "2.5" });
+    await save(page);
+    await expect(page.getByText(/isn't sold by weight/)).toBeVisible();
+    await expect(page.locator('input[name="quantity"]:visible')).toHaveValue("2.5");
+    expect(await sql("select 1 from products")).toHaveLength(0);
+  });
+
+  test("can't go back to 'by piece' while the stock has decimals", async ({ page }) => {
+    const id = await addProduct({ sku: "KG-2", stock: 1.5, soldByWeight: true });
+    await loginAs(page, "admin");
+    await page.goto(`/products/${id}`);
+    const toggle = page.getByRole("switch", { name: /Sold by weight/ });
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    await toggle.click();
+    await button(page, "Save").click();
+    await expect(page.getByText(/Can't turn off sold by weight/)).toBeVisible();
+    await expect(page.getByRole("switch", { name: /Sold by piece/ })).toHaveAttribute("aria-checked", "false");
+    expect((await sql<{ sold_by_weight: boolean }>("select sold_by_weight from products"))[0].sold_by_weight).toBe(true);
+  });
+});

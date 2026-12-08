@@ -91,7 +91,7 @@ export function StockForm({
         <TextField
           name="quantity"
           label={mode === "stock_in" ? t.inQuantity : t.countQuantity}
-          inputMode="numeric"
+          inputMode="decimal"
           autoComplete="off"
           defaultValue={v("quantity")}
           error={state.fieldErrors.quantity}

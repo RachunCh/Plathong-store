@@ -78,6 +78,20 @@
       "when": 1796539056330,
       "tag": "0010_tax_rate_default",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796747678132,
+      "tag": "0011_pos_sales",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796749837255,
+      "tag": "0012_weight_quantities",
+      "breakpoints": true
     }
   ]
 }

@@ -20,7 +20,7 @@ const move = (productId: string, mode: "stock_in" | "adjustment", quantity: numb
   recordStockMovement({ productId, mode, quantity, note, actorId });
 
 const stockOf = async (productId: string) =>
-  (await rows<{ s: number }>("select stock_quantity s from products where id = $1", [productId]))[0].s;
+  (await rows<{ s: number }>("select stock_quantity::float s from products where id = $1", [productId]))[0].s;
 
 describe("recordStockMovement", () => {
   it("stock in adds to the current stock and writes a history row", async () => {
@@ -28,7 +28,7 @@ describe("recordStockMovement", () => {
     const result = await move(id, "stock_in", 5, "supplier");
     expect(result).toMatchObject({ ok: true, before: 10, after: 15, change: 5 });
     expect(await stockOf(id)).toBe(15);
-    const history = await rows("select reason, quantity_change c, quantity_after a, note, created_by from stock_movements where product_id = $1", [id]);
+    const history = await rows("select reason, quantity_change::float c, quantity_after::float a, note, created_by from stock_movements where product_id = $1", [id]);
     expect(history).toEqual([{ reason: "stock_in", c: 5, a: 15, note: "supplier", created_by: actorId }]);
   });
 
@@ -66,7 +66,7 @@ describe("recordStockMovement", () => {
     const id = await addProduct({ stock: 0 });
     await Promise.all([move(id, "stock_in", 10), move(id, "stock_in", 20), move(id, "stock_in", 30)]);
     expect(await stockOf(id)).toBe(60);
-    const history = await rows<{ a: number }>("select quantity_after a from stock_movements where product_id = $1 order by created_at, id", [id]);
+    const history = await rows<{ a: number }>("select quantity_after::float a from stock_movements where product_id = $1 order by created_at, id", [id]);
     expect(history.map((h) => h.a).sort((a, b) => a - b)).toEqual([10, 30, 60]);
   });
 });
@@ -122,5 +122,38 @@ describe("low-stock alerts", () => {
     expect(await listRefillItems(3)).toHaveLength(3);
     await rows("update products set stock_quantity = 100");
     expect(await getRefillSummary()).toEqual({ out: 0, low: 0 });
+  });
+});
+
+describe("products sold by weight", () => {
+  it("stock in and counted quantities may have up to 3 decimals, with no floating point drift", async () => {
+    const id = await addProduct({ soldByWeight: true, stock: 0 });
+    expect(await move(id, "stock_in", 0.1)).toMatchObject({ ok: true, after: 0.1 });
+    expect(await move(id, "stock_in", 0.2)).toMatchObject({ ok: true, before: 0.1, after: 0.3, change: 0.2 });
+    expect(await move(id, "stock_in", 12.786)).toMatchObject({ ok: true, after: 13.086 });
+    expect(await move(id, "adjustment", 5.5, "weighed")).toMatchObject({ ok: true, before: 13.086, after: 5.5, change: -7.586 });
+    expect(await stockOf(id)).toBe(5.5);
+    const history = await rows<{ c: number; a: number }>("select quantity_change::float c, quantity_after::float a from stock_movements order by created_at, id");
+    expect(history.map((h) => [h.c, h.a])).toEqual([[0.1, 0.1], [0.2, 0.3], [12.786, 13.086], [-7.586, 5.5]]);
+  });
+
+  it("a product not sold by weight refuses a fraction and changes nothing", async () => {
+    const id = await addProduct({ stock: 5 });
+    expect(await move(id, "stock_in", 1.5)).toEqual({ ok: false, error: "whole_quantity_only" });
+    expect(await move(id, "adjustment", 2.5, "x")).toEqual({ ok: false, error: "whole_quantity_only" });
+    expect(await stockOf(id)).toBe(5);
+    expect(await rows("select 1 from stock_movements")).toEqual([]);
+  });
+
+  it("the database itself keeps whole-number products whole", async () => {
+    const id = await addProduct({ stock: 5 });
+    await expect(rows("update products set stock_quantity = 1.5 where id = $1", [id])).rejects.toThrow(/products_stock_whole_check/);
+    const weighed = await addProduct({ soldByWeight: true });
+    await rows("update products set stock_quantity = 1.5 where id = $1", [weighed]);
+  });
+
+  it("rounds to 3 decimals and never goes below zero", async () => {
+    const id = await addProduct({ soldByWeight: true, stock: 1 });
+    await expect(rows("update products set stock_quantity = -0.001 where id = $1", [id])).rejects.toThrow(/stock_quantity_check/);
   });
 });

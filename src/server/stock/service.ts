@@ -4,7 +4,7 @@ import { desc, eq, count } from "drizzle-orm";
 import { db } from "@/db";
 import { products, stockMovements, userProfiles } from "@/db/schema";
 import { productImageUrl } from "@/server/storage";
-import { MAX_STOCK, type StockMode } from "./schema";
+import { MAX_STOCK, type StockMode, roundQuantity } from "./schema";
 
 export const MOVEMENTS_PAGE_SIZE = 20;
 
@@ -88,7 +88,7 @@ export type RecordMovementResult =
       after: number;
       change: number;
     }
-  | { ok: false; error: "not_found" | "same_quantity" | "stock_too_large" };
+  | { ok: false; error: "not_found" | "same_quantity" | "stock_too_large" | "whole_quantity_only" };
 
 
 // The product row is locked, so the stock and its history change together and
@@ -104,15 +104,20 @@ export async function recordStockMovement(args: {
 
   return db.transaction(async (tx): Promise<RecordMovementResult> => {
     const [locked] = await tx
-      .select({ sku: products.sku, stock: products.stockQuantity })
+      .select({ sku: products.sku, stock: products.stockQuantity, byWeight: products.soldByWeight })
       .from(products)
       .where(eq(products.id, productId))
       .for("update");
     if (!locked) return { ok: false, error: "not_found" };
 
+    // Only products sold by weight may have a fraction of a unit in stock.
+    if (!locked.byWeight && !Number.isInteger(quantity)) {
+      return { ok: false, error: "whole_quantity_only" };
+    }
+
     const before = locked.stock;
-    const after = mode === "stock_in" ? before + quantity : quantity;
-    const change = after - before;
+    const after = roundQuantity(mode === "stock_in" ? before + quantity : quantity);
+    const change = roundQuantity(after - before);
     if (change === 0) return { ok: false, error: "same_quantity" };
     if (after > MAX_STOCK) return { ok: false, error: "stock_too_large" };
 

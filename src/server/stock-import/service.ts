@@ -3,6 +3,7 @@ import "server-only";
 import { eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { products, stockMovements } from "@/db/schema";
+import { roundQuantity } from "@/server/stock/schema";
 import type { RawRow } from "./parse";
 import { type ImportProduct, type PlanRow, indexProducts, planImport, summarize } from "./plan";
 
@@ -36,6 +37,7 @@ async function loadProducts(executor: Executor, rows: RawRow[], lock: boolean): 
       nameTh: products.nameTh,
       nameJa: products.nameJa,
       stock: products.stockQuantity,
+      soldByWeight: products.soldByWeight,
     })
     .from(products)
     .where(or(...conditions))
@@ -73,7 +75,7 @@ export async function applyImport(rows: RawRow[], actorId: string): Promise<Appl
       await tx.insert(stockMovements).values(
         changes.map((row) => ({
           productId: row.product!.id,
-          quantityChange: row.after! - row.before!,
+          quantityChange: roundQuantity(row.after! - row.before!),
           quantityAfter: row.after!,
           reason: row.mode!,
           note: row.note,

@@ -3,8 +3,8 @@ import type { RawRow } from "@/server/stock-import/parse";
 import { type ImportProduct, indexProducts, parseType, planImport, summarize } from "@/server/stock-import/plan";
 import { MAX_STOCK } from "@/server/stock/schema";
 
-const product = (sku: string, stock: number, barcode: string | null = null): ImportProduct => ({
-  id: `id-${sku}`, sku, barcode, nameTh: `ไทย ${sku}`, nameJa: `日本 ${sku}`, stock,
+const product = (sku: string, stock: number, barcode: string | null = null, soldByWeight = false): ImportProduct => ({
+  id: `id-${sku}`, sku, barcode, nameTh: `ไทย ${sku}`, nameJa: `日本 ${sku}`, stock, soldByWeight,
 });
 const index = indexProducts([product("PT-1", 10, "4901"), product("PT-2", 0), product("Ab-3", 5), product("ab-3", 6), product("Solo", 1)]);
 
@@ -56,9 +56,11 @@ describe("stock in", () => {
   });
 
   it("needs 1 or more, whole numbers only; thousands commas and full-width digits are fine", () => {
-    for (const quantity of ["0", "-1", "2.5", "abc", "", "1e3", "12345678"]) {
+    for (const quantity of ["0", "-1", "abc", "", "1e3", "12345678", "0.000", "1.2345"]) {
       expect(one({ sku: "PT-1", quantity }), quantity).toMatchObject({ status: "error", message: "invalid_stock_quantity" });
     }
+    // A decimal is a valid number, but not for a product that isn't sold by weight.
+    expect(one({ sku: "PT-1", quantity: "2.5" })).toMatchObject({ status: "error", message: "whole_quantity_only" });
     expect(one({ sku: "PT-1", quantity: "1,000" }).after).toBe(1010);
     expect(one({ sku: "PT-1", quantity: "５" }).after).toBe(15);
   });
@@ -89,7 +91,28 @@ describe("counted quantity", () => {
 
   it("rejects negatives and decimals", () => {
     expect(one({ sku: "PT-1", type: "count", quantity: "-1", note: "x" })).toMatchObject({ message: "invalid_quantity" });
-    expect(one({ sku: "PT-1", type: "count", quantity: "1.5", note: "x" })).toMatchObject({ message: "invalid_quantity" });
+    expect(one({ sku: "PT-1", type: "count", quantity: "1.5", note: "x" })).toMatchObject({ message: "whole_quantity_only" });
+    expect(one({ sku: "PT-1", type: "count", quantity: "1.5555", note: "x" })).toMatchObject({ message: "invalid_quantity" });
+  });
+});
+
+describe("products sold by weight", () => {
+  const weighed = indexProducts([product("KG-1", 2.5, null, true)]);
+  const plan1 = (patch: Partial<RawRow>) => planImport([row(patch)], weighed)[0];
+
+  it("accept decimals in stock in and in counted quantities, without floating point noise", () => {
+    expect(plan1({ sku: "KG-1", quantity: "0.786" })).toMatchObject({ status: "ok", before: 2.5, after: 3.286 });
+    expect(plan1({ sku: "KG-1", quantity: "0.1" }).after).toBe(2.6);
+    expect(plan1({ sku: "KG-1", type: "count", quantity: "1.25", note: "weighed" })).toMatchObject({ status: "ok", after: 1.25 });
+  });
+
+  it("still refuse more than 3 decimals, zero and negatives", () => {
+    expect(plan1({ sku: "KG-1", quantity: "0.0001" })).toMatchObject({ message: "invalid_stock_quantity" });
+    expect(plan1({ sku: "KG-1", quantity: "-0.5" })).toMatchObject({ message: "invalid_stock_quantity" });
+  });
+
+  it("the same number as now is skipped", () => {
+    expect(plan1({ sku: "KG-1", type: "count", quantity: "2.500", note: "same" })).toMatchObject({ status: "unchanged" });
   });
 });
 

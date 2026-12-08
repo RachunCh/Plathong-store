@@ -24,6 +24,14 @@ const quantity = z
   .transform((value) => (value === "" ? "0" : value))
   .pipe(z.string().regex(/^\d{1,7}$/, "invalid_quantity").transform(Number));
 
+// The opening quantity may have up to 3 decimals; the action checks that only a product
+// sold by weight uses them.
+export const openingQuantitySchema = z
+  .string()
+  .trim()
+  .transform((value) => (value === "" ? "0" : value))
+  .pipe(z.string().regex(/^\d{1,7}(\.\d{1,3})?$/, "invalid_quantity").transform(Number));
+
 export const productSchema = z.object({
   sku: z
     .string()
@@ -49,11 +57,9 @@ export const productSchema = z.object({
   standardPrice: price,
   costPrice: cost,
   lowStockThreshold: quantity,
+  soldByWeight: z.boolean().default(false),
   isActive: z.boolean(),
 });
-
-// Only used when creating a product.
-export const openingQuantitySchema = quantity;
 
 export type ProductInput = z.output<typeof productSchema>;
 

@@ -94,7 +94,7 @@ test.describe("recording stock", () => {
     await loginAs(page, "admin");
     await page.goto(`/products/${id}/stock`);
 
-    for (const bad of ["0", "-3", "abc", "2.5", ""]) {
+    for (const bad of ["0", "-3", "abc", "", "1.2345"]) {
       await submit(page, bad);
       await expectMessage(page, "Quantity must be a whole number, 1 or more");
     }
@@ -115,6 +115,28 @@ test.describe("recording stock", () => {
 
     expect(await stockOf("A-6")).toBe(0);
     await expect(page.getByText("(Out)").first()).toBeVisible();
+  });
+});
+
+test.describe("products sold by weight", () => {
+  test("stock in and counting accept decimals; a product sold by piece refuses them", async ({ page }) => {
+    const kg = await addProduct({ sku: "KG-1", stock: 2.5, soldByWeight: true });
+    const piece = await addProduct({ sku: "PC-1", stock: 5 });
+    await loginAs(page, "admin");
+
+    await page.goto(`/products/${kg}/stock`);
+    await submit(page, "0.786", "fresh delivery");
+    expect(await stockOf("KG-1")).toBe(3.286);
+    await expect(page.getByRole("row", { name: /fresh delivery/ })).toContainText("+0.786");
+    await mode(page, "Adjust").click();
+    await submit(page, "1.25", "weighed again");
+    expect(await stockOf("KG-1")).toBe(1.25);
+    expect((await movements("KG-1")).map((m) => [m.quantity_change, m.quantity_after])).toEqual([[0.786, 3.286], [-2.036, 1.25]]);
+
+    await page.goto(`/products/${piece}/stock`);
+    await submit(page, "1.5");
+    await expectMessage(page, "This product isn't sold by weight, so the quantity must be a whole number");
+    expect(await stockOf("PC-1")).toBe(5);
   });
 });
 

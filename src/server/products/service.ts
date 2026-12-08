@@ -66,6 +66,7 @@ export type ProductDetail = {
   costPrice: number | null;
   stockQuantity: number;
   lowStockThreshold: number;
+  soldByWeight: boolean;
   isActive: boolean;
   imageUrl: string | null;
   imagePath: string | null;
@@ -85,6 +86,7 @@ export type ProductSnapshot = {
   standardPrice: number;
   costPrice: number | null;
   lowStockThreshold: number;
+  soldByWeight: boolean;
   isActive: boolean;
   imagePath: string | null;
   groupPrices: GroupPriceInput[];
@@ -94,6 +96,7 @@ export type SaveProductError =
   | "duplicate_sku"
   | "duplicate_barcode"
   | "invalid_reference"
+  | "weight_has_decimal_stock"
   | "not_found";
 
 export type SaveProductResult =
@@ -143,6 +146,7 @@ async function readSnapshot(
       standardPrice: products.standardPrice,
       costPrice: products.costPrice,
       lowStockThreshold: products.lowStockThreshold,
+      soldByWeight: products.soldByWeight,
       isActive: products.isActive,
       imagePath: products.imagePath,
     })
@@ -284,6 +288,7 @@ export async function getProduct(id: string): Promise<ProductDetail | null> {
       costPrice: products.costPrice,
       stockQuantity: products.stockQuantity,
       lowStockThreshold: products.lowStockThreshold,
+      soldByWeight: products.soldByWeight,
       isActive: products.isActive,
       imagePath: products.imagePath,
       updatedAt: products.updatedAt,
@@ -433,11 +438,14 @@ export async function updateProduct(args: {
   try {
     return await db.transaction(async (tx): Promise<SaveProductResult> => {
       const [locked] = await tx
-        .select({ id: products.id })
+        .select({ id: products.id, stock: products.stockQuantity })
         .from(products)
         .where(eq(products.id, id))
         .for("update");
       if (!locked) return { ok: false, error: "not_found" };
+      if (!input.soldByWeight && !Number.isInteger(locked.stock)) {
+        return { ok: false, error: "weight_has_decimal_stock" };
+      }
 
       const before = (await readSnapshot(tx, id))!;
       if (

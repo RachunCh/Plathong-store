@@ -11,9 +11,12 @@ import crypto from "node:crypto";
 import http from "node:http";
 import { simpleParser } from "mailparser";
 import { SMTPServer } from "smtp-server";
-import { Pool } from "pg";
+import { Pool, types } from "pg";
 import { createDatabase, dbFromPool, startPostgres, type TestPostgres } from "./postgres";
 import { applyMigrations, resetAndSeed, type Db } from "./seed-base";
+
+// Quantities are numeric columns; hand them to the tests as numbers, like the app does.
+types.setTypeParser(1700, (value) => Number(value));
 
 const DB_PORT = 54329;
 const CONTROL_PORT = 54400;

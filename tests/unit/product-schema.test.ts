@@ -86,12 +86,21 @@ describe("productSchema", () => {
   });
 });
 
+describe("soldByWeight", () => {
+  it("is off unless asked for", () => {
+    expect(productSchema.parse({ ...valid }).soldByWeight).toBe(false);
+    expect(productSchema.parse({ ...valid, soldByWeight: true }).soldByWeight).toBe(true);
+  });
+});
+
 describe("openingQuantitySchema", () => {
-  it("treats empty as 0 and accepts whole numbers", () => {
+  it("treats empty as 0 and accepts whole numbers and up to 3 decimals (checked per product later)", () => {
     expect(openingQuantitySchema.parse("")).toBe(0);
     expect(openingQuantitySchema.parse("25")).toBe(25);
+    expect(openingQuantitySchema.parse("0.786")).toBe(0.786);
+    expect(openingQuantitySchema.parse("12.5")).toBe(12.5);
   });
-  it.each(["-1", "1.5", "abc", "12345678"])("rejects %j", (value) => {
+  it.each(["-1", "1.5555", "abc", "12345678", "1,5", ".5", "1."])("rejects %j", (value) => {
     expect(openingQuantitySchema.safeParse(value).success).toBe(false);
   });
 });

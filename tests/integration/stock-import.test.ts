@@ -12,10 +12,10 @@ beforeEach(async () => {
 
 let line = 1;
 const row = (patch: Partial<RawRow>): RawRow => ({ line: ++line, sku: "", barcode: "", type: "in", quantity: "1", note: "", ...patch });
-const stockOf = async (sku: string) => (await rows<{ s: number }>("select stock_quantity s from products where sku = $1", [sku]))[0].s;
+const stockOf = async (sku: string) => (await rows<{ s: number }>("select stock_quantity::float s from products where sku = $1", [sku]))[0].s;
 const movements = () =>
   rows<{ sku: string; reason: string; quantity_change: number; quantity_after: number; note: string | null; created_by: string }>(
-    `select p.sku, m.reason, m.quantity_change, m.quantity_after, m.note, m.created_by
+    `select p.sku, m.reason, m.quantity_change::float quantity_change, m.quantity_after::float quantity_after, m.note, m.created_by
      from stock_movements m join products p on p.id = m.product_id order by p.sku`,
   );
 
@@ -118,5 +118,21 @@ describe("applyImport", () => {
     await applyImport([row({ sku: "A", quantity: "1" })], actorId);
     expect(await movements()).toHaveLength(2);
     expect(await stockOf("A")).toBe(3);
+  });
+});
+
+describe("products sold by weight in a file", () => {
+  it("imports decimals for them and refuses decimals for the others, all or nothing", async () => {
+    await addProduct({ sku: "KG-1", stock: 2.5, soldByWeight: true });
+    await addProduct({ sku: "PC-1", stock: 5 });
+    const bad = await applyImport([row({ sku: "KG-1", quantity: "0.786" }), row({ sku: "PC-1", quantity: "1.5" })], actorId);
+    expect(bad.ok).toBe(false);
+    expect(await stockOf("KG-1")).toBe(2.5);
+
+    const good = await applyImport([row({ sku: "KG-1", quantity: "0.786" }), row({ sku: "PC-1", quantity: "2" })], actorId);
+    expect(good).toMatchObject({ ok: true, applied: 2 });
+    expect(await stockOf("KG-1")).toBe(3.286);
+    expect(await stockOf("PC-1")).toBe(7);
+    expect((await movements()).find((m) => m.sku === "KG-1")).toMatchObject({ quantity_change: 0.786, quantity_after: 3.286 });
   });
 });

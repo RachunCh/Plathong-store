@@ -54,6 +54,7 @@ export async function saveProduct(
     costPrice: canEditCost ? field(formData, "costPrice", 20) : "",
     lowStockThreshold: field(formData, "lowStockThreshold", 20),
     quantity: field(formData, "quantity", 20),
+    soldByWeight: formData.get("soldByWeight") === "on" ? "on" : "off",
     isActive: formData.get("isActive") === "on" ? "on" : "off",
   };
   for (const [key, value] of formData.entries()) {
@@ -68,6 +69,7 @@ export async function saveProduct(
     ...submitted,
     standardPrice: canEditPrices ? submitted.standardPrice : "1",
     costPrice: submitted.costPrice,
+    soldByWeight: submitted.soldByWeight === "on",
     isActive: submitted.isActive === "on",
   });
   if (!parsed.success) {
@@ -77,6 +79,8 @@ export async function saveProduct(
   const quantity = id ? null : openingQuantitySchema.safeParse(submitted.quantity);
   if (quantity && !quantity.success) {
     fieldErrors.quantity = text(lang, "invalid_quantity");
+  } else if (quantity?.success && !Number.isInteger(quantity.data) && submitted.soldByWeight !== "on") {
+    fieldErrors.quantity = text(lang, "whole_quantity_only");
   }
 
   const groupPrices = canEditPrices

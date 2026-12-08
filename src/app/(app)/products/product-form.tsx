@@ -6,6 +6,7 @@ import {
   CheckboxField,
   FormStatus,
   SelectField,
+  StatusToggle,
   SubmitButton,
   TextField,
 } from "@/components/form-controls";
@@ -29,6 +30,7 @@ export type ProductFormProduct = {
   costPrice?: number | null;
   stockQuantity: number;
   lowStockThreshold: number;
+  soldByWeight: boolean;
   isActive: boolean;
   imageUrl: string | null;
   groupPrices: Record<string, number>;
@@ -59,6 +61,9 @@ const text = {
     quantity: "จำนวนเริ่มต้น (Opening quantity)",
     stock: "สต็อกปัจจุบัน (Current stock)",
     active: "เปิดขายสินค้านี้ (Active)",
+    byWeight: "ขายตามน้ำหนัก (Sold by weight)",
+    byPiece: "ขายเป็นชิ้น (Sold by piece)",
+    infoWeight: "เปิดสำหรับสินค้าที่ชั่งขาย เช่น ราคาต่อกิโลกรัม จำนวนที่ขายและสต็อกใส่ทศนิยมได้ถึง 3 ตำแหน่ง เช่น 0.786 ราคาที่ตั้งคือราคาต่อหน่วยรวมภาษี (For products sold by weight, such as a price per kg: quantities and stock can have up to 3 decimals, e.g. 0.786. The price is per unit, tax included)",
     groupsTitle: "ราคาพิเศษตามกลุ่มลูกค้า (Special prices by group)",
     noGroups: "ยังไม่มีกลุ่มลูกค้า (No customer groups yet)",
     save: "บันทึก (Save)",
@@ -100,6 +105,9 @@ const text = {
     quantity: "初期数量 (Opening quantity)",
     stock: "現在の在庫 (Current stock)",
     active: "この商品を販売する (Active)",
+    byWeight: "計り売り (Sold by weight)",
+    byPiece: "個数売り (Sold by piece)",
+    infoWeight: "量り売りの商品（例：1kgあたりの価格）用です。販売数量と在庫は小数第3位まで入力できます（例：0.786）。価格は税込の単価です (For products sold by weight, such as a price per kg: quantities and stock can have up to 3 decimals, e.g. 0.786. The price is per unit, tax included)",
     groupsTitle: "顧客グループ別の特別価格 (Special prices by group)",
     noGroups: "顧客グループはまだありません (No customer groups yet)",
     save: "保存 (Save)",
@@ -326,11 +334,25 @@ export function ProductForm({
               name="quantity"
               label={t.quantity}
               info={t.infoQuantity}
-              inputMode="numeric"
+              inputMode="decimal"
               defaultValue={v("quantity", "0")}
               error={state.fieldErrors.quantity}
             />
           )}
+          <div className="flex items-end pb-1.5">
+            <StatusToggle
+              name="soldByWeight"
+              labels={{ active: t.byWeight, inactive: t.byPiece }}
+              info={t.infoWeight}
+              defaultChecked={
+                state.values.soldByWeight !== undefined
+                  ? state.values.soldByWeight === "on"
+                  : product
+                    ? product.soldByWeight
+                    : false
+              }
+            />
+          </div>
           <div className="flex items-end pb-2">
             <CheckboxField
               name="isActive"

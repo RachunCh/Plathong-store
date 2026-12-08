@@ -163,6 +163,25 @@ test.describe("importing stock from a file", () => {
     expect((await sql<{ n: number }>("select count(*)::int n from stock_movements"))[0].n).toBe(3000);
   });
 
+  test("decimals are accepted for products sold by weight and refused for the others", async ({ page }) => {
+    await addProduct({ sku: "KG-1", stock: 2.5, soldByWeight: true });
+    await addProduct({ sku: "PC-1", stock: 5 });
+    await loginAs(page, "admin");
+    await openImport(page);
+    await choose(page, "w.csv", "SKU,Type,Quantity,Note\nKG-1,in,0.786,\nPC-1,in,1.5,");
+    await check(page);
+    await expect(page.getByRole("row", { name: /PC-1/ })).toContainText("isn't sold by weight");
+    await expect(page.getByRole("row", { name: /KG-1/ })).toContainText("2.5 → 3.286");
+    await expect(button(page, "Confirm import")).toHaveCount(0);
+
+    await choose(page, "w2.csv", "SKU,Type,Quantity,Note\nKG-1,in,0.786,\nPC-1,in,2,");
+    await check(page);
+    await button(page, "Confirm import").click();
+    await expect(page.getByRole("status").filter({ hasText: "Imported 2 rows" })).toBeVisible();
+    expect(await stockOf("KG-1")).toBe(3.286);
+    expect(await stockOf("PC-1")).toBe(7);
+  });
+
   test("a file that can't be used gets a clear message", async ({ page }) => {
     await loginAs(page, "admin");
     await openImport(page);
