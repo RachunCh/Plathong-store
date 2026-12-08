@@ -35,6 +35,10 @@ export const sales = pgTable(
     // e.g. 2026-000123
     receiptNumber: text("receipt_number").notNull().unique(),
     status: text("status").notNull().default("completed"),
+    // Made by the register for each attempt to pay. Sending the same request twice (a
+    // double click, a retry after a bad connection) finds the sale that already exists
+    // instead of making another.
+    requestId: uuid("request_id").unique(),
 
     // Optional: a walk-in guest has no customer. The name and group are copied so the
     // receipt still reads the same if the customer is renamed later.

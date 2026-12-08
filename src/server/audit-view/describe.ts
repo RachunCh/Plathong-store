@@ -25,6 +25,8 @@ const ACTIONS: Record<string, Label> = {
   "customer_group.create": { th: "เพิ่มกลุ่มลูกค้า", ja: "顧客グループを追加", en: "Added a customer group" },
   "customer_group.rename": { th: "เปลี่ยนชื่อกลุ่มลูกค้า", ja: "顧客グループ名を変更", en: "Renamed a customer group" },
   "customer_group.delete": { th: "ลบกลุ่มลูกค้า", ja: "顧客グループを削除", en: "Deleted a customer group" },
+  "sale.create": { th: "ขายสินค้า", ja: "販売", en: "Made a sale" },
+  "sale.cancel": { th: "ยกเลิกการขาย", ja: "販売を取り消し", en: "Cancelled a sale" },
   "category.create": { th: "เพิ่มหมวดหมู่", ja: "カテゴリを追加", en: "Added a category" },
   "category.update": { th: "แก้ไขหมวดหมู่", ja: "カテゴリを編集", en: "Edited a category" },
   "category.reorder": { th: "จัดลำดับหมวดหมู่", ja: "カテゴリを並べ替え", en: "Reordered categories" },
@@ -58,6 +60,11 @@ const FIELDS: Record<string, Label> = {
   lowStockThreshold: { th: "แจ้งเตือนเมื่อเหลือ", ja: "通知数量", en: "Low-stock alert at" },
   openingStock: { th: "จำนวนเริ่มต้น", ja: "初期在庫", en: "Opening quantity" },
   change: { th: "เปลี่ยนแปลง", ja: "増減", en: "Change" },
+  receiptNumber: { th: "เลขที่ใบเสร็จ", ja: "レシート番号", en: "Receipt no." },
+  total: { th: "ยอดรวม", ja: "合計", en: "Total" },
+  discountAmount: { th: "ส่วนลด", ja: "割引", en: "Discount" },
+  paymentMethod: { th: "ชำระโดย", ja: "支払方法", en: "Payment" },
+  lines: { th: "จำนวนรายการ", ja: "明細数", en: "Lines" },
   note: { th: "หมายเหตุ", ja: "メモ", en: "Note" },
   sortOrder: { th: "ลำดับ", ja: "並び順", en: "Order" },
   order: { th: "ลำดับ", ja: "並び順", en: "Order" },
@@ -79,7 +86,7 @@ export function actionLabel(action: string, lang: Lang): string {
 
 const SECRET_KEY = /pass|token|secret|hash|otp|key/i;
 const COST_KEYS = new Set(["costPrice"]);
-const SHOWN_AS_SUBJECT = ["sku", "name", "nameTh", "displayName", "email", "fileName"] as const;
+const SHOWN_AS_SUBJECT = ["receiptNumber", "sku", "name", "nameTh", "displayName", "email", "fileName"] as const;
 
 export type Change = { field: string; from: string | null; to: string | null };
 

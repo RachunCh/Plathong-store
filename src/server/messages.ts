@@ -311,6 +311,81 @@ export const MESSAGES = {
     ja: "現在の在庫と同じため、この行はスキップされます",
     en: "Same as the current stock; this row is skipped",
   },
+  sale_empty_cart: {
+    th: "ยังไม่มีสินค้าในตะกร้า",
+    ja: "カートに商品がありません",
+    en: "The cart is empty",
+  },
+  sale_too_many_lines: {
+    th: "รายการสินค้ามากเกินไปในบิลเดียว",
+    ja: "1回の販売の商品数が多すぎます",
+    en: "Too many different products in one sale",
+  },
+  sale_invalid_quantity: {
+    th: "จำนวนไม่ถูกต้อง (มากกว่า 0 ทศนิยมได้ไม่เกิน 3 ตำแหน่ง)",
+    ja: "数量が正しくありません（0より大きく、小数は3桁まで）",
+    en: "Invalid quantity (above 0, up to 3 decimals)",
+  },
+  sale_invalid_price: {
+    th: "ราคาสินค้าไม่ถูกต้อง กรุณาตรวจสอบสินค้า",
+    ja: "商品の価格が正しくありません。商品を確認してください",
+    en: "A product has an invalid price; check the product",
+  },
+  sale_too_large: {
+    th: "ยอดขายสูงเกินกำหนด",
+    ja: "販売金額が上限を超えています",
+    en: "The sale is above the allowed amount",
+  },
+  sale_invalid_discount: {
+    th: "ส่วนลดไม่ถูกต้อง (จำนวนเต็ม เปอร์เซ็นต์ 1-100)",
+    ja: "割引が正しくありません（整数、割合は1〜100）",
+    en: "Invalid discount (whole number; percent 1-100)",
+  },
+  sale_discount_too_large: {
+    th: "ส่วนลดมากกว่ายอดรวม",
+    ja: "割引額が合計を超えています",
+    en: "The discount is more than the total",
+  },
+  sale_product_missing: {
+    th: "ไม่พบสินค้าในตะกร้า (อาจถูกลบไปแล้ว) กรุณาเอาออกจากตะกร้า",
+    ja: "カートの商品が見つかりません。カートから外してください",
+    en: "A product in the cart no longer exists; remove it from the cart",
+  },
+  sale_product_inactive: {
+    th: "สินค้าในตะกร้าถูกปิดขายแล้ว กรุณาเอาออกจากตะกร้า",
+    ja: "カートの商品は販売停止中です。カートから外してください",
+    en: "A product in the cart is no longer for sale; remove it from the cart",
+  },
+  sale_out_of_stock: {
+    th: "สต็อกไม่พอ ไม่ได้บันทึกการขาย (จำนวนที่เหลือแสดงด้านล่าง)",
+    ja: "在庫が足りないため、販売を保存しませんでした（残数は下記）",
+    en: "Not enough stock, so the sale was not saved (what is left is shown below)",
+  },
+  sale_whole_quantity_only: {
+    th: "สินค้านี้ไม่ได้ขายตามน้ำหนัก จำนวนต้องเป็นเลขจำนวนเต็ม",
+    ja: "この商品は計り売りではないため、数量は整数にしてください",
+    en: "This product isn't sold by weight, so the quantity must be a whole number",
+  },
+  sale_customer_missing: {
+    th: "ไม่พบลูกค้าที่เลือก",
+    ja: "選択した顧客が見つかりません",
+    en: "The selected customer was not found",
+  },
+  sale_customer_inactive: {
+    th: "ลูกค้าที่เลือกถูกปิดใช้งานแล้ว",
+    ja: "選択した顧客は無効になっています",
+    en: "The selected customer is inactive",
+  },
+  sale_cash_too_low: {
+    th: "เงินที่รับมาน้อยกว่ายอดที่ต้องชำระ",
+    ja: "受け取った金額が合計より少ないです",
+    en: "The cash received is less than the total",
+  },
+  sale_invalid_request: {
+    th: "ข้อมูลการขายไม่ถูกต้อง กรุณาโหลดหน้าใหม่แล้วลองอีกครั้ง",
+    ja: "販売データが正しくありません。ページを再読み込みしてもう一度お試しください",
+    en: "The sale data is not valid; reload the page and try again",
+  },
   saved: { th: "บันทึกแล้ว", ja: "保存しました", en: "Saved" },
   deleted: { th: "ลบแล้ว", ja: "削除しました", en: "Deleted" },
   unexpected: {
