@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { writeAuditLog } from "@/server/audit";
 import { loadUserAccess } from "./access";
-import { getCurrentUser } from "./session";
 
 export type LoginState = { message: string; email?: string };
 
@@ -61,29 +60,12 @@ export async function login(
     return invalidLogin(email, lang);
   }
 
-  await writeAuditLog({
-    actorId: access.id,
-    action: "auth.login",
-    entityType: "user",
-    entityId: access.id,
-  });
-
+  // Successful sign-ins and sign-outs are deliberately not written to the audit log.
   redirect("/dashboard");
 }
 
 export async function logout() {
-  const user = await getCurrentUser();
   const supabase = await createSupabaseServerClient();
   await supabase.auth.signOut();
-
-  if (user) {
-    await writeAuditLog({
-      actorId: user.id,
-      action: "auth.logout",
-      entityType: "user",
-      entityId: user.id,
-    });
-  }
-
   redirect("/login");
 }

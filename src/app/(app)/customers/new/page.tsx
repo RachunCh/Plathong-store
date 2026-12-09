@@ -16,7 +16,7 @@ const noGroups = {
 export default async function NewCustomerPage() {
   const user = await requireUser();
   const lang = user.preferredLanguage;
-  if (!hasPermission(user, "customer.manage")) return <NoAccess lang={lang} />;
+  if (!hasPermission(user, "customer.create")) return <NoAccess lang={lang} />;
 
   const groups = await listGroupOptions();
   if (groups.length === 0) {

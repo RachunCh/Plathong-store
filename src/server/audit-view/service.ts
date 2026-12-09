@@ -1,9 +1,9 @@
 import "server-only";
 
-import { and, asc, desc, eq, isNull, like, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, like, notInArray, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { auditLogs, userProfiles } from "@/db/schema";
-import { AREAS, type AuditFilter } from "./filter";
+import { AREAS, HIDDEN_ACTIONS, type AuditFilter } from "./filter";
 
 export const AUDIT_PAGE_SIZE = 30;
 
@@ -26,7 +26,7 @@ const escapeLike = (value: string) => value.replace(/[\\%_]/g, (char) => `\\${ch
 // One page of the log, newest first. It asks for one row more than a page to know
 // whether there is another page (counting a log this long on every scroll is wasteful).
 export async function listAuditLog(filter: AuditFilter) {
-  const conditions: SQL[] = [];
+  const conditions: SQL[] = [notInArray(auditLogs.action, HIDDEN_ACTIONS)];
   if (filter.area) conditions.push(like(auditLogs.action, `${AREAS[filter.area]}%`));
   if (filter.actor === "none") conditions.push(isNull(auditLogs.actorId));
   else if (filter.actor) conditions.push(eq(auditLogs.actorId, filter.actor));

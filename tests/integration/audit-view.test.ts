@@ -46,10 +46,10 @@ describe("listAuditLog", () => {
     await log({ action: "customer.create" });
     await log({ action: "customer_group.create" });
     await log({ action: "product.create" });
-    await log({ action: "auth.login" });
+    await log({ action: "auth.login_denied" });
     expect(await actions({ area: "customer" })).toEqual(["customer.create"]);
     expect(await actions({ area: "customer_group" })).toEqual(["customer_group.create"]);
-    expect(await actions({ area: "auth" })).toEqual(["auth.login"]);
+    expect(await actions({ area: "auth" })).toEqual(["auth.login_denied"]);
     expect((await actions()).length).toBe(4);
   });
 
@@ -143,5 +143,13 @@ describe("the log can't be changed", () => {
     await log({ action: "product.create" });
     await expect(rows("update audit_logs set action = 'x'")).rejects.toThrow();
     await expect(rows("delete from audit_logs")).rejects.toThrow();
+  });
+
+  it("leaves out successful sign-ins and sign-outs written before they were switched off", async () => {
+    await log({ action: "auth.login" });
+    await log({ action: "auth.logout" });
+    await log({ action: "auth.login_failed" });
+    expect(await actions()).toEqual(["auth.login_failed"]);
+    expect(await actions({ area: "auth" })).toEqual(["auth.login_failed"]);
   });
 });

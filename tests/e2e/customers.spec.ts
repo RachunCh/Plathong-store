@@ -237,16 +237,33 @@ test.describe("finding customers", () => {
 });
 
 test.describe("permissions", () => {
-  test("Staff can add and edit customers (they serve them at the register)", async ({ page }) => {
-    await addGroup("Retail");
+  test("Staff can edit customers but not add them; Admin can add", async ({ page }) => {
+    const group = await addGroup("Retail");
+    const id = await addCustomer({ name: "Existing", groupId: group });
     await loginAs(page, "staff");
+    await page.goto("/customers");
+    await expect(page.getByRole("link", { name: /\(Edit\)/ })).toBeVisible();
+    await expect(link(page, "Add customer")).toHaveCount(0);
+    await page.goto("/customers/new");
+    await expect(page.getByText("You don't have access to this page")).toBeVisible();
+    await expect(page.locator('input[name="name"]:visible')).toHaveCount(0);
+    expect(await customerRows()).toHaveLength(1);
+
+    await page.goto(`/customers/${id}`);
+    await fill(page, { name: "Renamed by staff", address: "千葉県市原市" });
+    await button(page, "Save").click();
+    await expect(page).toHaveURL(/saved=updated/);
+    expect((await customerRows())[0]).toMatchObject({ name: "Renamed by staff" });
+
+    await page.context().clearCookies();
+    await loginAs(page, "admin");
     await page.goto("/customers");
     await expect(link(page, "Add customer")).toBeVisible();
     await page.goto("/customers/new");
-    await fill(page, { name: "Walk-in" });
+    await fill(page, { name: "Added by admin" });
     await button(page, "Add customer").click();
     await expect(page).toHaveURL(/saved=created/);
-    expect(await customerRows()).toHaveLength(1);
+    expect(await customerRows()).toHaveLength(2);
   });
 
   test("an unknown or malformed customer id is a not-found page", async ({ page }) => {

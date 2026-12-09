@@ -5,10 +5,8 @@ type Label = { th: string; ja: string; en: string };
 // What each recorded action means, in plain words. An action not listed here (a new
 // feature, say) still shows, under its code.
 const ACTIONS: Record<string, Label> = {
-  "auth.login": { th: "เข้าสู่ระบบ", ja: "ログイン", en: "Signed in" },
   "auth.login_failed": { th: "เข้าสู่ระบบไม่สำเร็จ", ja: "ログイン失敗", en: "Failed sign-in" },
   "auth.login_denied": { th: "ปฏิเสธการเข้าสู่ระบบ", ja: "ログイン拒否", en: "Sign-in denied" },
-  "auth.logout": { th: "ออกจากระบบ", ja: "ログアウト", en: "Signed out" },
   "auth.password_change": { th: "เปลี่ยนรหัสผ่าน", ja: "パスワード変更", en: "Changed password" },
   "auth.password_reset": { th: "ตั้งรหัสผ่านใหม่", ja: "パスワード再設定", en: "Set a new password" },
   "auth.password_reset_requested": { th: "ขอลิงก์ตั้งรหัสผ่าน", ja: "再設定リンクを請求", en: "Asked for a password link" },

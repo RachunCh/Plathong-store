@@ -14,6 +14,7 @@ export const PERMISSIONS = [
   { code: "inventory.adjust", module: "inventory", nameTh: "ปรับปรุงสต็อก", nameJa: "在庫の調整" },
   { code: "customer.view", module: "customer", nameTh: "ดูลูกค้า", nameJa: "顧客の閲覧" },
   { code: "customer.manage", module: "customer", nameTh: "จัดการลูกค้า (รวมการกำหนดกลุ่ม)", nameJa: "顧客の管理（グループ割り当て含む）" },
+  { code: "customer.create", module: "customer", nameTh: "เพิ่มลูกค้าใหม่", nameJa: "顧客の新規登録" },
   { code: "customer_group.manage", module: "customer", nameTh: "จัดการกลุ่มลูกค้า", nameJa: "顧客グループの管理" },
   { code: "sale.create", module: "sale", nameTh: "สร้างรายการขาย", nameJa: "販売の作成" },
   { code: "sale.view", module: "sale", nameTh: "ดูรายการขายและใบเสร็จทั้งหมด", nameJa: "すべての販売・レシートの閲覧" },

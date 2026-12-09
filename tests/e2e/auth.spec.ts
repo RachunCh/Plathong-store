@@ -42,7 +42,7 @@ test.describe("signing in", () => {
     expect(await attempt("gone@x.test", PASSWORD)).toBe(wrong);
   });
 
-  test("a failed login is written to the audit log and a successful one too", async ({ page }) => {
+  test("a failed login is written to the audit log; a successful one is not", async ({ page }) => {
     const user = await addUser({ email: "staff@x.test" });
     await page.goto("/login");
     await page.locator("#email").fill(user.email);
@@ -51,7 +51,7 @@ test.describe("signing in", () => {
     await expect(page.getByText(/Incorrect email or password/)).toBeVisible();
     await login(page, user.email, user.password);
     const actions = (await sql<{ action: string }>("select action from audit_logs order by created_at")).map((r) => r.action);
-    expect(actions).toEqual(["auth.login_failed", "auth.login"]);
+    expect(actions).toEqual(["auth.login_failed"]);
   });
 
   test("logging out ends the session", async ({ page }) => {
@@ -60,7 +60,7 @@ test.describe("signing in", () => {
     await expect(page).toHaveURL(/\/login/);
     await page.goto("/dashboard");
     await expect(page).toHaveURL(/\/login/);
-    expect((await sql<{ action: string }>("select action from audit_logs where action = 'auth.logout'")).length).toBe(1);
+    expect((await sql<{ action: string }>("select action from audit_logs where action in ('auth.login', 'auth.logout')")).length).toBe(0);
   });
 
   test("the language toggle switches the login page between Thai and Japanese @mobile", async ({ page }) => {

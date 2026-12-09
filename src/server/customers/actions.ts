@@ -19,12 +19,13 @@ export async function saveCustomer(
   _previousState: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const { user, denied } = await guard("customer.manage");
-  if (denied) return denied;
-  const lang = user.preferredLanguage;
-
   const idValue = formData.get("id");
   const id = typeof idValue === "string" && idValue ? idValue : null;
+
+  // Anyone with customer.manage edits; only Owner and Admin (customer.create) add new ones.
+  const { user, denied } = await guard(id ? "customer.manage" : "customer.create");
+  if (denied) return denied;
+  const lang = user.preferredLanguage;
   if (id && !z.uuid().safeParse(id).success) {
     return errorState(lang, "not_found");
   }

@@ -17,7 +17,7 @@ async function scrollUntil(page: Page, count: number) {
 }
 
 test.describe("what the log records", () => {
-  test("sign-ins, failed sign-ins and a product being added show up, newest first", async ({ page, browser }) => {
+  test("a failed sign-in and a product being added show up, newest first; successful sign-ins do not", async ({ page, browser }) => {
     // A failed sign-in by someone who is not signed in (the typed password must never appear).
     const stranger = await (await browser.newContext()).newPage();
     await stranger.goto("/login");
@@ -39,9 +39,9 @@ test.describe("what the log records", () => {
     await expect(rows(page).first()).toBeVisible();
     const texts = await rows(page).locator("td:nth-child(3) p.font-semibold").allInnerTexts();
     expect(texts.map((t) => t.replace(/.*\(|\)$/g, ""))).toEqual(
-      expect.arrayContaining(["Added a product", "Signed in", "Failed sign-in"]),
+      expect.arrayContaining(["Added a product", "Failed sign-in"]),
     );
-    expect(texts.findIndex((t) => t.includes("Added a product"))).toBeLessThan(texts.findIndex((t) => t.includes("Signed in")));
+    expect(texts.some((t) => t.includes("Signed in") || t.includes("Signed out"))).toBe(false);
 
     await expect(row(page, "Added a product")).toContainText("AUD-1");
     await expect(row(page, "Added a product")).toContainText("Somchai Admin");

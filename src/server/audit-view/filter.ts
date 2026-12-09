@@ -13,6 +13,10 @@ export const AREAS = {
   user: "user.",
 } as const;
 
+// Successful sign-ins and sign-outs are no longer recorded. Entries written before that
+// stay in the table (the log can't be edited) but are left out of the screen.
+export const HIDDEN_ACTIONS = ["auth.login", "auth.logout"];
+
 export type Area = keyof typeof AREAS;
 
 export type AuditListParams = { q: string; area: string; actor: string; from: string; to: string };

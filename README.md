@@ -98,7 +98,8 @@ Real authorization happens in `src/server/auth`: `requireUser()` and
 `requirePermission(code)` verify the session with Supabase and load the active
 profile and permissions from the database. Call them at the start of every
 Server Action, Route Handler, and data query; hiding a button is not an access
-check. Login, failed login, and logout are written to `audit_logs`.
+check. Failed and denied logins are written to `audit_logs`; successful logins and logouts are
+not (by the owner's choice).
 
 ### Forgot password
 
@@ -228,7 +229,7 @@ Still to build: cancelling a sale.
 ## Audit log
 
 The **Audit Log** screen (`/audit`, needs `audit.view`: Owner and Admin) is a read-only
-list of everything recorded by `writeAuditLog`: sign-ins and failed sign-ins, product,
+list of everything recorded by `writeAuditLog`: failed sign-ins, product,
 price, cost, stock, customer, category, tax rate and user changes. Newest first with
 infinite scroll; filter by area, person, date (Japan days) and search text (SKU, email,
 name ...). **Details** opens the before/after values, IP address and device. Entries can't
@@ -243,7 +244,8 @@ cost price only to people with `product.cost.view`. Every new action written wit
 ignores case, spaces, hyphens, and full-width digits). Each customer belongs to
 one customer group, which decides the special prices they get. Phone is optional
 and unique, stored without spaces or hyphens. Customers are deactivated, never
-deleted. Creating and editing needs `customer.manage` (Owner, Admin and Staff);
+deleted. Editing needs `customer.manage` (Owner, Admin and Staff); adding a new customer needs
+`customer.create` (Owner and Admin only; run `npm run db:seed` on a live database to add it);
 viewing needs `customer.view`. Creating, editing, and changing a customer's group are written to
 the audit log (a group change as its own `customer.group_change` entry).
 

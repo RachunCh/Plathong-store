@@ -79,6 +79,7 @@ export default async function CustomersPage({
 
   const t = text[lang];
   const canEdit = hasPermission(user, "customer.manage");
+  const canCreate = hasPermission(user, "customer.create");
   const [{ rows, total }, groups] = await Promise.all([
     listCustomers(filter),
     listGroupOptions(),
@@ -119,7 +120,7 @@ export default async function CustomersPage({
         </div>
         <div className="flex flex-wrap gap-2 pb-1.5">
           <button type="submit" className={buttonClasses("search")}>{t.filter}</button>
-          {canEdit ? (
+          {canCreate ? (
             <Link href="/customers/new" className={buttonClasses("success")}>{t.add}</Link>
           ) : null}
         </div>
