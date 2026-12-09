@@ -58,6 +58,7 @@ export const ROLES = [
       "customer.view",
       "customer.manage",
       "sale.create",
+      "sale.view",
     ],
   },
 ] as const satisfies readonly {

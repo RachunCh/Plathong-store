@@ -205,16 +205,25 @@ filled in later (the database allows exactly those changes on a delivery).
 what to collect on delivery, carrier). Both print from the browser (the menu and buttons are
 left off the paper), are in Japanese because they are for the customer, show ※ on 8% items,
 the amount before tax and the tax per rate, and the store's registered number (T-number).
-Anyone who can sell (`sale.create`) can open the papers of any sale, to reprint one for a
-customer; `sale.view` (Owner and Admin; `npm run db:seed` adds it) is for people who only look.
+Anyone who can sell (`sale.create`) or has `sale.view` can open the papers of any sale, to
+reprint one for a customer.
 
 **Store details** (`/settings`, Owner only, `settings.manage`, migration 0015): company name
 (Japanese and English), postal code, address, phone, email and T-number. The migration writes
 the owner's confirmed values, so nothing needs seeding. Receipts read them from the database;
 an empty T-number leaves that line off the paper. Changes are audited (before and after).
 
-Still to build: the sales list (where shipping status and tracking are updated) and cancelling
-a sale.
+**Sales list** (`/sales`, needs `sale.view`: Owner, Admin and Staff; **run `npm run db:seed`
+once on a live database** so the permission exists and the menu entry appears): every sale,
+newest first with infinite scroll. The search box suggests while typing (receipt number,
+customer or recipient name, tracking number); filter by day (Japan time), payment, pickup /
+delivery / delivery status and completed / cancelled. **Open** shows the receipt; for a
+delivery, **Shipping** (`/sales/<id>/shipping`, needs `sale.create`) sets the carrier, tracking
+number and status (preparing, shipped, delivered). The shipped and delivered times are kept,
+and a wrong click can be corrected backwards. Each change is audited (`sale.shipping_update`).
+Pickups and cancelled sales have no shipping page.
+
+Still to build: cancelling a sale.
 
 ## Audit log
 

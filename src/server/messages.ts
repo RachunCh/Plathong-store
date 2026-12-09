@@ -411,6 +411,26 @@ export const MESSAGES = {
     ja: "配送料金に必要な有効な税率10%がありません。税率の画面を確認してください",
     en: "No active 10% tax rate for the delivery charges; check the Tax Rates screen",
   },
+  invalid_tracking_number: {
+    th: "เลขพัสดุไม่ถูกต้อง ใช้ตัวอักษรอังกฤษ ตัวเลข และขีดกลางได้ไม่เกิน 40 ตัว",
+    ja: "お問い合わせ番号が正しくありません。英数字とハイフンのみ、40文字までです",
+    en: "Invalid tracking number: letters, digits and hyphens only, up to 40 characters",
+  },
+  invalid_shipping_status: {
+    th: "สถานะการจัดส่งไม่ถูกต้อง",
+    ja: "配送状況が正しくありません",
+    en: "Invalid delivery status",
+  },
+  sale_not_delivery: {
+    th: "การขายนี้เป็นการรับที่ร้าน ไม่มีข้อมูลการจัดส่ง",
+    ja: "この販売は店頭受取のため、配送情報はありません",
+    en: "This sale is a store pickup; it has no shipping details",
+  },
+  sale_already_cancelled: {
+    th: "การขายนี้ถูกยกเลิกแล้ว แก้ไขไม่ได้",
+    ja: "この販売は取り消し済みのため、変更できません",
+    en: "This sale is cancelled and can't be changed",
+  },
   sale_invalid_request: {
     th: "ข้อมูลการขายไม่ถูกต้อง กรุณาโหลดหน้าใหม่แล้วลองอีกครั้ง",
     ja: "販売データが正しくありません。ページを再読み込みしてもう一度お試しください",

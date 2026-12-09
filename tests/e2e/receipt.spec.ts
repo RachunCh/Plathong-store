@@ -204,7 +204,7 @@ test.describe("who can see a receipt", () => {
     await stock();
     await loginAs(page, "staff");
     const id = await sellCash(page);
-    await sql("delete from role_permissions where role_id = (select id from roles where code = 'staff') and permission_id = (select id from permissions where code = 'sale.create')");
+    await sql("delete from role_permissions where role_id = (select id from roles where code = 'staff') and permission_id in (select id from permissions where code in ('sale.create', 'sale.view'))");
     await page.goto(`/sales/${id}`);
     await expect(page.getByText("You don't have access to this page")).toBeVisible();
     await expect(page.getByTestId("receipt")).toHaveCount(0);

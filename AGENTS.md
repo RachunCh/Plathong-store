@@ -143,6 +143,9 @@ form never shows old values.
   T-number come from `store_settings` (`getStoreDetails`), never from code. Anything that hides
   on paper uses `print:hidden`. `getReceipt(id)` returns only printed fields; anyone with
   `sale.create` or `sale.view` can open any sale.
+- **Sales list** (`/sales`, `src/server/sales/list.ts`): `sale.view` to look, `sale.create` to
+  change shipping. Filters go through `parseSaleFilter`; the search suggests via
+  `/api/sales/suggest`. Only list fields are returned (no phone or address).
 - **Register (POS):** the browser never decides money. `/pos` sends product ids and
   quantities only; `quoteCart` (display) and `checkoutSale` (pay) both read prices through
   `src/server/sales/cart.ts`. A search box that takes scanner input must empty itself on

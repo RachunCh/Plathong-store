@@ -44,6 +44,19 @@ const NAV: NavDefinition[] = [
     },
   },
   {
+    href: "/sales",
+    th: "รายการขาย",
+    ja: "販売履歴",
+    en: "Sales",
+    permission: "sale.view",
+    available: true,
+    info: {
+      th: "ประวัติการขายทั้งหมด ค้นหาด้วยเลขที่ใบเสร็จ ชื่อลูกค้า หรือเลขพัสดุ กรองตามวันที่ (เวลาญี่ปุ่น) วิธีชำระ และสถานะการจัดส่ง เปิดใบเสร็จหรือใบส่งของเพื่อพิมพ์ซ้ำ และอัปเดตเลขพัสดุและสถานะของงานจัดส่งได้ที่นี่",
+      ja: "すべての販売履歴です。レシート番号・顧客名・お問い合わせ番号で検索し、日付（日本時間）・支払方法・配送状況で絞り込めます。レシートや納品書の再印刷、配送のお問い合わせ番号と状況の更新もここから行います。",
+      en: "Every sale. Search by receipt number, customer name or tracking number; filter by date (Japan time), payment and delivery status. Reopen a receipt or delivery note to print it again, and update the tracking number and status of deliveries here.",
+    },
+  },
+  {
     href: "/products",
     th: "สินค้า",
     ja: "商品",

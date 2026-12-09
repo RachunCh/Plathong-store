@@ -17,12 +17,16 @@ const text = {
     receipt: "ใบเสร็จ (Receipt)",
     note: "ใบส่งของ A4 (Delivery note)",
     register: "กลับหน้าขาย (Register)",
+    shipping: "จัดส่ง (Shipping)",
+    list: "รายการขาย (Sales)",
   },
   ja: {
     print: "印刷 (Print)",
     receipt: "レシート (Receipt)",
     note: "納品書 A4 (Delivery note)",
     register: "レジに戻る (Register)",
+    shipping: "配送 (Shipping)",
+    list: "販売履歴 (Sales)",
   },
 } as const;
 
@@ -36,7 +40,8 @@ export default async function SalePage({
   const user = await requireUser();
   const lang = user.preferredLanguage;
   // Cashiers open any sale (to reprint a receipt for a customer); `sale.view` is for people who don't sell.
-  if (!hasPermission(user, "sale.create") && !hasPermission(user, "sale.view")) return <NoAccess lang={lang} />;
+  const canViewAll = hasPermission(user, "sale.view");
+  if (!hasPermission(user, "sale.create") && !canViewAll) return <NoAccess lang={lang} />;
 
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
@@ -72,6 +77,10 @@ export default async function SalePage({
             </Link>
           </>
         ) : null}
+        {sale.delivery && sale.status === "completed" && hasPermission(user, "sale.create") ? (
+          <Link href={`/sales/${sale.id}/shipping`} className={buttonClasses("search")}>{t.shipping}</Link>
+        ) : null}
+        {canViewAll ? <Link href="/sales" className={buttonClasses("neutral")}>{t.list}</Link> : null}
         {hasPermission(user, "sale.create") ? (
           <Link href="/pos" className={buttonClasses("neutral")}>{t.register}</Link>
         ) : null}
