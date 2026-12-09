@@ -115,6 +115,7 @@ export async function checkoutSale(request: unknown): Promise<CheckoutResponse> 
         carrier: input.fulfillment.type === "delivery" ? input.fulfillment.carrier : null,
         fees: input.fees.map((fee) => fee.code).join(",") || null,
         lines: input.lines.length,
+        weights: result.weights,
         customerId: input.customerId,
       },
     });

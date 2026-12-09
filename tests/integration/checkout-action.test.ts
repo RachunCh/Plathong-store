@@ -59,6 +59,18 @@ describe("checkoutSale", () => {
     expect(log.entity_id).toBe(result.status === "ok" ? result.saleId : "");
   });
 
+  it("the weights a cashier entered for products sold by weight are written to the audit log", async () => {
+    await signIn(["sale.create"]);
+    const veg = await addProduct({ sku: "VEG", price: 200, stock: 10, soldByWeight: true });
+    const bag = await addProduct({ sku: "BAG", price: 110, stock: 10 });
+    await checkoutSale(request([{ productId: veg, quantity: 0.955 }, { productId: bag, quantity: 2 }]));
+    const [log] = await rows<{ after_data: { weights: string | null } }>("select after_data from audit_logs where action = 'sale.create'");
+    expect(log.after_data.weights).toBe("VEG:0.955");
+    await checkoutSale(request([{ productId: bag, quantity: 1 }]));
+    const logs = await rows<{ after_data: { weights: string | null } }>("select after_data from audit_logs where action = 'sale.create' order by created_at desc");
+    expect(logs[0].after_data.weights).toBeNull();
+  });
+
   it("people without the sale permission can't sell, and nothing changes", async () => {
     await signIn(["product.view"]);
     const id = await addProduct({ stock: 4 });

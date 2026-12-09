@@ -76,6 +76,7 @@ const FIELDS: Record<string, Label> = {
   discountAmount: { th: "ส่วนลด", ja: "割引", en: "Discount" },
   paymentMethod: { th: "ชำระโดย", ja: "支払方法", en: "Payment" },
   lines: { th: "จำนวนรายการ", ja: "明細数", en: "Lines" },
+  weights: { th: "น้ำหนักที่ชั่ง (กก.)", ja: "計量した重さ (kg)", en: "Weights (kg)" },
   note: { th: "หมายเหตุ", ja: "メモ", en: "Note" },
   sortOrder: { th: "ลำดับ", ja: "並び順", en: "Order" },
   order: { th: "ลำดับ", ja: "並び順", en: "Order" },

@@ -149,7 +149,7 @@ test.describe("the receipt", () => {
     await expect(page.getByTestId("receipt-number")).toBeVisible();
     const id = (await sql<{ id: string }>("select id from sales"))[0].id;
     await page.goto(`/sales/${id}`);
-    await expect(page.getByTestId("receipt-lines")).toContainText("0.786 × ¥1,200");
+    await expect(page.getByTestId("receipt-lines")).toContainText("0.786 kg × ¥1,200/kg");
     await expect(page.getByTestId("receipt-lines")).toContainText("¥943"); // 1,200 x 0.786 = 943.2
     await expect(page.getByTestId("payment")).toContainText("銀行振込");
   });

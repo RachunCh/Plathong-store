@@ -334,3 +334,23 @@ describe("sending the same payment twice", () => {
     expect(await buy([[id, 1]], { requestId })).toMatchObject({ ok: true, replayed: false });
   });
 });
+
+describe("products sold by weight", () => {
+  it("the line keeps that it was a weight (kg) and the price is the price per kg times the weight", async () => {
+    const veg = await addProduct({ sku: "VEG", price: 200, stock: 10, taxPercentage: 8, soldByWeight: true });
+    const bag = await addProduct({ sku: "BAG", price: 110, stock: 10, taxPercentage: 10 });
+    const result = await buy([[veg, 0.435], [bag, 1]]);
+    expect(result).toMatchObject({ ok: true, subtotal: 197, total: 197, weights: "VEG:0.435" });
+    const items = await rows("select sku, quantity::float q, sold_by_weight w, unit_price, line_total from sale_items order by position");
+    expect(items).toEqual([
+      { sku: "VEG", q: 0.435, w: true, unit_price: 200, line_total: 87 },
+      { sku: "BAG", q: 1, w: false, unit_price: 110, line_total: 110 },
+    ]);
+    expect(await stockOf(veg)).toBeCloseTo(9.565, 3);
+  });
+
+  it("no weights are reported when nothing was sold by weight", async () => {
+    const bag = await addProduct({ price: 110, stock: 10 });
+    expect(await buy([[bag, 2]])).toMatchObject({ ok: true, weights: null });
+  });
+});

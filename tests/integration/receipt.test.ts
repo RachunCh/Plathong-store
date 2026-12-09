@@ -42,6 +42,19 @@ describe("getReceipt", () => {
     expect(receipt?.receiptNumber).toMatch(/^\d{4}-000001$/);
   });
 
+  it("says which lines were weighed (kg), so the paper shows 0.435 kg x price per kg", async () => {
+    const cashier = (await addUser({ role: "staff" })).id;
+    const veg = await addProduct({ price: 200, stock: 10, taxPercentage: 8, soldByWeight: true, nameJa: "ほうれん草", nameTh: "ผักโขม" });
+    const result = await checkout({
+      requestId: randomUUID(), lines: [{ productId: veg, quantity: 0.435 }], customerId: null,
+      discount: { type: "none" }, payment: { method: "bank_transfer" }, actorId: cashier,
+    } as never);
+    if (!result.ok) throw new Error(result.error);
+    expect((await getReceipt(result.saleId))?.items).toEqual([
+      expect.objectContaining({ nameJa: "ほうれん草", quantity: 0.435, soldByWeight: true, unitPrice: 200, lineTotal: 87 }),
+    ]);
+  });
+
   it("returns only the printed fields, never who made the sale or internal ids", async () => {
     const saleId = await sell((await addUser({ role: "staff" })).id);
     const keys = Object.keys((await getReceipt(saleId)) ?? {});

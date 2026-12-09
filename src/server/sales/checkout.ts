@@ -52,6 +52,8 @@ export type CheckoutResult =
       discountAmount: number;
       total: number;
       changeGiven: number | null;
+      // The weights of the products sold by weight, "SKU:0.435,SKU2:1.2" (for the audit log).
+      weights: string | null;
       // True when this request had already been paid (a repeat send); nothing new was made.
       replayed: boolean;
     }
@@ -94,6 +96,7 @@ async function findByRequest(tx: Tx, requestId: string): Promise<CheckoutResult 
         discountAmount: existing.discountAmount,
         total: existing.total,
         changeGiven: existing.changeGiven,
+        weights: null,
         replayed: true,
       }
     : null;
@@ -275,6 +278,7 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
         nameTh: line.product.nameTh,
         nameJa: line.product.nameJa,
         quantity: line.quantity,
+        soldByWeight: line.product.soldByWeight,
         unitPrice: line.unitPrice,
         priceSource: line.priceSource,
         lineTotal: calculation.lineTotals[index],
@@ -328,6 +332,11 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
       discountAmount: calculation.discountAmount,
       total: calculation.total,
       changeGiven,
+      weights:
+        lines
+          .filter((line) => line.product.soldByWeight)
+          .map((line) => `${line.product.sku}:${line.quantity}`)
+          .join(",") || null,
       replayed: false,
     };
   });

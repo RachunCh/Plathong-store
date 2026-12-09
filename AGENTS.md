@@ -160,5 +160,11 @@ form never shows old values.
   once per rate per receipt and rounded to the **nearest yen**, halves up (`src/server/sales/calc.ts`). Only
   products flagged sold by weight have decimal quantities (up to 3); all the rest are
   whole numbers. Quantity columns are `numeric(12,3)` read as numbers, so raw SQL in
-  tests needs `::float`.
+  tests needs `::float`. **Weighed products** (vegetables, meat): the product price is **per kg**,
+  tax-included, the quantity is the weight in kg, the line is price x weight rounded to the yen, and
+  stock is in kg. At the register the weight line starts empty (the cursor goes to its weight box,
+  nothing can be paid until it is typed), Enter returns to the search box, a second scan of the same
+  product goes back to the weight box instead of adding 1, and several bags can be typed as
+  `0.435+0.52` (`src/lib/quantity.ts`). Receipts show `0.435 kg x ¥200/kg` (`sale_items.sold_by_weight`
+  is a copy made at sale time) and the audit entry of a sale lists the weights (`weights`).
 

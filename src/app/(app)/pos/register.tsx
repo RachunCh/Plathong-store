@@ -5,6 +5,7 @@ import { InfoTip } from "@/components/info-tip";
 import { buttonClasses } from "@/components/pill-button";
 import { Highlight, SearchCombobox } from "@/components/search-combobox";
 import type { Lang } from "@/lib/language";
+import { isWeightSum, parseQuantity, parseWeight } from "@/lib/quantity";
 import { REDUCED_TAX_RATE } from "@/server/sales/calc";
 import { type CheckoutResponse, checkoutSale, customerDeliveryDetails, quoteCart } from "@/server/sales/actions";
 import { CARRIERS, CARRIER_NAMES, type Carrier, FEE_CODES, FEE_NAMES, type FeeCode, cleanRecipient } from "@/server/sales/delivery";
@@ -33,6 +34,8 @@ type CartLine = {
   nameTh: string;
   nameJa: string;
   soldByWeight: boolean;
+  // The list price, shown only until the server has priced the line (a group price may differ).
+  listPrice: number;
   stock: number;
   qty: string;
 };
@@ -41,7 +44,7 @@ const text = {
   th: {
     searchLabel: "สแกนบาร์โค้ดหรือค้นหาสินค้า (Scan or search a product)",
     searchPlaceholder: "สแกน หรือพิมพ์ชื่อ SKU บาร์โค้ด แล้วกด Enter (Scan, or type a name, SKU or barcode and press Enter)",
-    searchInfo: "เครื่องสแกนบาร์โค้ดจะพิมพ์รหัสลงช่องนี้แล้วกด Enter เอง สินค้าจะเข้าตะกร้า ถ้าสแกนซ้ำจะเพิ่มทีละ 1 (A barcode scanner types the code here and presses Enter by itself. The product goes into the cart; scanning again adds one more)",
+    searchInfo: "เครื่องสแกนบาร์โค้ดจะพิมพ์รหัสลงช่องนี้แล้วกด Enter เอง สินค้าจะเข้าตะกร้า ถ้าสแกนซ้ำจะเพิ่มทีละ 1 สินค้าที่ขายตามน้ำหนักจะรอให้ใส่น้ำหนักเป็นกก. (A barcode scanner types the code here and presses Enter by itself. The product goes into the cart; scanning again adds one more. A product sold by weight waits for its weight in kg instead)",
     empty: "ไม่พบสินค้า (No products found)",
     searching: "กำลังค้นหา… (Searching…)",
     stock: "สต็อก (Stock)",
@@ -109,6 +112,10 @@ const text = {
     errorTitle: "ยังไม่ได้บันทึกการขาย (The sale was not saved)",
     groupPrice: "ราคากลุ่ม (Group price)",
     perUnit: "ราคาต่อหน่วย (per unit)",
+    perKg: "ต่อกก. (per kg)",
+    enterWeight: "ใส่น้ำหนักที่ชั่งได้ (Enter the weight)",
+    weightHint: "ชั่งแล้วพิมพ์น้ำหนักเป็นกก. เช่น 0.435 หรือรวมหลายถุงด้วย + เช่น 0.435+0.52 แล้วกด Enter (Type the weight in kg, e.g. 0.435, or add bags with +, e.g. 0.435+0.52, then press Enter)",
+    weightTotal: "รวม (Total)",
     fulfillment: "การรับสินค้า (Fulfilment)",
     pickup: "รับที่ร้าน (Store pickup)",
     delivery: "จัดส่งถึงบ้าน (Home delivery)",
@@ -130,7 +137,7 @@ const text = {
   ja: {
     searchLabel: "バーコードをスキャン／商品を検索 (Scan or search a product)",
     searchPlaceholder: "スキャン、または名前・SKU・バーコードを入力してEnter (Scan, or type a name, SKU or barcode and press Enter)",
-    searchInfo: "バーコードスキャナーはこの欄にコードを入力し、自動でEnterを押します。商品がカートに入り、もう一度スキャンすると1つずつ増えます (A barcode scanner types the code here and presses Enter by itself. The product goes into the cart; scanning again adds one more)",
+    searchInfo: "バーコードスキャナーはこの欄にコードを入力し、自動でEnterを押します。商品がカートに入り、もう一度スキャンすると1つずつ増えます。計り売りの商品は、kgで重さを入力するまで待ちます (A barcode scanner types the code here and presses Enter by itself. The product goes into the cart; scanning again adds one more. A product sold by weight waits for its weight in kg instead)",
     empty: "商品が見つかりません (No products found)",
     searching: "検索中… (Searching…)",
     stock: "在庫 (Stock)",
@@ -198,6 +205,10 @@ const text = {
     errorTitle: "販売を保存できませんでした (The sale was not saved)",
     groupPrice: "グループ価格 (Group price)",
     perUnit: "単価 (per unit)",
+    perKg: "/kg (per kg)",
+    enterWeight: "量った重さを入力 (Enter the weight)",
+    weightHint: "量った重さをkgで入力します（例：0.435）。複数の袋は + で合計できます（例：0.435+0.52）。入力後に Enter (Type the weight in kg, e.g. 0.435, or add bags with +, e.g. 0.435+0.52, then press Enter)",
+    weightTotal: "合計 (Total)",
     fulfillment: "受取方法 (Fulfilment)",
     pickup: "店舗受取 (Store pickup)",
     delivery: "自宅配送 (Home delivery)",
@@ -220,13 +231,9 @@ const text = {
 
 const yen = (value: number) => `¥${value.toLocaleString("ja-JP")}`;
 
-// "12", "0.786": up to 4 whole digits and 3 decimals, above zero.
-function parseQuantity(value: string): number | null {
-  const normalized = value.normalize("NFKC").trim();
-  if (!/^\d{1,4}(\.\d{1,3})?$/.test(normalized)) return null;
-  const number = Number(normalized);
-  return number > 0 ? number : null;
-}
+// A weight line takes "0.435" or a sum "0.435+0.52" (two bags); other lines whole pieces.
+const quantityOf = (line: { soldByWeight: boolean; qty: string }) =>
+  line.soldByWeight ? parseWeight(line.qty) : parseQuantity(line.qty);
 
 const parseWhole = (value: string): number | null => {
   const normalized = value.normalize("NFKC").replace(/[,\s]/g, "");
@@ -259,6 +266,15 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
   const [paying, setPaying] = useState(false);
   const [failure, setFailure] = useState<Extract<CheckoutResponse, { status: "error" }> | null>(null);
   const [done, setDone] = useState<Extract<CheckoutResponse, { status: "ok" }> | null>(null);
+  // Which weight box to put the cursor in (after a weight product was added or scanned again).
+  const [focusWeight, setFocusWeight] = useState<{ id: string; n: number } | null>(null);
+  const searchArea = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focusWeight) return;
+    const box = document.querySelector<HTMLInputElement>(`input[data-weight-for="${focusWeight.id}"]`);
+    box?.focus();
+    box?.select();
+  }, [focusWeight]);
   const [answer, setAnswer] = useState<{ key: string; quote: Quote } | null>(null);
   const attempt = useRef<{ key: string; id: string } | null>(null);
   const payLock = useRef(false);
@@ -267,7 +283,7 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
   const sendable = useMemo(
     () =>
       lines
-        .map((line) => ({ productId: line.productId, quantity: parseQuantity(line.qty) }))
+        .map((line) => ({ productId: line.productId, quantity: quantityOf(line) }))
         .filter((line): line is { productId: string; quantity: number } => line.quantity !== null),
     [lines],
   );
@@ -323,8 +339,10 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
     };
   }, [quoteKey, sendable, customerId, discount, fees]);
 
-  const quote = lines.length > 0 && answer ? answer.quote : null;
-  const updating = lines.length > 0 && (!answer || answer.key !== quoteKey);
+  // With nothing priceable in the cart (a weight line still waiting for its weight, or a
+  // quantity that is not valid) there is nothing to ask the server, so nothing is "updating".
+  const quote = sendable.length > 0 && answer ? answer.quote : null;
+  const updating = sendable.length > 0 && (!answer || answer.key !== quoteKey);
   const byProduct = new Map<string, QuoteLine>((quote?.lines ?? []).map((line) => [line.productId, line]));
 
   // ---- the cart ----
@@ -336,7 +354,20 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
     }
     const current = linesRef.current;
     const existing = current.find((line) => line.productId === product.id);
-    const next = (parseQuantity(existing?.qty ?? "0") ?? 0) + 1;
+    // A product sold by weight is weighed, never counted: scanning it again goes to its weight
+    // box (to type the next bag as "0.435+0.52"), and a new line waits for its weight.
+    if (product.soldByWeight) {
+      setNotice(null);
+      if (!existing) {
+        commit([
+          ...current,
+          { productId: product.id, sku: product.sku, nameTh: product.nameTh, nameJa: product.nameJa, soldByWeight: true, listPrice: product.standardPrice, stock: product.stockQuantity, qty: "" },
+        ]);
+      }
+      setFocusWeight((previous) => ({ id: product.id, n: (previous?.n ?? 0) + 1 }));
+      return;
+    }
+    const next = (quantityOf(existing ?? { soldByWeight: false, qty: "0" }) ?? 0) + 1;
     if (next > product.stockQuantity) {
       setNotice(t.noMore(product.sku, product.stockQuantity));
       return;
@@ -353,6 +384,7 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
               nameTh: product.nameTh,
               nameJa: product.nameJa,
               soldByWeight: product.soldByWeight,
+              listPrice: product.standardPrice,
               stock: product.stockQuantity,
               qty: "1",
             },
@@ -377,7 +409,7 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
     commit(linesRef.current.map((line) => (line.productId === productId ? { ...line, qty } : line)));
   };
   const step = (line: CartLine, delta: number) => {
-    const current = parseQuantity(line.qty) ?? 0;
+    const current = quantityOf(line) ?? 0;
     const next = Math.round((current + delta) * 1000) / 1000;
     if (next <= 0) return;
     if (next > line.stock) {
@@ -398,7 +430,7 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
   // Only a cash payment has to cover the total here; a transfer or cash on delivery takes nothing at the counter.
   const cashOk = method !== "cash" || (cash !== null && total !== null && cash >= total);
   const change = method === "cash" && cash !== null && total !== null && cash >= total ? cash - total : null;
-  const quantitiesValid = lines.every((line) => parseQuantity(line.qty) !== null);
+  const quantitiesValid = lines.every((line) => quantityOf(line) !== null);
   const recipientOk = cleanRecipient(recipient) !== null;
   const deliveryOk = !delivery || (recipientOk && !feeInvalid);
   const canPay =
@@ -521,7 +553,7 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_24rem]">
       <div className="space-y-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
+        <div ref={searchArea} className="rounded-2xl border border-slate-200 bg-white p-5">
           <div className="flex items-end gap-2">
             <div className="min-w-0 flex-1">
               <SearchCombobox<Suggestion>
@@ -548,9 +580,9 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
                         </p>
                       </div>
                       <div className="shrink-0 text-right">
-                        <p className="text-sm font-semibold">{yen(item.standardPrice)}</p>
+                        <p className="text-sm font-semibold">{yen(item.standardPrice)}{item.soldByWeight ? "/kg" : ""}</p>
                         <p className={`text-xs ${out ? "font-semibold text-red-600" : "text-slate-500"}`}>
-                          {out ? t.out : `${t.stock} ${item.stockQuantity}`}
+                          {out ? t.out : `${t.stock} ${item.stockQuantity}${item.soldByWeight ? " kg" : ""}`}
                         </p>
                       </div>
                     </div>
@@ -577,8 +609,10 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
                 const priced = byProduct.get(line.productId);
                 const primary = lang === "th" ? line.nameTh : line.nameJa;
                 const secondary = lang === "th" ? line.nameJa : line.nameTh;
-                const parsed = parseQuantity(line.qty);
-                const problem: QuoteProblem | null = parsed === null ? "invalid_quantity" : (priced?.problem ?? null);
+                const parsed = quantityOf(line);
+                // A weight line waits for its weight: that is a prompt, not an error.
+                const waiting = line.soldByWeight && line.qty.trim() === "";
+                const problem: QuoteProblem | null = waiting ? null : parsed === null ? "invalid_quantity" : (priced?.problem ?? null);
                 const problemText = !problem
                   ? null
                   : problem === "out_of_stock"
@@ -595,44 +629,76 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
                         <span className="font-mono">{line.sku}</span> · {secondary}
                       </p>
                       <p className="text-xs text-slate-500">
-                        {priced ? (
+                        {!priced ? (
+                          <>{yen(line.listPrice)} {line.soldByWeight ? t.perKg : t.perUnit}</>
+                        ) : (
                           <>
-                            {yen(priced.unitPrice)} {t.perUnit}
+                            {yen(priced.unitPrice)} {line.soldByWeight ? t.perKg : t.perUnit}
                             {priced.priceSource === "group" ? (
                               <span className="ml-1 rounded-full bg-indigo-100 px-1.5 text-[10px] font-semibold text-indigo-700">{t.groupPrice}</span>
                             ) : null}
                           </>
-                        ) : null}
+                        )}
                       </p>
+                      {waiting ? <p className="text-xs font-semibold text-amber-700" data-testid="weight-prompt">{t.enterWeight}</p> : null}
                       {problemText ? <p role="alert" className="text-xs font-semibold text-red-600">{problemText}</p> : null}
                     </div>
-                    <div className="flex items-center gap-1" role="group" aria-label={t.qty}>
-                      <button
-                        type="button"
-                        aria-label={t.minus}
-                        disabled={line.soldByWeight ? false : (parsed ?? 0) <= 1}
-                        onClick={() => step(line, -1)}
-                        className="grid size-9 cursor-pointer place-items-center rounded-lg bg-slate-100 text-lg font-bold hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        −
-                      </button>
-                      <input
-                        aria-label={`${t.qty} ${line.sku}`}
-                        inputMode="decimal"
-                        value={line.qty}
-                        onChange={(event) => setQty(line.productId, event.target.value)}
-                        className={`h-9 w-20 rounded-lg border px-2 text-center ${problem ? "border-red-400 bg-red-50" : "border-line"}`}
-                      />
-                      <button
-                        type="button"
-                        aria-label={t.plus}
-                        disabled={(parsed ?? 0) + 1 > line.stock}
-                        onClick={() => step(line, 1)}
-                        className="grid size-9 cursor-pointer place-items-center rounded-lg bg-slate-100 text-lg font-bold hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        +
-                      </button>
-                    </div>
+                    {line.soldByWeight ? (
+                      <div className="flex flex-col items-end gap-0.5" role="group" aria-label={t.qty}>
+                        <div className="flex items-center gap-1">
+                          <input
+                            aria-label={`${t.qty} ${line.sku}`}
+                            data-weight-for={line.productId}
+                            inputMode="decimal"
+                            autoComplete="off"
+                            placeholder="0.000"
+                            title={t.weightHint}
+                            value={line.qty}
+                            onChange={(event) => setQty(line.productId, event.target.value)}
+                            onFocus={(event) => event.currentTarget.select()}
+                            onKeyDown={(event) => {
+                              // Enter ends the weighing: back to the search box for the next product.
+                              if (event.key !== "Enter") return;
+                              event.preventDefault();
+                              if (parsed !== null) searchArea.current?.querySelector<HTMLInputElement>('input[role="combobox"]')?.focus();
+                            }}
+                            className={`h-9 w-28 rounded-lg border px-2 text-center ${problem ? "border-red-400 bg-red-50" : waiting ? "border-amber-400 bg-amber-50" : "border-line"}`}
+                          />
+                          <span className="text-sm font-semibold text-slate-600">kg</span>
+                        </div>
+                        {parsed !== null && isWeightSum(line.qty) ? (
+                          <p className="text-xs text-slate-500" data-testid="weight-sum">{t.weightTotal}: {parsed} kg</p>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1" role="group" aria-label={t.qty}>
+                        <button
+                          type="button"
+                          aria-label={t.minus}
+                          disabled={(parsed ?? 0) <= 1}
+                          onClick={() => step(line, -1)}
+                          className="grid size-9 cursor-pointer place-items-center rounded-lg bg-slate-100 text-lg font-bold hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          −
+                        </button>
+                        <input
+                          aria-label={`${t.qty} ${line.sku}`}
+                          inputMode="decimal"
+                          value={line.qty}
+                          onChange={(event) => setQty(line.productId, event.target.value)}
+                          className={`h-9 w-20 rounded-lg border px-2 text-center ${problem ? "border-red-400 bg-red-50" : "border-line"}`}
+                        />
+                        <button
+                          type="button"
+                          aria-label={t.plus}
+                          disabled={(parsed ?? 0) + 1 > line.stock}
+                          onClick={() => step(line, 1)}
+                          className="grid size-9 cursor-pointer place-items-center rounded-lg bg-slate-100 text-lg font-bold hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          +
+                        </button>
+                      </div>
+                    )}
                     <p className={`w-24 text-right font-semibold ${updating ? "opacity-40" : ""}`}>
                       {priced?.lineTotal != null ? yen(priced.lineTotal) : "—"}
                     </p>

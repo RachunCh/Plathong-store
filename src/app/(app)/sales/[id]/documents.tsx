@@ -105,7 +105,9 @@ export function ReceiptView({ sale }: { sale: ReceiptData }) {
             <p className="font-medium">{isReduced(item.ratePercentage) ? "※" : ""}{item.nameJa}</p>
             <p className="text-xs text-slate-500">{item.nameTh}</p>
             <div className="flex justify-between gap-2 text-xs">
-              <span>{formatQuantity(item.quantity)} × {yen(item.unitPrice)}</span>
+              <span>
+                {formatQuantity(item.quantity)}{item.soldByWeight ? " kg" : ""} × {yen(item.unitPrice)}{item.soldByWeight ? "/kg" : ""}
+              </span>
               <span className="text-sm tabular-nums">{yen(item.lineTotal)}</span>
             </div>
           </li>
@@ -174,8 +176,8 @@ export function DeliveryNoteView({ sale }: { sale: ReceiptData }) {
                 {isReduced(item.ratePercentage) ? "※" : ""}{item.nameJa}
                 <span className="block text-xs text-slate-500">{item.nameTh}</span>
               </td>
-              <td className="py-1 text-right tabular-nums">{formatQuantity(item.quantity)}</td>
-              <td className="py-1 text-right tabular-nums">{yen(item.unitPrice)}</td>
+              <td className="py-1 text-right tabular-nums">{formatQuantity(item.quantity)}{item.soldByWeight ? " kg" : ""}</td>
+              <td className="py-1 text-right tabular-nums">{yen(item.unitPrice)}{item.soldByWeight ? "/kg" : ""}</td>
               <td className="py-1 text-right tabular-nums">{yen(item.lineTotal)}</td>
             </tr>
           ))}

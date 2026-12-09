@@ -346,6 +346,147 @@ test.describe("products sold by weight", () => {
   });
 });
 
+test.describe("weighing fresh products", () => {
+  const weight = (page: Page, sku: string) => line(page, sku).locator(`input[data-weight-for]`);
+
+  test("a product sold by weight waits for its weight: the cursor is in the weight box, nothing can be paid until it is typed", async ({ page }) => {
+    await addProduct({ sku: "VEG", nameTh: "ผักโขม", nameJa: "ほうれん草", price: 200, stock: 20, soldByWeight: true, taxPercentage: 8 });
+    await loginAs(page, "staff");
+    await openPos(page);
+    await scan(page, "VEG");
+
+    await expect(weight(page, "VEG")).toBeFocused();
+    await expect(weight(page, "VEG")).toHaveValue("");
+    await expect(line(page, "VEG")).toContainText("¥200");
+    await expect(line(page, "VEG")).toContainText("per kg");
+    await expect(page.getByTestId("weight-prompt")).toContainText("Enter the weight");
+    await expect(line(page, "VEG").getByRole("alert")).toHaveCount(0);
+    await expect(pay(page)).toBeDisabled();
+    await expect(line(page, "VEG").getByRole("button", { name: /More|Less/ })).toHaveCount(0);
+
+    // The price is the price per kg times the weight: 0.435 x 200 = 87.
+    await page.keyboard.type("0.435");
+    await expect(total(page)).toHaveText("¥87");
+    await expect(page.getByTestId("weight-prompt")).toHaveCount(0);
+    await page.getByRole("radio", { name: /Bank transfer/ }).click();
+    await expect(pay(page)).toBeEnabled();
+
+    // Enter ends the weighing: the cursor goes back to the search box for the next product.
+    await weight(page, "VEG").focus();
+    await page.keyboard.press("Enter");
+    await expect(searchBox(page)).toBeFocused();
+
+    await pay(page).click();
+    await expect(page.getByTestId("receipt-number")).toBeVisible();
+    expect(await stockOf("VEG")).toBeCloseTo(19.565, 3);
+    const [item] = await sql<{ quantity: number; sold_by_weight: boolean; unit_price: number; line_total: number }>(
+      "select quantity::float quantity, sold_by_weight, unit_price, line_total from sale_items");
+    expect(item).toEqual({ quantity: 0.435, sold_by_weight: true, unit_price: 200, line_total: 87 });
+  });
+
+  test("scanning the same product again does not add 1 kg: it goes back to the weight box, and bags can be added with +", async ({ page }) => {
+    await addProduct({ sku: "VEG", price: 200, stock: 20, soldByWeight: true, taxPercentage: 8 });
+    await loginAs(page, "staff");
+    await openPos(page);
+    await scan(page, "VEG");
+    await expect(weight(page, "VEG")).toBeFocused();
+    await page.keyboard.type("0.435");
+    await page.keyboard.press("Enter");
+    await expect(searchBox(page)).toBeFocused();
+
+    await scan(page, "VEG");
+    await expect(line(page, "VEG")).toHaveCount(1);
+    await expect(weight(page, "VEG")).toBeFocused();
+    await expect(weight(page, "VEG")).toHaveValue("0.435"); // unchanged, not 1.435
+    // The text is selected, so typing replaces it; or add the next bag to it.
+    await page.keyboard.press("ArrowRight"); // the text was selected; this puts the cursor at its end
+    await page.keyboard.type("+0.52");
+    await expect(page.getByTestId("weight-sum")).toContainText("0.955 kg");
+    await expect(total(page)).toHaveText("¥191"); // 0.955 x 200 = 191
+    await expect(weight(page, "VEG")).toHaveValue("0.435+0.52");
+
+    await page.getByRole("radio", { name: /Bank transfer/ }).click();
+    await pay(page).click();
+    await expect(page.getByTestId("receipt-number")).toBeVisible();
+    expect((await sql<{ quantity: number }>("select quantity::float quantity from sale_items"))[0].quantity).toBe(0.955);
+    expect(await stockOf("VEG")).toBeCloseTo(19.045, 3);
+  });
+
+  test("the weight is checked: too many decimals, nonsense, more than the stock, and a bad sum are refused", async ({ page }) => {
+    await addProduct({ sku: "VEG", price: 200, stock: 2, soldByWeight: true });
+    await loginAs(page, "staff");
+    await openPos(page);
+    await scan(page, "VEG");
+    for (const bad of ["0.4355", "abc", "0", "0.5+", "-1"]) {
+      await weight(page, "VEG").fill(bad);
+      await expect(line(page, "VEG").getByRole("alert"), bad).toContainText("Invalid quantity");
+      await expect(pay(page), bad).toBeDisabled();
+    }
+    await weight(page, "VEG").fill("1.5+1");
+    await expect(line(page, "VEG").getByRole("alert")).toContainText("Only 2 left");
+    await expect(pay(page)).toBeDisabled();
+    await weight(page, "VEG").fill("1.5+0.5");
+    await expect(total(page)).toHaveText("¥400");
+    await expect(line(page, "VEG").getByRole("alert")).toHaveCount(0);
+  });
+
+  test("the suggestions show the price and stock per kg; a piece product still counts up by 1 when scanned again", async ({ page }) => {
+    await addProduct({ sku: "VEG", nameTh: "ผักโขม", nameJa: "ほうれん草", price: 200, stock: 12.5, soldByWeight: true });
+    await addProduct({ sku: "BAG", price: 110, stock: 5 });
+    await loginAs(page, "staff");
+    await openPos(page);
+    await searchBox(page).fill("VEG");
+    const option = page.getByRole("listbox").getByRole("option", { name: /VEG/ });
+    await expect(option).toContainText("¥200/kg");
+    await expect(option).toContainText("12.5 kg");
+    await searchBox(page).fill("");
+    await scan(page, "BAG");
+    await scan(page, "BAG");
+    await expect(line(page, "BAG").getByLabel(/Quantity\) BAG/)).toHaveValue("2");
+    await expect(line(page, "BAG").getByRole("button", { name: /More/ })).toBeVisible();
+  });
+
+  test("an out-of-stock weight product is refused like any other", async ({ page }) => {
+    await addProduct({ sku: "VEG", price: 200, stock: 0, soldByWeight: true });
+    await loginAs(page, "staff");
+    await openPos(page);
+    await scan(page, "VEG");
+    await expect(line(page, "VEG")).toHaveCount(0);
+    await expect(notice(page)).toContainText("out of stock");
+  });
+
+  test("the weight is audited with the sale, and the admin form says the price is per kg", async ({ page }) => {
+    await addProduct({ sku: "VEG", price: 200, stock: 20, soldByWeight: true });
+    await loginAs(page, "admin");
+    await openPos(page);
+    await scan(page, "VEG");
+    await expect(weight(page, "VEG")).toBeFocused();
+    await page.keyboard.type("0.435");
+    await page.getByRole("radio", { name: /Bank transfer/ }).click();
+    await pay(page).click();
+    await expect(page.getByTestId("receipt-number")).toBeVisible();
+    const [log] = await sql<{ after_data: { weights: string } }>("select after_data from audit_logs where action = 'sale.create'");
+    expect(log.after_data.weights).toBe("VEG:0.435");
+    await page.goto("/audit");
+    await page.getByRole("row", { name: /Made a sale/ }).getByText(/Details/).first().click();
+    await expect(page.getByText("Weights (kg)").first()).toBeVisible();
+    await expect(page.getByText("VEG:0.435").first()).toBeVisible();
+
+    await page.goto("/products/new");
+    await expect(page.getByText(/per kg if sold by weight/)).toBeVisible();
+  });
+
+  test("weighing works on a phone @mobile", async ({ page }) => {
+    await addProduct({ sku: "VEG", price: 200, stock: 20, soldByWeight: true });
+    await loginAs(page, "staff");
+    await openPos(page);
+    await scan(page, "VEG");
+    await weight(page, "VEG").fill("0.435+0.52");
+    await expect(total(page)).toHaveText("¥191");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+});
+
 const deliveryRadio = (page: Page) => page.getByRole("radio", { name: /Home delivery/ });
 const pickupRadio = (page: Page) => page.getByRole("radio", { name: /Store pickup/ });
 const codRadio = (page: Page) => page.getByRole("radio", { name: /Cash on delivery/ });

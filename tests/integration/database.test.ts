@@ -94,6 +94,35 @@ describe("migrations", () => {
     });
   });
 
+  it("0016 marks the lines of earlier weight sales, keeps all other lines, and the lines stay append-only", async () => {
+    await withFreshDatabase(async (db) => {
+      const file = migrationFiles().find((f) => f.startsWith("0016"))!;
+      await applyMigrations(db, { before: file });
+      await db.exec(`
+        insert into auth.users (id, email) values ('00000000-0000-4000-8000-000000000001', 'a@x.test');
+        insert into roles (code,name_th,name_ja) values ('staff','a','b');
+        insert into user_profiles (id, display_name, preferred_language, role_id)
+          values ('00000000-0000-4000-8000-000000000001', 'A', 'th', (select id from roles));
+        insert into tax_rates (name_th,name_ja,rate_percentage) values ('t','t',8);
+        insert into products (sku,name_th,name_ja,tax_rate_id,standard_price,stock_quantity,sold_by_weight)
+          values ('VEG','n','n',(select id from tax_rates),200,10,true), ('BAG','n','n',(select id from tax_rates),110,10,false);
+        insert into sales (receipt_number, subtotal, total, payment_method, created_by)
+          values ('2026-000001', 197, 197, 'bank_transfer', '00000000-0000-4000-8000-000000000001');
+        insert into sale_items (sale_id, product_id, sku, name_th, name_ja, quantity, unit_price, price_source, line_total, tax_rate_id, tax_rate_percentage, position)
+          select (select id from sales), id, sku, 'n', 'n', case when sku = 'VEG' then 0.435 else 1 end,
+                 case when sku = 'VEG' then 200 else 110 end, 'standard', case when sku = 'VEG' then 87 else 110 end,
+                 tax_rate_id, 8, case when sku = 'VEG' then 1 else 2 end from products;
+      `);
+      await applyMigrationFile(db, file);
+      expect(await db.query("select sku, sold_by_weight w, quantity::float q from sale_items order by sku")).toEqual([
+        { sku: "BAG", w: false, q: 1 },
+        { sku: "VEG", w: true, q: 0.435 },
+      ]);
+      await expect(db.exec("update sale_items set quantity = 2")).rejects.toThrow(/append-only|can not/);
+      await expect(db.exec("delete from sale_items")).rejects.toThrow();
+    });
+  });
+
   it("0006 gives Staff the customer.manage permission on an existing database", async () => {
     await withFreshDatabase(async (db) => {
       const file = migrationFiles().find((f) => f.startsWith("0006"))!;

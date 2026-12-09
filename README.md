@@ -199,7 +199,7 @@ Built so far: the register screen at `/pos` (scan or search products, cart, opti
 customer for group prices, yen or percent discount, cash with change or bank transfer;
 the cart asks the server for prices and totals after every change, `quote.ts`), the money rules (`src/server/sales/calc.ts`: tax once per
 rate rounded to the nearest yen, discount shared between rates, decimal weights), the sales tables
-(migrations 0011-0013; sales are never deleted or edited, only cancelled) and the
+(migrations 0011-0013 and 0016; sales are never deleted or edited, only cancelled) and the
 checkout (`checkout.ts`, called through the `checkoutSale` action). The checkout looks
 every price up itself (group price for a customer, else standard), locks the products,
 refuses anything beyond the stock and saves the sale, its lines, tax lines, the stock
@@ -213,6 +213,16 @@ as tax-included amounts at 10% and are part of the per-rate tax. A delivery can 
 bank transfer, cash, or cash on delivery (代引き, the carrier collects; nothing is taken at the
 counter). Stock is deducted when the order is made. The tracking number and status can be
 filled in later (the database allows exactly those changes on a delivery).
+
+**Products sold by weight** (fresh vegetables, meat; the "Sold by weight" switch on the product): the
+product's price is **per kg**, tax-included (for example ¥200 per kg), and stock is counted in kg. At the
+register the cashier weighs the item and types the weight in kg: the line starts empty with the cursor
+in its weight box, the price is price per kg x weight rounded to the yen (0.435 kg x ¥200 = ¥87) and
+nothing can be paid until the weight is typed. Enter goes back to the search box for the next product;
+scanning the same product again goes back to its weight box (it never adds 1 kg), and several bags can
+be added in the box as `0.435+0.52`. Any cashier (`sale.create`) can do this; only the product's
+"sold by weight" switch and price are Owner/Admin. The weights are on the receipt (`0.435 kg x ¥200/kg`)
+and in the sale's audit entry.
 
 **Receipt and delivery note** (`/sales/<id>`): after paying, the register links to the receipt
 (narrow, like a till roll) and, for deliveries, an A4 delivery note (納品書: recipient, charges,

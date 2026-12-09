@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   index,
   integer,
@@ -141,7 +142,9 @@ export const saleItems = pgTable(
     nameJa: text("name_ja").notNull(),
     // Up to 3 decimals for products sold by weight (0.786 kg).
     quantity: numeric("quantity", { precision: 9, scale: 3, mode: "number" }).notNull(),
-    // Tax-included price of one unit, and where it came from.
+    // Copied from the product: the price is per kg and the quantity is a weight in kg.
+    soldByWeight: boolean("sold_by_weight").notNull().default(false),
+    // Tax-included price of one unit (per kg for a weight product), and where it came from.
     unitPrice: integer("unit_price").notNull(),
     priceSource: text("price_source").notNull(),
     lineTotal: integer("line_total").notNull(),

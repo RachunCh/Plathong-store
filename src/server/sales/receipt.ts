@@ -30,7 +30,7 @@ export type ReceiptData = {
     carrier: Carrier;
     trackingNumber: string | null;
   } | null;
-  items: { id: string; nameJa: string; nameTh: string; quantity: number; unitPrice: number; lineTotal: number; ratePercentage: string }[];
+  items: { id: string; nameJa: string; nameTh: string; quantity: number; soldByWeight: boolean; unitPrice: number; lineTotal: number; ratePercentage: string }[];
   fees: { id: string; nameJa: string; nameTh: string; amount: number; ratePercentage: string }[];
   taxLines: { ratePercentage: string; taxableIncl: number; taxAmount: number }[];
   store: StoreDetails | null;
@@ -71,6 +71,7 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
         nameJa: saleItems.nameJa,
         nameTh: saleItems.nameTh,
         quantity: saleItems.quantity,
+        soldByWeight: saleItems.soldByWeight,
         unitPrice: saleItems.unitPrice,
         lineTotal: saleItems.lineTotal,
         ratePercentage: saleItems.taxRatePercentage,
