@@ -13,18 +13,43 @@ export type ImportProduct = {
   soldByWeight: boolean;
 };
 
+// A product the file asks to create (a SKU the shop doesn't have yet).
+export type NewProduct = {
+  sku: string;
+  barcode: string | null;
+  nameTh: string;
+  nameJa: string;
+  categoryId: string | null;
+  taxRateId: string;
+  standardPrice: number;
+  soldByWeight: boolean;
+  lowStockThreshold: number;
+};
+
+// What creating products needs to know; without it a file can only change stock.
+export type PlanContext = {
+  taxRates: { id: string; ratePercentage: number; isDefault: boolean }[];
+  categories: { id: string; nameTh: string; nameJa: string }[];
+  // Creating a product takes product.manage and product.price.edit, like the Add product form.
+  canCreate: boolean;
+};
+
 // What a row will do, decided from the file and the stock right now.
 export type PlanRow = {
   line: number;
   // As typed in the file (shown when no product was found).
   typedKey: string;
   product: ImportProduct | null;
+  // Set when the row creates a product (then `product` is null and `before` is 0).
+  newProduct: NewProduct | null;
   mode: StockMode | null;
   quantity: number | null;
   note: string | null;
   before: number | null;
   after: number | null;
   status: "ok" | "unchanged" | "error";
+  // Filled in when the product was created (for the audit log).
+  createdId?: string;
   // A message code for an error, or for the "unchanged" notice.
   message: MessageCode | null;
 };
@@ -85,12 +110,23 @@ function findProduct(row: RawRow, index: ProductIndex): ImportProduct | null {
   return index.byBarcode.get(normalize(row.barcode)) ?? null;
 }
 
-export function planImport(rows: RawRow[], index: ProductIndex): PlanRow[] {
+const loose = (value: string) => value.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+
+const YES = new Set(["yes", "y", "true", "1", "weight", "kg", "はい", "ใช่", "重量", "計り売り", "ขายตามน้ำหนัก"].map(loose));
+const NO = new Set(["", "no", "n", "false", "0", "piece", "いいえ", "ไม่", "ไม่ใช่", "個"].map(loose));
+
+const SKU_PATTERN = /^[A-Za-z0-9._\-/]+$/;
+
+// Any of these on a row with an unknown SKU means "create this product".
+const wantsCreate = (row: RawRow) => [row.nameTh, row.nameJa, row.price].some((value) => value && value.trim() !== "");
+
+export function planImport(rows: RawRow[], index: ProductIndex, context?: PlanContext): PlanRow[] {
   const seen = new Set<string>();
+  const seenNewBarcodes = new Set<string>();
   return rows.map((row): PlanRow => {
     const typedKey = normalize(row.sku) || normalize(row.barcode);
     const base: PlanRow = {
-      line: row.line, typedKey, product: null, mode: null, quantity: null,
+      line: row.line, typedKey, product: null, newProduct: null, mode: null, quantity: null,
       note: null, before: null, after: null, status: "error", message: null,
     };
     const fail = (message: MessageCode, extra: Partial<PlanRow> = {}): PlanRow => ({
@@ -99,7 +135,15 @@ export function planImport(rows: RawRow[], index: ProductIndex): PlanRow[] {
 
     if (!typedKey) return fail("row_no_product_key");
     const product = findProduct(row, index);
-    if (!product) return fail("row_unknown_product");
+    if (!product) {
+      const sku = normalize(row.sku);
+      // Only a row with product details, a SKU nobody has (in any letter case) and a
+      // context that allows it creates a product; anything else is an unknown product.
+      if (!context || !sku || !wantsCreate(row) || index.byLowerSku.has(sku.toLowerCase())) {
+        return fail("row_unknown_product");
+      }
+      return planCreate(row, sku, context, index, seen, seenNewBarcodes, base);
+    }
     if (seen.has(product.id)) return fail("row_duplicate", { product });
     seen.add(product.id);
 
@@ -125,9 +169,97 @@ export function planImport(rows: RawRow[], index: ProductIndex): PlanRow[] {
   });
 }
 
+// A row for a product that doesn't exist yet: checks every field the Add product form
+// checks, then the quantity becomes its opening stock.
+function planCreate(
+  row: RawRow,
+  typedSku: string,
+  context: PlanContext,
+  index: ProductIndex,
+  seen: Set<string>,
+  seenBarcodes: Set<string>,
+  base: PlanRow,
+): PlanRow {
+  const fail = (message: MessageCode, extra: Partial<PlanRow> = {}): PlanRow => ({
+    ...base, ...extra, status: "error", message,
+  });
+  if (!context.canCreate) return fail("no_permission");
+
+  const sku = typedSku.toUpperCase();
+  if (sku.length > 40) return fail("too_long");
+  if (!SKU_PATTERN.test(sku)) return fail("invalid_sku");
+  if (seen.has(`new:${sku}`)) return fail("row_duplicate");
+  seen.add(`new:${sku}`);
+
+  // Names are kept exactly as typed (normalizing would alter Thai text).
+  const nameTh = (row.nameTh ?? "").trim();
+  const nameJa = (row.nameJa ?? "").trim();
+  if (!nameTh || !nameJa) return fail("row_names_required");
+  if (nameTh.length > 200 || nameJa.length > 200) return fail("too_long");
+
+  const priceText = normalize(row.price ?? "").replace(/[,\s¥円]/g, "");
+  if (!/^\d{1,8}$/.test(priceText) || Number(priceText) <= 0) return fail("invalid_price");
+  const standardPrice = Number(priceText);
+
+  const barcodeText = normalize(row.barcode);
+  if (barcodeText.length > 32) return fail("too_long");
+  if (!/^[A-Za-z0-9]*$/.test(barcodeText)) return fail("invalid_barcode");
+  const barcode = barcodeText === "" ? null : barcodeText;
+  if (barcode && (index.byBarcode.has(barcode) || seenBarcodes.has(barcode))) return fail("duplicate_barcode");
+
+  const taxText = normalize(row.taxRate ?? "").replace(/%/g, "").trim();
+  let taxRate = context.taxRates.find((rate) => rate.isDefault);
+  if (taxText !== "") {
+    const wanted = Number(taxText);
+    taxRate = Number.isFinite(wanted) ? context.taxRates.find((rate) => Math.abs(rate.ratePercentage - wanted) < 0.0001) : undefined;
+  }
+  if (!taxRate) return fail("row_tax_rate_unknown");
+
+  let categoryId: string | null = null;
+  const categoryText = (row.category ?? "").trim();
+  if (categoryText !== "") {
+    const wanted = loose(categoryText);
+    const match = context.categories.find((category) => loose(category.nameTh) === wanted || loose(category.nameJa) === wanted);
+    if (!match) return fail("row_category_unknown");
+    categoryId = match.id;
+  }
+
+  const weightKey = loose(row.soldByWeight ?? "");
+  if (!YES.has(weightKey) && !NO.has(weightKey)) return fail("row_flag_invalid");
+  const soldByWeight = YES.has(weightKey);
+
+  const thresholdText = normalize(row.lowStock ?? "").replace(/,/g, "");
+  if (thresholdText !== "" && !/^\d{1,7}$/.test(thresholdText)) return fail("invalid_quantity");
+  const lowStockThreshold = thresholdText === "" ? 0 : Number(thresholdText);
+
+  // Type may be left empty for a new product; the quantity is the opening stock either way.
+  if (normalize(row.type) !== "" && !parseType(row.type)) return fail("row_type_invalid");
+  const quantityText = normalize(row.quantity);
+  const quantity = quantityText === "" ? 0 : parseQuantity(row.quantity);
+  if (quantity === null) return fail("invalid_quantity");
+  if (!soldByWeight && !Number.isInteger(quantity)) return fail("whole_quantity_only");
+  const note = normalize(row.note) || null;
+  if (note && note.length > 500) return fail("too_long");
+
+  if (barcode) seenBarcodes.add(barcode);
+  return {
+    ...base,
+    typedKey: sku,
+    newProduct: { sku, barcode, nameTh, nameJa, categoryId, taxRateId: taxRate.id, standardPrice, soldByWeight, lowStockThreshold },
+    mode: quantity > 0 ? "stock_in" : null,
+    quantity,
+    note,
+    before: 0,
+    after: quantity,
+    status: "ok",
+    message: null,
+  };
+}
+
 export function summarize(plan: PlanRow[]) {
   return {
     total: plan.length,
+    created: plan.filter((row) => row.newProduct !== null && row.status === "ok").length,
     ok: plan.filter((row) => row.status === "ok").length,
     unchanged: plan.filter((row) => row.status === "unchanged").length,
     errors: plan.filter((row) => row.status === "error").length,

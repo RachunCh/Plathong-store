@@ -168,15 +168,28 @@ are only shown to users with `inventory.adjust`, and the product list can be
 filtered with "Needs refill". A product whose alert level is 0 is only flagged when
 it reaches 0 stock, so set the level on every product you want warnings for.
 
-## Stock import
+## Product and stock import
 
-Products → **Import stock** (needs `inventory.adjust`) loads stock from an Excel
-(.xlsx) or CSV file (UTF-8 or Shift-JIS). Download the template there: columns SKU,
-Barcode, Type (`in` adds to the stock, `count` sets it to the counted number and needs
-a Note), Quantity, Note; headers may be Thai, Japanese or English. **Check file** shows
-a preview and saves nothing; **Confirm import** saves it all in one transaction, or
-nothing at all if any row is wrong. Each row becomes a normal stock movement, and one
-`inventory.import` entry is written to the audit log. Logic lives in
+Products → **Import products** (needs `inventory.adjust`) creates products and changes
+stock from an Excel (.xlsx) or CSV file (UTF-8 or Shift-JIS). Download the template there;
+the file follows its columns: SKU, Barcode, Name TH, Name JA, Category, Price (tax-included),
+Tax rate, Sold by weight, Low stock alert, Type, Quantity, Note. Headers may be Thai,
+Japanese or English (the English name in brackets is what is read).
+
+- A SKU the shop **already has** changes that product's stock: Type `in` adds, `count` sets
+  the counted number and needs a Note. The name, price and other detail columns are ignored
+  for it (this file never edits an existing product). The old five-column files still work.
+- A SKU the shop **doesn't have**, with both names and a price, **creates a product**: category
+  (Thai or Japanese name, optional), tax rate (an active rate; empty = the default rate),
+  sold by weight (yes / no), low-stock alert, and the Quantity becomes its opening stock.
+  The same rules as the Add product form apply, and creating needs `product.manage` and
+  `product.price.edit` as well (without them those rows are refused; stock rows still work).
+  A new product needs a SKU; a barcode alone only finds an existing product.
+
+**Check file** shows a preview (new products are marked, with their price) and saves nothing;
+**Confirm import** saves it all in one transaction, or nothing at all if any row is wrong. Each
+stock row becomes a normal stock movement, each new product gets a `product.create` audit entry
+like one added by hand, and one `inventory.import` entry summarises the file. Logic lives in
 `src/server/stock-import` (`parse.ts` file reading, `plan.ts` row rules, `service.ts`
 database).
 

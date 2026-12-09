@@ -23,7 +23,7 @@ describe("previewImport", () => {
   it("shows what would happen and changes nothing", async () => {
     await addProduct({ sku: "A", stock: 5 });
     const { plan, counts } = await previewImport([row({ sku: "A", quantity: "3" }), row({ sku: "ZZ" })]);
-    expect(counts).toEqual({ total: 2, ok: 1, unchanged: 0, errors: 1 });
+    expect(counts).toEqual({ total: 2, created: 0, ok: 1, unchanged: 0, errors: 1 });
     expect(plan[0]).toMatchObject({ before: 5, after: 8 });
     expect(await stockOf("A")).toBe(5);
     expect(await movements()).toEqual([]);

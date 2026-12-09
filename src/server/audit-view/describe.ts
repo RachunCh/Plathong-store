@@ -16,7 +16,7 @@ const ACTIONS: Record<string, Label> = {
   "product.cost_update": { th: "เปลี่ยนราคาทุน", ja: "仕入原価を変更", en: "Changed cost price" },
   "inventory.stock_in": { th: "รับสินค้าเข้า", ja: "入庫", en: "Stock in" },
   "inventory.adjust": { th: "ปรับสต็อก", ja: "在庫調整", en: "Adjusted stock" },
-  "inventory.import": { th: "นำเข้าสต็อกจากไฟล์", ja: "ファイルから在庫を取り込み", en: "Imported stock from a file" },
+  "inventory.import": { th: "นำเข้าสินค้า/สต็อกจากไฟล์", ja: "ファイルから商品・在庫を取り込み", en: "Imported products / stock from a file" },
   "customer.create": { th: "เพิ่มลูกค้า", ja: "顧客を追加", en: "Added a customer" },
   "customer.update": { th: "แก้ไขลูกค้า", ja: "顧客を編集", en: "Edited a customer" },
   "customer.group_change": { th: "เปลี่ยนกลุ่มลูกค้า", ja: "顧客グループを変更", en: "Changed a customer's group" },

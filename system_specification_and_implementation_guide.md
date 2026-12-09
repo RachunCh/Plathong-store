@@ -41,11 +41,12 @@
 - **Real-Time Stock Deduction:** 
   - Stock must deduct instantly upon transaction completion, preventing double-selling between in-store sales and online manual orders.
   - Every stock change (stock in, adjustment, sale, return) is written to an append-only `stock_movements` history with the quantity change, the quantity after, the reason, and who did it. Stock can never go below zero.
-- **Stock Import from File (built):** Users with the `inventory.adjust` permission can import stock from an Excel (.xlsx) or CSV file (UTF-8 or Shift-JIS) at Products → Import stock, for example a supplier delivery list or a stocktake. Behaviour (confirmed with the owner):
+- **Product & Stock Import from File (built):** Users with the `inventory.adjust` permission can import products and stock from an Excel (.xlsx) or CSV file (UTF-8 or Shift-JIS) at Products → Import products, for example a supplier delivery list, a stocktake or a list of new products. Behaviour (confirmed with the owner):
   - Rows are matched to products by SKU, or by barcode when the row has no SKU. Each row has a Type column: `in` is a stock in (adds quantity), `count` is a counted quantity (adjustment, a note/reason is required). One row per product, up to 3,000 rows and 2 MB.
   - A preview step shows matched rows, unknown SKUs, and invalid quantities, and nothing is saved until the user confirms (the file is read and checked again on confirm).
   - The import is all-or-nothing, each row becomes a normal `stock_movements` entry (so the history and audit log stay complete), and the file is checked on the server (size and type limits, no formulas executed).
-  - A downloadable template file (Thai/Japanese headers) is provided.
+  - A downloadable template file (Thai/Japanese headers) defines the format: SKU, Barcode, Name TH, Name JA, Category, Price (tax-included), Tax rate, Sold by weight, Low stock alert, Type, Quantity, Note.
+  - **Creating products:** a SKU the shop doesn't have, with both names and a price, creates a product (category by Thai/Japanese name, an active tax rate or the default, sold by weight yes/no, low-stock alert; the Quantity is its opening stock). It needs `product.manage` and `product.price.edit` too, like the Add product form, and each new product is audited as `product.create`. A SKU the shop already has only has its stock changed: names, prices and other details in the file are ignored, so the file can never overwrite an existing product.
 
 ### B. Dynamic Tax Engine & Qualified Invoice System (インボイス制度)
 - **Dynamic Tax Rates Master Table (`tax_rates`):**

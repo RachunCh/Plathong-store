@@ -143,6 +143,10 @@ form never shows old values.
   T-number come from `store_settings` (`getStoreDetails`), never from code. Anything that hides
   on paper uses `print:hidden`. `getReceipt(id)` returns only printed fields; anyone with
   `sale.create` or `sale.view` can open any sale.
+- **Product import** (`src/server/stock-import`): the downloadable template (`src/app/api/stock/import/template/route.ts`)
+  defines the file format; a new column goes in the template, `parse.ts` aliases, `plan.ts` rules and the
+  preview together. An existing product is never edited by the file (only its stock); creating a product
+  needs `product.manage` + `product.price.edit`, checked with the same rules as the Add product form.
 - **Sales list** (`/sales`, `src/server/sales/list.ts`): `sale.view` to look, `sale.create` to
   change shipping. Filters go through `parseSaleFilter`; the search suggests via
   `/api/sales/suggest`. Only list fields are returned (no phone or address).

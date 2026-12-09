@@ -13,6 +13,14 @@ export type RawRow = {
   type: string;
   quantity: string;
   note: string;
+  // Only present when the file has these columns (the product columns of the template).
+  nameTh?: string;
+  nameJa?: string;
+  category?: string;
+  price?: string;
+  taxRate?: string;
+  soldByWeight?: string;
+  lowStock?: string;
 };
 
 export type FileError =
@@ -24,7 +32,12 @@ export type FileError =
 
 export type ParseResult = { ok: true; rows: RawRow[] } | { ok: false; error: FileError };
 
-type Column = "sku" | "barcode" | "type" | "quantity" | "note";
+type Column =
+  | "sku" | "barcode" | "type" | "quantity" | "note"
+  | "nameTh" | "nameJa" | "category" | "price" | "taxRate" | "soldByWeight" | "lowStock";
+
+// The product columns, optional: a file without them only changes stock.
+const PRODUCT_COLUMNS = ["nameTh", "nameJa", "category", "price", "taxRate", "soldByWeight", "lowStock"] as const;
 
 // Header names accepted in Thai, Japanese and English (compared in lower case).
 const ALIAS_LIST: Record<string, Column> = {
@@ -53,6 +66,45 @@ const ALIAS_LIST: Record<string, Column> = {
   "メモ": "note",
   "備考": "note",
   "理由": "note",
+  "name th": "nameTh",
+  "name_th": "nameTh",
+  nameth: "nameTh",
+  "thai name": "nameTh",
+  "ชื่อสินค้า (ไทย)": "nameTh",
+  "ชื่อไทย": "nameTh",
+  "タイ語名": "nameTh",
+  "name ja": "nameJa",
+  "name_ja": "nameJa",
+  nameja: "nameJa",
+  "japanese name": "nameJa",
+  "ชื่อสินค้า (ญี่ปุ่น)": "nameJa",
+  "ชื่อญี่ปุ่น": "nameJa",
+  "日本語名": "nameJa",
+  category: "category",
+  "หมวดหมู่": "category",
+  "カテゴリ": "category",
+  "カテゴリー": "category",
+  price: "price",
+  "standard price": "price",
+  "ราคา": "price",
+  "価格": "price",
+  "販売価格": "price",
+  "tax rate": "taxRate",
+  tax: "taxRate",
+  "tax %": "taxRate",
+  "tax rate %": "taxRate",
+  "อัตราภาษี": "taxRate",
+  "税率": "taxRate",
+  "sold by weight": "soldByWeight",
+  weight: "soldByWeight",
+  "ขายตามน้ำหนัก": "soldByWeight",
+  "計り売り": "soldByWeight",
+  "low stock alert": "lowStock",
+  "low stock": "lowStock",
+  threshold: "lowStock",
+  alert: "lowStock",
+  "แจ้งเตือนสต็อกต่ำ": "lowStock",
+  "在庫僅少通知": "lowStock",
 };
 
 const clean = (value: string) => value.normalize("NFKC").trim().toLowerCase();
@@ -91,14 +143,16 @@ export function gridToRows(grid: string[][]): ParseResult {
     const cells = grid[index];
     if (cells.every((cell) => cell.trim() === "")) continue;
     const at = (column: Column) => (cells[columns.get(column) ?? -1] ?? "").trim();
-    rows.push({
+    const raw: RawRow = {
       line: index + 1,
       sku: at("sku"),
       barcode: at("barcode"),
       type: at("type"),
       quantity: at("quantity"),
       note: at("note"),
-    });
+    };
+    for (const column of PRODUCT_COLUMNS) if (columns.has(column)) raw[column] = at(column);
+    rows.push(raw);
     if (rows.length > MAX_ROWS) return { ok: false, error: "import_too_many_rows" };
   }
   return rows.length === 0 ? { ok: false, error: "import_empty" } : { ok: true, rows };

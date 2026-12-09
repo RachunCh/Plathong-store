@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { guard } from "@/server/action-helpers";
+import { hasPermission } from "@/server/auth/session";
 import { writeAuditLog } from "@/server/audit";
 import type { Lang } from "@/lib/language";
 import { type MessageCode, text } from "@/server/messages";
@@ -16,6 +17,9 @@ export type ImportRowView = {
   sku: string;
   name: string | null;
   mode: "stock_in" | "adjustment" | null;
+  // A new product (its row creates it).
+  isNew: boolean;
+  price: number | null;
   quantity: number | null;
   before: number | null;
   after: number | null;
@@ -30,18 +34,22 @@ export type ImportResponse =
       status: "preview";
       fileName: string;
       rows: ImportRowView[];
-      counts: { total: number; ok: number; unchanged: number; errors: number };
+      counts: { total: number; created: number; ok: number; unchanged: number; errors: number };
       // Set when a confirmation was refused because the file no longer passes.
       message: string | null;
     }
-  | { status: "applied"; message: string; applied: number; unchanged: number };
+  | { status: "applied"; message: string; applied: number; created: number; unchanged: number };
 
 function view(plan: PlanRow[], lang: Lang): ImportRowView[] {
   return plan.map((row) => ({
     line: row.line,
     sku: row.product?.sku ?? row.typedKey,
-    name: row.product ? (lang === "th" ? row.product.nameTh : row.product.nameJa) : null,
+    name: row.product
+      ? lang === "th" ? row.product.nameTh : row.product.nameJa
+      : row.newProduct ? (lang === "th" ? row.newProduct.nameTh : row.newProduct.nameJa) : null,
     mode: row.mode,
+    isNew: row.newProduct !== null,
+    price: row.newProduct?.standardPrice ?? null,
     quantity: row.quantity,
     before: row.before,
     after: row.after,
@@ -63,6 +71,10 @@ async function readFile(formData: FormData, lang: Lang) {
   return { fileName: file.name.slice(0, 200), rows: parsed.rows satisfies RawRow[] };
 }
 
+// Creating a product takes the same permissions as the Add product form.
+const canCreateProducts = (user: Parameters<typeof hasPermission>[0]) =>
+  hasPermission(user, "product.manage") && hasPermission(user, "product.price.edit");
+
 // Step 1: read the file and show what it would do. Nothing is saved.
 export async function previewStockImport(formData: FormData): Promise<ImportResponse> {
   const { user, denied } = await guard("inventory.adjust");
@@ -72,7 +84,7 @@ export async function previewStockImport(formData: FormData): Promise<ImportResp
   const file = await readFile(formData, lang);
   if ("status" in file) return file;
 
-  const { plan, counts } = await previewImport(file.rows);
+  const { plan, counts } = await previewImport(file.rows, canCreateProducts(user));
   return { status: "preview", fileName: file.fileName, rows: view(plan, lang), counts, message: null };
 }
 
@@ -86,18 +98,29 @@ export async function applyStockImport(formData: FormData): Promise<ImportRespon
   const file = await readFile(formData, lang);
   if ("status" in file) return file;
 
-  const result = await applyImport(file.rows, user.id);
+  const result = await applyImport(file.rows, user.id, canCreateProducts(user));
   if (!result.ok) {
     return {
       status: "preview",
       fileName: file.fileName,
       rows: view(result.plan, lang),
       counts: summarize(result.plan),
-      message: text(lang, "import_has_errors"),
+      message: text(lang, result.conflict ? "import_conflict" : "import_has_errors"),
     };
   }
   if (result.applied === 0) return fail(lang, "import_nothing_to_do");
 
+  // Each new product is recorded like one added by hand (who, and what it was created with).
+  for (const row of result.plan) {
+    if (row.status !== "ok" || !row.newProduct || !row.createdId) continue;
+    await writeAuditLog({
+      actorId: user.id,
+      action: "product.create",
+      entityType: "product",
+      entityId: row.createdId,
+      afterData: { ...row.newProduct, isActive: true, openingStock: row.after },
+    });
+  }
   await writeAuditLog({
     actorId: user.id,
     action: "inventory.import",
@@ -106,10 +129,17 @@ export async function applyStockImport(formData: FormData): Promise<ImportRespon
       fileName: file.fileName,
       rows: result.plan.length,
       applied: result.applied,
+      created: result.created,
       unchanged: result.unchanged,
     },
   });
 
   revalidatePath("/products");
-  return { status: "applied", message: text(lang, "import_done"), applied: result.applied, unchanged: result.unchanged };
+  return {
+    status: "applied",
+    message: text(lang, "import_done"),
+    applied: result.applied,
+    created: result.created,
+    unchanged: result.unchanged,
+  };
 }

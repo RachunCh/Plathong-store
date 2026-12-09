@@ -52,6 +52,29 @@ describe("header names", () => {
     expect(rowsOf(["Quantity", "Barcode", "Type"], ["2", "49", "in"])).toMatchObject({ ok: true, rows: [{ barcode: "49", quantity: "2" }] });
   });
 
+  it("reads the product columns of the template, in English, Thai/Japanese with the English in brackets", () => {
+    const result = rowsOf(
+      [
+        "SKU", "Barcode", "ชื่อสินค้า ไทย / 商品名 タイ語 (Name TH)", "ชื่อสินค้า ญี่ปุ่น / 商品名 日本語 (Name JA)", "หมวดหมู่ / カテゴリ (Category)",
+        "ราคาขาย รวมภาษี / 販売価格 税込 (Price)", "อัตราภาษี % / 税率 % (Tax rate)", "ขายตามน้ำหนัก / 計り売り (Sold by weight)",
+        "แจ้งเตือนสต็อกต่ำ / 在庫僅少通知 (Low stock alert)", "Type", "Quantity", "Note",
+      ],
+      ["PT-9", "4901", "ข้าว", "米", "Rice", "1,980", "8", "no", "5", "in", "24", "Opening"],
+    );
+    expect(result).toEqual({
+      ok: true,
+      rows: [{
+        line: 2, sku: "PT-9", barcode: "4901", type: "in", quantity: "24", note: "Opening",
+        nameTh: "ข้าว", nameJa: "米", category: "Rice", price: "1,980", taxRate: "8", soldByWeight: "no", lowStock: "5",
+      }],
+    });
+  });
+
+  it("a file without the product columns gives rows without them (stock-only files still work)", () => {
+    const result = rowsOf(["SKU", "Type", "Quantity", "Note"], ["A", "in", "1", ""]);
+    expect(result.ok && Object.keys(result.rows[0]).sort()).toEqual(["barcode", "line", "note", "quantity", "sku", "type"]);
+  });
+
   it("needs Type, Quantity and SKU or Barcode", () => {
     expect(rowsOf(["SKU", "Quantity"], ["a", "1"])).toEqual({ ok: false, error: "import_missing_columns" });
     expect(rowsOf(["SKU", "Type"], ["a", "in"])).toEqual({ ok: false, error: "import_missing_columns" });

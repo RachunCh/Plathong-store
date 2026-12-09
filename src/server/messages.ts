@@ -287,14 +287,14 @@ export const MESSAGES = {
     en: "The file still has problems, so nothing was imported. Fix the file and upload it again.",
   },
   import_nothing_to_do: {
-    th: "ไม่มีแถวที่ต้องเปลี่ยนสต็อก",
-    ja: "在庫を変更する行がありません",
-    en: "No row changes the stock",
+    th: "ไม่มีแถวที่สร้างสินค้าหรือเปลี่ยนสต็อก",
+    ja: "商品を作成する行、または在庫を変更する行がありません",
+    en: "No row creates a product or changes the stock",
   },
   import_done: {
-    th: "นำเข้าสต็อกแล้ว",
-    ja: "在庫を取り込みました",
-    en: "Stock imported",
+    th: "นำเข้าเสร็จแล้ว",
+    ja: "取り込みが完了しました",
+    en: "Import finished",
   },
   row_no_product_key: {
     th: "ไม่มี SKU หรือบาร์โค้ด",
@@ -302,9 +302,34 @@ export const MESSAGES = {
     en: "No SKU or barcode",
   },
   row_unknown_product: {
-    th: "ไม่พบสินค้านี้",
-    ja: "該当する商品がありません",
-    en: "No product found",
+    th: "ไม่พบสินค้านี้ (ถ้าจะสร้างสินค้าใหม่ ให้กรอกชื่อและราคา)",
+    ja: "該当する商品がありません（新規作成する場合は、商品名と価格を入力してください）",
+    en: "No product found (to create a new product, fill in its names and price)",
+  },
+  row_names_required: {
+    th: "สินค้าใหม่ต้องมีทั้งชื่อภาษาไทยและภาษาญี่ปุ่น",
+    ja: "新しい商品にはタイ語名と日本語名の両方が必要です",
+    en: "A new product needs both the Thai and the Japanese name",
+  },
+  row_tax_rate_unknown: {
+    th: "ไม่พบอัตราภาษีนี้ในระบบ (ใช้อัตราที่เปิดใช้งานอยู่ เช่น 8 หรือ 10) หรือยังไม่ได้ตั้งอัตราเริ่มต้น",
+    ja: "この税率は登録されていません（有効な税率、例：8 または 10）。または標準税率が未設定です",
+    en: "This tax rate isn't set up (use an active rate such as 8 or 10), or there is no default rate",
+  },
+  row_category_unknown: {
+    th: "ไม่พบหมวดหมู่นี้ (ต้องตรงกับชื่อไทยหรือญี่ปุ่นของหมวดหมู่ที่มีอยู่)",
+    ja: "このカテゴリはありません（既存カテゴリのタイ語名または日本語名と一致させてください）",
+    en: "No such category (it must match the Thai or Japanese name of an existing category)",
+  },
+  row_flag_invalid: {
+    th: "ขายตามน้ำหนัก ต้องเป็น yes หรือ no (หรือเว้นว่าง)",
+    ja: "計り売りは yes または no（または空欄）にしてください",
+    en: "Sold by weight must be yes or no (or empty)",
+  },
+  import_conflict: {
+    th: "ข้อมูลเปลี่ยนระหว่างนำเข้า (มีคนเพิ่มสินค้าที่ซ้ำกัน) จึงยังไม่ได้นำเข้า กรุณาตรวจสอบไฟล์อีกครั้ง",
+    ja: "取り込み中にデータが変更されたため（同じ商品が追加されました）、取り込みませんでした。もう一度ファイルを確認してください",
+    en: "The data changed while importing (the same product was added), so nothing was imported. Check the file again.",
   },
   row_duplicate: {
     th: "สินค้านี้ซ้ำในไฟล์ (ใช้ได้แถวเดียวต่อสินค้า)",

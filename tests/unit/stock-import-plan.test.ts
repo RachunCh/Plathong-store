@@ -125,6 +125,113 @@ describe("other row problems", () => {
 
   it("summarizes the counts", () => {
     const result = plan(row({ sku: "PT-1" }), row({ sku: "PT-2", type: "count", quantity: "0", note: "n" }), row({ sku: "zzz" }));
-    expect(summarize(result)).toEqual({ total: 3, ok: 1, unchanged: 1, errors: 1 });
+    expect(summarize(result)).toEqual({ total: 3, created: 0, ok: 1, unchanged: 1, errors: 1 });
+  });
+});
+
+describe("creating products", () => {
+  const context = {
+    canCreate: true,
+    taxRates: [
+      { id: "tax-8", ratePercentage: 8, isDefault: true },
+      { id: "tax-10", ratePercentage: 10, isDefault: false },
+    ],
+    categories: [{ id: "cat-rice", nameTh: "ข้าว", nameJa: "米" }, { id: "cat-meat", nameTh: "เนื้อ", nameJa: "肉" }],
+  };
+  const make = (patch: Partial<RawRow>): RawRow =>
+    row({ sku: "NEW-1", nameTh: "สินค้าใหม่", nameJa: "新商品", price: "1980", quantity: "24", ...patch });
+  const create = (...rows: RawRow[]) => planImport(rows, index, context);
+  const first = (patch: Partial<RawRow> = {}) => create(make(patch))[0];
+
+  it("a SKU the shop doesn't have, with names and a price, becomes a new product with opening stock", () => {
+    expect(first()).toMatchObject({
+      status: "ok", product: null, mode: "stock_in", before: 0, after: 24, quantity: 24,
+      newProduct: {
+        sku: "NEW-1", barcode: null, nameTh: "สินค้าใหม่", nameJa: "新商品", categoryId: null,
+        taxRateId: "tax-8", standardPrice: 1980, soldByWeight: false, lowStockThreshold: 0,
+      },
+    });
+  });
+
+  it("the SKU is stored in capitals, like the Add product form", () => {
+    expect(first({ sku: "pt-new/1" }).newProduct?.sku).toBe("PT-NEW/1");
+  });
+
+  it("an empty quantity and an empty type are fine: the product starts with no stock", () => {
+    expect(first({ quantity: "", type: "" })).toMatchObject({ status: "ok", after: 0, quantity: 0, mode: null });
+    expect(first({ quantity: "0" })).toMatchObject({ status: "ok", after: 0 });
+  });
+
+  it("reads the optional columns: category (Thai or Japanese name), tax rate, weight, low-stock alert, barcode", () => {
+    expect(first({ category: "ข้าว", taxRate: "10%", soldByWeight: "yes", lowStock: "5", barcode: "4905555555555", quantity: "10.5" }).newProduct).toMatchObject({
+      categoryId: "cat-rice", taxRateId: "tax-10", soldByWeight: true, lowStockThreshold: 5, barcode: "4905555555555",
+    });
+    expect(first({ category: " 肉 " }).newProduct?.categoryId).toBe("cat-meat");
+    expect(first({ taxRate: "８" }).newProduct?.taxRateId).toBe("tax-8");
+    expect(first({ soldByWeight: "はい", quantity: "0.786" })).toMatchObject({ status: "ok", after: 0.786 });
+    expect(first({ price: "¥1,980" }).newProduct?.standardPrice).toBe(1980);
+  });
+
+  it.each([
+    ["no names", { nameTh: "", nameJa: "" }, "row_names_required"],
+    ["only a Thai name", { nameJa: "" }, "row_names_required"],
+    ["no price", { price: "" }, "invalid_price"],
+    ["price 0", { price: "0" }, "invalid_price"],
+    ["a decimal price", { price: "19.5" }, "invalid_price"],
+    ["a negative price", { price: "-5" }, "invalid_price"],
+    ["a SKU with spaces", { sku: "NEW 1" }, "invalid_sku"],
+    ["a SKU that is too long", { sku: "X".repeat(41) }, "too_long"],
+    ["a name that is too long", { nameTh: "ก".repeat(201) }, "too_long"],
+    ["a barcode with symbols", { barcode: "49-01" }, "invalid_barcode"],
+    ["a barcode already used", { barcode: "4901" }, "duplicate_barcode"],
+    ["an unknown tax rate", { taxRate: "5" }, "row_tax_rate_unknown"],
+    ["a tax rate that is not a number", { taxRate: "high" }, "row_tax_rate_unknown"],
+    ["an unknown category", { category: "Drinks" }, "row_category_unknown"],
+    ["a weight answer that is not yes or no", { soldByWeight: "maybe" }, "row_flag_invalid"],
+    ["a decimal low-stock alert", { lowStock: "2.5" }, "invalid_quantity"],
+    ["a bad type", { type: "out" }, "row_type_invalid"],
+    ["a bad quantity", { quantity: "abc" }, "invalid_quantity"],
+    ["a negative quantity", { quantity: "-3" }, "invalid_quantity"],
+    ["decimals for a product not sold by weight", { quantity: "1.5" }, "whole_quantity_only"],
+    ["a very long note", { note: "x".repeat(501) }, "too_long"],
+  ] as [string, Partial<RawRow>, string][])("refuses %s", (_name, patch, message) => {
+    expect(first(patch)).toMatchObject({ status: "error", message, newProduct: null });
+  });
+
+  it("a SKU that differs only in letter case from an existing one is that product, never a new one", () => {
+    expect(create(make({ sku: "pt-2", quantity: "4" }))[0]).toMatchObject({ status: "ok", newProduct: null, product: { id: "id-PT-2" }, before: 0, after: 4 });
+    // Two existing products differ only by case: ambiguous, so no new product either.
+    expect(first({ sku: "AB-3" })).toMatchObject({ status: "error", message: "row_unknown_product" });
+  });
+
+  it("an existing product's names, price and other details are ignored: only its stock changes", () => {
+    expect(create(make({ sku: "PT-1", price: "99999", nameTh: "other", quantity: "5" }))[0]).toMatchObject({
+      status: "ok", newProduct: null, before: 10, after: 15,
+    });
+  });
+
+  it("the same new SKU or barcode twice in the file is refused the second time", () => {
+    const result = create(make({ barcode: "4906666666666" }), make({ sku: "new-1" }), make({ sku: "NEW-2", barcode: "4906666666666" }));
+    expect(result.map((r) => [r.status, r.message])).toEqual([["ok", null], ["error", "row_duplicate"], ["error", "duplicate_barcode"]]);
+  });
+
+  it("an unknown SKU without names or price is still just an unknown product", () => {
+    expect(create(row({ sku: "ZZZ" }))[0]).toMatchObject({ status: "error", message: "row_unknown_product" });
+    expect(create(row({ barcode: "0000", nameTh: "x", nameJa: "y", price: "5" }))[0]).toMatchObject({ status: "error", message: "row_unknown_product" });
+  });
+
+  it("without permission to create, a new product is refused but stock rows still work", () => {
+    const result = planImport([make({}), row({ sku: "PT-1", quantity: "1" })], index, { ...context, canCreate: false });
+    expect(result.map((r) => [r.status, r.message])).toEqual([["error", "no_permission"], ["ok", null]]);
+  });
+
+  it("without any context (stock-only use) nothing is ever created", () => {
+    expect(planImport([make({})], index)[0]).toMatchObject({ status: "error", message: "row_unknown_product" });
+  });
+
+  it("counts new products in the summary", () => {
+    expect(summarize(create(make({}), make({ sku: "NEW-2" }), row({ sku: "PT-1" }), make({ sku: "NEW-3", price: "" })))).toEqual({
+      total: 4, created: 2, ok: 3, unchanged: 0, errors: 1,
+    });
   });
 });

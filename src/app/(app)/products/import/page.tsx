@@ -3,7 +3,7 @@ import { NoAccess } from "@/components/page-chrome";
 import { hasPermission, requireUser } from "@/server/auth/session";
 import { ImportForm } from "./import-form";
 
-export const metadata: Metadata = { title: "Import stock" };
+export const metadata: Metadata = { title: "Import products" };
 
 export default async function ImportStockPage() {
   const user = await requireUser();
