@@ -133,6 +133,34 @@ describe("checkoutSale", () => {
     expect(await rows("select 1 from audit_logs where action = 'sale.create'")).toEqual([]);
   });
 
+  it("a delivery order is saved with its charges, and the audit log keeps who and how much, not the address", async () => {
+    await signIn(["sale.create"]);
+    const id = await addProduct({ price: 500, stock: 4 });
+    const result = await checkoutSale(
+      request([{ productId: id, quantity: 1 }], {
+        fulfillment: { type: "delivery", carrier: "yamato", recipient: { name: "Hanako", phone: "090-1234-5678", postalCode: "100-0001", address: "東京都千代田区千代田1-1 SECRET-ADDRESS" } },
+        fees: [{ code: "shipping", amount: 990 }, { code: "cod", amount: 330 }],
+        payment: { method: "cod" },
+      }),
+    );
+    expect(result).toMatchObject({ status: "ok", total: 1820, changeGiven: null });
+    const [log] = await rows<{ after_data: Record<string, unknown> }>("select after_data from audit_logs where action = 'sale.create'");
+    expect(log.after_data).toMatchObject({ fulfillment: "delivery", carrier: "yamato", fees: "shipping,cod", paymentMethod: "cod" });
+    const raw = JSON.stringify(log.after_data);
+    for (const secret of ["Hanako", "090", "100-0001", "SECRET-ADDRESS"]) expect(raw).not.toContain(secret);
+  });
+
+  it("explains delivery refusals in words", async () => {
+    await signIn(["sale.create"]);
+    const id = await addProduct({ stock: 4 });
+    const line = [{ productId: id, quantity: 1 }];
+    const noAddress = { type: "delivery", carrier: "yamato", recipient: { name: "A", phone: "0901234567", postalCode: "100-0001", address: "" } };
+    expect(await checkoutSale(request(line, { fulfillment: noAddress }))).toMatchObject({ status: "error", message: expect.stringContaining("Fill in the delivery details") });
+    expect(await checkoutSale(request(line, { fees: [{ code: "shipping", amount: 500 }] }))).toMatchObject({ status: "error", message: expect.stringContaining("Invalid delivery charges") });
+    expect(await checkoutSale(request(line, { payment: { method: "cod" } }))).toMatchObject({ status: "error", message: expect.stringContaining("only for deliveries") });
+    expect(await rows("select 1 from sales")).toEqual([]);
+  });
+
   it("paying twice with the same request makes one sale and one audit entry", async () => {
     await signIn(["sale.create"]);
     const id = await addProduct({ price: 100, stock: 5 });

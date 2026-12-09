@@ -33,6 +33,8 @@ export async function saveCustomer(
     name: field(formData, "name", 300),
     phone: field(formData, "phone", 60),
     customerGroupId: field(formData, "customerGroupId", 60),
+    postalCode: field(formData, "postalCode", 30),
+    address: field(formData, "address", 400),
     note: field(formData, "note", 700),
     isActive: formData.get("isActive") === "on" ? "on" : "off",
   };

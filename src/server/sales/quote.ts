@@ -2,7 +2,8 @@ import "server-only";
 
 import { db } from "@/db";
 import { productImageUrl } from "@/server/storage";
-import { type SaleProduct, loadCustomer, loadGroupPrices, loadProducts } from "./cart";
+import { type SaleProduct, loadCustomer, loadFeeRate, loadGroupPrices, loadProducts } from "./cart";
+import type { FeeCode } from "./delivery";
 import { type Discount, MAX_LINES, calculateSale, toMilli } from "./calc";
 
 export type QuoteProblem =
@@ -39,6 +40,8 @@ export type Quote = {
   taxLines: { ratePercentage: number; taxableIncl: number; taxAmount: number }[];
   // A reason the discount can't be used, if it can't.
   discountProblem: "invalid_discount" | "discount_too_large" | null;
+  // Delivery charges need the standard 10% tax rate to exist.
+  feeProblem: "fee_tax_rate_missing" | null;
   // True when the cart could be paid as it is right now.
   ready: boolean;
 };
@@ -47,6 +50,7 @@ export type QuoteInput = {
   lines: { productId: string; quantity: number }[];
   customerId: string | null;
   discount: Discount;
+  fees?: { code: FeeCode; amount: number }[];
 };
 
 // What the register shows for the cart: every price, the tax and the total, worked out
@@ -112,15 +116,27 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
 
   // Price every line that can be priced; the others are shown with their problem.
   const pricing = lines.filter((line) => line.problem === null || line.problem === "out_of_stock");
-  const calculation = calculateSale(
-    pricing.map((line) => ({
+  const fees = input.fees ?? [];
+  const feeRate = fees.length > 0 ? await loadFeeRate(db) : null;
+  const feeProblem: Quote["feeProblem"] = fees.length > 0 && !feeRate ? "fee_tax_rate_missing" : null;
+  // The products first, then the delivery charges (their totals are not shown per line).
+  const calcLines = [
+    ...pricing.map((line) => ({
       taxRateId: String(line.ratePercentage),
       ratePercentage: line.ratePercentage,
       unitPrice: line.unitPrice,
       quantity: line.quantity,
     })),
-    input.discount,
-  );
+    ...(feeRate
+      ? fees.map((fee) => ({
+          taxRateId: String(Number(feeRate.ratePercentage)),
+          ratePercentage: feeRate.ratePercentage,
+          unitPrice: fee.amount,
+          quantity: 1,
+        }))
+      : []),
+  ];
+  const calculation = calculateSale(calcLines, input.discount);
 
   let discountProblem: Quote["discountProblem"] = null;
   let subtotal: number | null = null;
@@ -142,12 +158,7 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
   } else if (calculation.error === "invalid_discount" || calculation.error === "discount_too_large") {
     discountProblem = calculation.error;
     // The cart itself is fine: show its totals without the discount.
-    const plain = calculateSale(
-      pricing.map((line) => ({
-        taxRateId: String(line.ratePercentage), ratePercentage: line.ratePercentage, unitPrice: line.unitPrice, quantity: line.quantity,
-      })),
-      { type: "none" },
-    );
+    const plain = calculateSale(calcLines, { type: "none" });
     if (plain.ok) {
       subtotal = plain.subtotal;
       discountAmount = 0;
@@ -163,7 +174,8 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
     lines.every((line) => line.problem === null) &&
     customerProblem === null &&
     discountProblem === null &&
+    feeProblem === null &&
     calculation.ok;
 
-  return { lines, customer, customerProblem, subtotal, discountAmount, total, taxLines, discountProblem, ready };
+  return { lines, customer, customerProblem, subtotal, discountAmount, total, taxLines, discountProblem, feeProblem, ready };
 }

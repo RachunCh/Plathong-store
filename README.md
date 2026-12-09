@@ -191,8 +191,17 @@ every price up itself (group price for a customer, else standard), locks the pro
 refuses anything beyond the stock and saves the sale, its lines, tax lines, the stock
 history and the audit entry in one transaction: any problem saves nothing. Each attempt
 carries a request id, so paying twice by accident makes one sale. Receipt numbers are
-`2026-000123`, restarting each year in Japan time. Still to build: the receipt page and
-store-details setting, the sales list and cancelling a sale.
+`2026-000123`, restarting each year in Japan time. Each sale is **store pickup** or **home delivery** (migration 0014): a delivery asks for the
+recipient's name, phone, postal code (`290-0051`) and address, and a carrier (Yamato,
+Sagawa, Japan Post, other); the address can be saved on the customer and fills the form.
+Delivery charges (shipping, cool delivery, cash-on-delivery fee) are typed in at the register
+as tax-included amounts at 10% and are part of the per-rate tax. A delivery can be paid by
+bank transfer, cash, or cash on delivery (代引き, the carrier collects; nothing is taken at the
+counter). Stock is deducted when the order is made. The tracking number and status can be
+filled in later (the database allows exactly those changes on a delivery).
+
+Still to build: the receipt page and A4 delivery note, the store-details setting, the sales
+list (where shipping status and tracking are updated) and cancelling a sale.
 
 ## Audit log
 

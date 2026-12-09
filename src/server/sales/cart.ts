@@ -3,6 +3,7 @@ import "server-only";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { customerGroups, customers, productGroupPrices, products, taxRates } from "@/db/schema";
+import { FEE_TAX_RATE } from "./delivery";
 
 // What the checkout and the register's price quote both read, so they can never disagree
 // about a product or a price.
@@ -80,4 +81,13 @@ export async function loadGroupPrices(executor: Executor, groupId: string, ids: 
     .from(productGroupPrices)
     .where(and(eq(productGroupPrices.customerGroupId, groupId), inArray(productGroupPrices.productId, ids)));
   return new Map(specials.map((special) => [special.productId, special.price]));
+}
+
+// The tax rate delivery charges are taxed at (the standard 10%), when it exists and is on.
+export async function loadFeeRate(executor: Executor): Promise<{ id: string; ratePercentage: string } | null> {
+  const [rate] = await executor
+    .select({ id: taxRates.id, ratePercentage: taxRates.ratePercentage })
+    .from(taxRates)
+    .where(and(eq(taxRates.ratePercentage, FEE_TAX_RATE.toFixed(2)), eq(taxRates.isActive, true)));
+  return rate ?? null;
 }

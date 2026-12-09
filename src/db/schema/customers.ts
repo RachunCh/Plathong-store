@@ -43,11 +43,16 @@ export const customers = pgTable(
       .notNull()
       .references(() => customerGroups.id, { onDelete: "restrict" }),
     note: text("note"),
+    // Optional delivery address, used to fill in the register when a delivery is chosen.
+    postalCode: text("postal_code"),
+    address: text("address"),
     isActive: boolean("is_active").notNull().default(true),
     ...timestamps,
   },
   (table) => [
     index("customers_customer_group_id_idx").on(table.customerGroupId),
+    check("customers_postal_code_check", sql`${table.postalCode} is null or ${table.postalCode} ~ '^[0-9]{3}-[0-9]{4}$'`),
+    check("customers_address_check", sql`${table.address} is null or length(trim(${table.address})) > 0`),
     check("customers_name_check", sql`length(trim(${table.name})) > 0`),
   ],
 ).enableRLS();

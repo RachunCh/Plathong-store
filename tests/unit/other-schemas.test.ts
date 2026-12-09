@@ -24,7 +24,7 @@ describe("normalizePhone", () => {
 });
 
 describe("customerSchema", () => {
-  const base = { name: " Somchai ", phone: "", customerGroupId: GROUP, note: "", isActive: true };
+  const base = { name: " Somchai ", phone: "", customerGroupId: GROUP, postalCode: "", address: "", note: "", isActive: true };
   it("trims, and turns an empty phone/note into null", () => {
     const result = customerSchema.parse(base);
     expect(result.name).toBe("Somchai");
@@ -45,6 +45,26 @@ describe("customerSchema", () => {
   });
   it("limits note length", () => {
     expect(customerSchema.safeParse({ ...base, note: "x".repeat(501) }).success).toBe(false);
+  });
+  it("the delivery address is optional, and an empty one is null", () => {
+    const result = customerSchema.parse(base);
+    expect(result.postalCode).toBeNull();
+    expect(result.address).toBeNull();
+  });
+  it("postal codes become 123-4567 however they are typed, and bad ones are refused", () => {
+    for (const typed of ["2900051", "290-0051", " 290 0051 ", "２９０－００５１", "290ー0051"]) {
+      expect(customerSchema.parse({ ...base, postalCode: typed }).postalCode, typed).toBe("290-0051");
+    }
+    for (const typed of ["12345", "290-00511", "abc-defg", "〒290-0051"]) {
+      const result = customerSchema.safeParse({ ...base, postalCode: typed });
+      expect(result.success, typed).toBe(false);
+      if (!result.success) expect(result.error.issues[0].message).toBe("invalid_postal_code");
+    }
+  });
+  it("keeps the address exactly as typed (Thai and Japanese text unchanged) and limits its length", () => {
+    const address = "千葉県市原市君塚2-13-11 パールグレイ1階 สำนักงาน";
+    expect(customerSchema.parse({ ...base, address: `  ${address}  ` }).address).toBe(address);
+    expect(customerSchema.safeParse({ ...base, address: "x".repeat(301) }).success).toBe(false);
   });
 });
 

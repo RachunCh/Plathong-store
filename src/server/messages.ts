@@ -181,6 +181,11 @@ export const MESSAGES = {
     ja: "電話番号が正しくありません（8〜15桁。スペースやハイフンは可）",
     en: "Invalid phone number (8-15 digits; spaces and hyphens are fine)",
   },
+  invalid_postal_code: {
+    th: "รหัสไปรษณีย์ไม่ถูกต้อง (7 หลัก เช่น 290-0051)",
+    ja: "郵便番号が正しくありません（7桁、例：290-0051）",
+    en: "Invalid postal code (7 digits, e.g. 290-0051)",
+  },
   duplicate_phone: {
     th: "มีลูกค้าใช้เบอร์โทรนี้อยู่แล้ว",
     ja: "この電話番号の顧客はすでに登録されています",
@@ -380,6 +385,26 @@ export const MESSAGES = {
     th: "เงินที่รับมาน้อยกว่ายอดที่ต้องชำระ",
     ja: "受け取った金額が合計より少ないです",
     en: "The cash received is less than the total",
+  },
+  sale_invalid_delivery: {
+    th: "กรุณากรอกข้อมูลจัดส่งให้ครบ: ชื่อผู้รับ เบอร์โทร รหัสไปรษณีย์ (เช่น 290-0051) และที่อยู่ และเลือกบริษัทขนส่ง",
+    ja: "配送先を入力してください：受取人名、電話番号、郵便番号（例：290-0051）、住所、配送業者",
+    en: "Fill in the delivery details: recipient name, phone, postal code (e.g. 290-0051), address and carrier",
+  },
+  sale_invalid_fees: {
+    th: "ค่าบริการจัดส่งไม่ถูกต้อง (ใช้ได้เฉพาะการจัดส่ง ค่าบริการเก็บเงินปลายทางใช้ได้เฉพาะแบบชำระเงินปลายทาง)",
+    ja: "配送料金が正しくありません（配送のみ。代引き手数料は代金引換のときだけ）",
+    en: "Invalid delivery charges (delivery only; the COD fee only with cash on delivery)",
+  },
+  sale_cod_requires_delivery: {
+    th: "ชำระเงินปลายทางใช้ได้เฉพาะการจัดส่ง",
+    ja: "代金引換は配送のときだけ選べます",
+    en: "Cash on delivery is only for deliveries",
+  },
+  sale_fee_tax_rate_missing: {
+    th: "ไม่พบอัตราภาษี 10% ที่เปิดใช้งาน ซึ่งจำเป็นสำหรับค่าบริการจัดส่ง ตรวจสอบที่หน้าอัตราภาษี",
+    ja: "配送料金に必要な有効な税率10%がありません。税率の画面を確認してください",
+    en: "No active 10% tax rate for the delivery charges; check the Tax Rates screen",
   },
   sale_invalid_request: {
     th: "ข้อมูลการขายไม่ถูกต้อง กรุณาโหลดหน้าใหม่แล้วลองอีกครั้ง",

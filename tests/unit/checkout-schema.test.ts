@@ -11,6 +11,30 @@ describe("checkoutSchema", () => {
     expect(checkoutSchema.safeParse({ ...base, customerId: id, discount: { type: "percent", value: 15 }, payment: { method: "cash", cashReceived: 5000 } }).success).toBe(true);
   });
 
+  it("pickup is the default; a delivery needs a recipient and a known carrier", () => {
+    expect(checkoutSchema.parse(base).fulfillment).toEqual({ type: "pickup" });
+    expect(checkoutSchema.parse(base).fees).toEqual([]);
+    const recipient = { name: "A", phone: "0901234567", postalCode: "290-0051", address: "x" };
+    expect(checkoutSchema.safeParse({ ...base, fulfillment: { type: "delivery", carrier: "yamato", recipient } }).success).toBe(true);
+    expect(checkoutSchema.safeParse({ ...base, fulfillment: { type: "delivery", carrier: "pigeon", recipient } }).success).toBe(false);
+    expect(checkoutSchema.safeParse({ ...base, fulfillment: { type: "delivery", carrier: "yamato" } }).success).toBe(false);
+    expect(checkoutSchema.safeParse({ ...base, fulfillment: { type: "courier" } }).success).toBe(false);
+  });
+
+  it("cash on delivery and the three charges are accepted; other charges and amounts are not", () => {
+    expect(checkoutSchema.safeParse({ ...base, payment: { method: "cod" } }).success).toBe(true);
+    expect(checkoutSchema.safeParse({ ...base, fees: [{ code: "shipping", amount: 990 }, { code: "cool", amount: 330 }, { code: "cod", amount: 330 }] }).success).toBe(true);
+    for (const fees of [[{ code: "tip", amount: 100 }], [{ code: "shipping", amount: 0 }], [{ code: "shipping", amount: 1.5 }], [{ code: "shipping" }],
+      Array.from({ length: 4 }, () => ({ code: "shipping", amount: 1 }))]) {
+      expect(checkoutSchema.safeParse({ ...base, fees }).success, JSON.stringify(fees)).toBe(false);
+    }
+  });
+
+  it("limits how long the free text can be", () => {
+    const long = { name: "x".repeat(201), phone: "1", postalCode: "1", address: "x" };
+    expect(checkoutSchema.safeParse({ ...base, fulfillment: { type: "delivery", carrier: "yamato", recipient: long } }).success).toBe(false);
+  });
+
   it("strips anything the browser adds, such as prices and totals", () => {
     const parsed = checkoutSchema.parse({ ...base, total: 1, lines: [{ productId: id, quantity: 1, price: 1 }] });
     expect(JSON.stringify(parsed)).not.toMatch(/price|total/);

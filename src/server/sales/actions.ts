@@ -1,9 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { guard } from "@/server/action-helpers";
 import { writeAuditLog } from "@/server/audit";
 import type { Lang } from "@/lib/language";
+import { getDeliveryDetails } from "@/server/customers/service";
+import { hasPermission } from "@/server/auth/session";
 import { type MessageCode, text } from "@/server/messages";
 import { type CheckoutError, checkout } from "./checkout";
 import { type Quote, quoteSale } from "./quote";
@@ -43,6 +46,10 @@ const MESSAGE: Record<CheckoutError, MessageCode> = {
   whole_quantity_only: "sale_whole_quantity_only",
   out_of_stock: "sale_out_of_stock",
   cash_too_low: "sale_cash_too_low",
+  invalid_delivery: "sale_invalid_delivery",
+  invalid_fees: "sale_invalid_fees",
+  cod_requires_delivery: "sale_cod_requires_delivery",
+  fee_tax_rate_missing: "sale_fee_tax_rate_missing",
 };
 
 export type QuoteResponse = { status: "ok"; quote: Quote } | { status: "error"; message: string };
@@ -54,6 +61,19 @@ export async function quoteCart(request: unknown): Promise<QuoteResponse> {
   const parsed = quoteSchema.safeParse(request);
   if (!parsed.success) return { status: "error", message: text(user.preferredLanguage, "sale_invalid_request") };
   return { status: "ok", quote: await quoteSale(parsed.data) };
+}
+
+export type DeliveryPrefill = { name: string; phone: string; postalCode: string; address: string };
+
+// A customer's saved delivery details, for the register to fill in its delivery form.
+// Only for people who may see customers, and only these four fields leave the server.
+export async function customerDeliveryDetails(customerId: unknown): Promise<DeliveryPrefill | null> {
+  const { user, denied } = await guard("sale.create");
+  if (denied || !user || !hasPermission(user, "customer.view")) return null;
+  const parsed = z.uuid().safeParse(customerId);
+  if (!parsed.success) return null;
+  const row = await getDeliveryDetails(parsed.data);
+  return row ? { name: row.name, phone: row.phone ?? "", postalCode: row.postalCode ?? "", address: row.address ?? "" } : null;
 }
 
 const error = (lang: Lang, code: MessageCode): CheckoutResponse => ({ status: "error", message: text(lang, code) });
@@ -90,6 +110,10 @@ export async function checkoutSale(request: unknown): Promise<CheckoutResponse> 
         total: result.total,
         discountAmount: result.discountAmount,
         paymentMethod: input.payment.method,
+        // No address here: the audit log keeps who and how much, not where people live.
+        fulfillment: input.fulfillment.type,
+        carrier: input.fulfillment.type === "delivery" ? input.fulfillment.carrier : null,
+        fees: input.fees.map((fee) => fee.code).join(",") || null,
         lines: input.lines.length,
         customerId: input.customerId,
       },

@@ -2,10 +2,11 @@ import "server-only";
 
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { products, receiptCounters, saleItems, saleTaxLines, sales, stockMovements } from "@/db/schema";
-import { type SaleCustomer, loadCustomer, loadGroupPrices, loadProducts } from "./cart";
+import { products, receiptCounters, saleFees, saleItems, saleTaxLines, sales, stockMovements } from "@/db/schema";
+import { type SaleCustomer, loadCustomer, loadFeeRate, loadGroupPrices, loadProducts } from "./cart";
 import { roundQuantity } from "@/server/stock/schema";
-import { type CalcError, type Discount, MAX_LINES, calculateSale, changeFor, toMilli } from "./calc";
+import { type CalcError, type Discount, MAX_LINES, MAX_SUBTOTAL, calculateSale, changeFor, toMilli } from "./calc";
+import { CARRIERS, type Carrier, FEE_CODES, FEE_NAMES, type FeeCode, type Recipient, cleanRecipient } from "./delivery";
 
 export type CheckoutInput = {
   // One id per attempt to pay (see `sales.requestId`).
@@ -15,7 +16,12 @@ export type CheckoutInput = {
   lines: { productId: string; quantity: number }[];
   customerId: string | null;
   discount: Discount;
-  payment: { method: "cash"; cashReceived: number } | { method: "bank_transfer" };
+  // Store pickup (the default), or home delivery to someone, by a carrier.
+  fulfillment?: { type: "pickup" } | { type: "delivery"; recipient: Recipient; carrier: Carrier };
+  // Delivery charges, tax-included yen each, at the standard 10% rate. Delivery only.
+  fees?: { code: FeeCode; amount: number }[];
+  // "cod" is cash on delivery: the carrier collects it, nothing is taken here. Delivery only.
+  payment: { method: "cash"; cashReceived: number } | { method: "bank_transfer" } | { method: "cod" };
   actorId: string;
   // Only for tests: which moment counts as "now" for the receipt number's year.
   now?: Date;
@@ -31,7 +37,11 @@ export type CheckoutError =
   | "customer_inactive"
   | "whole_quantity_only"
   | "out_of_stock"
-  | "cash_too_low";
+  | "cash_too_low"
+  | "invalid_delivery"
+  | "invalid_fees"
+  | "cod_requires_delivery"
+  | "fee_tax_rate_missing";
 
 export type CheckoutResult =
   | {
@@ -106,6 +116,34 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
   if (wanted.size === 0) return fail("empty_cart");
   if (wanted.size > MAX_LINES) return fail("too_many_lines");
 
+  // Delivery rules, checked before anything is read or locked.
+  const fees = input.fees ?? [];
+  let delivery: { recipient: Recipient; carrier: Carrier } | null = null;
+  if (input.fulfillment?.type === "delivery") {
+    const recipient = cleanRecipient(input.fulfillment.recipient);
+    if (!recipient || !CARRIERS.includes(input.fulfillment.carrier)) return fail("invalid_delivery");
+    delivery = { recipient, carrier: input.fulfillment.carrier };
+  } else {
+    if (fees.length > 0) return fail("invalid_fees");
+    if (input.payment.method === "cod") return fail("cod_requires_delivery");
+  }
+  const feeCodes = new Set<FeeCode>();
+  for (const fee of fees) {
+    if (
+      !FEE_CODES.includes(fee.code) ||
+      feeCodes.has(fee.code) ||
+      !Number.isSafeInteger(fee.amount) ||
+      fee.amount < 1 ||
+      fee.amount > MAX_SUBTOTAL ||
+      // The cash-on-delivery fee only makes sense when paying that way.
+      (fee.code === "cod" && input.payment.method !== "cod")
+    ) {
+      return fail("invalid_fees");
+    }
+    feeCodes.add(fee.code);
+  }
+  if (wanted.size + fees.length > MAX_LINES) return fail("too_many_lines");
+
   return db.transaction(async (tx): Promise<CheckoutResult> => {
     // Locked in a fixed order, so two cashiers selling the same things can't wait on each
     // other crosswise. Until this transaction ends, nobody else can sell or change these.
@@ -159,13 +197,25 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
       };
     });
 
+    // Delivery charges are taxed at the standard rate, together with the products.
+    const feeRate = fees.length > 0 ? await loadFeeRate(tx) : null;
+    if (fees.length > 0 && !feeRate) return fail("fee_tax_rate_missing");
+
     const calculation = calculateSale(
-      lines.map((line) => ({
-        taxRateId: line.product.taxRateId,
-        ratePercentage: line.product.ratePercentage,
-        unitPrice: line.unitPrice,
-        quantity: line.quantity,
-      })),
+      [
+        ...lines.map((line) => ({
+          taxRateId: line.product.taxRateId,
+          ratePercentage: line.product.ratePercentage,
+          unitPrice: line.unitPrice,
+          quantity: line.quantity,
+        })),
+        ...fees.map((fee) => ({
+          taxRateId: feeRate!.id,
+          ratePercentage: feeRate!.ratePercentage,
+          unitPrice: fee.amount,
+          quantity: 1,
+        })),
+      ],
       input.discount,
     );
     if (!calculation.ok) return fail(calculation.error);
@@ -206,6 +256,13 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
         paymentMethod: input.payment.method,
         cashReceived,
         changeGiven,
+        fulfillment: delivery ? "delivery" : "pickup",
+        deliveryName: delivery?.recipient.name ?? null,
+        deliveryPhone: delivery?.recipient.phone ?? null,
+        deliveryPostalCode: delivery?.recipient.postalCode ?? null,
+        deliveryAddress: delivery?.recipient.address ?? null,
+        carrier: delivery?.carrier ?? null,
+        deliveryStatus: delivery ? "preparing" : null,
         createdBy: input.actorId,
       })
       .returning({ id: sales.id });
@@ -226,6 +283,20 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
         position: index + 1,
       })),
     );
+    if (fees.length > 0) {
+      await tx.insert(saleFees).values(
+        fees.map((fee, index) => ({
+          saleId: sale.id,
+          code: fee.code,
+          nameTh: FEE_NAMES[fee.code].th,
+          nameJa: FEE_NAMES[fee.code].ja,
+          amount: fee.amount,
+          taxRateId: feeRate!.id,
+          taxRatePercentage: feeRate!.ratePercentage,
+          position: index + 1,
+        })),
+      );
+    }
     await tx.insert(saleTaxLines).values(
       calculation.taxLines.map((taxLine) => ({
         saleId: sale.id,

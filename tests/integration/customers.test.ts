@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { resetDatabase } from "../support/db-helpers";
+import { resetDatabase, rows } from "../support/db-helpers";
 import { addCustomer, addGroup } from "../support/fixtures";
 import {
   PAGE_SIZE,
@@ -23,6 +23,8 @@ const data = (patch: Record<string, unknown> = {}) => ({
   name: "Somchai",
   phone: null as string | null,
   customerGroupId: member,
+  postalCode: null as string | null,
+  address: null as string | null,
   note: null as string | null,
   isActive: true,
   ...patch,
@@ -131,5 +133,22 @@ describe("suggestCustomers", () => {
 describe("listGroupOptions", () => {
   it("lists groups by name for the form", async () => {
     expect((await listGroupOptions()).map((g) => g.name)).toEqual(["Member", "VIP"]);
+  });
+});
+
+describe("delivery address", () => {
+  it("is saved with the customer, changed later, and cleared", async () => {
+    const created = await createCustomer(data({ postalCode: "290-0051", address: "千葉県市原市君塚2-13-11" }));
+    if (!created.ok) throw new Error("setup failed");
+    expect(created.after).toMatchObject({ postalCode: "290-0051", address: "千葉県市原市君塚2-13-11" });
+    const moved = await updateCustomer(created.after.id, data({ postalCode: "100-0001", address: "東京都千代田区" }));
+    expect(moved).toMatchObject({ ok: true, before: { postalCode: "290-0051" }, after: { postalCode: "100-0001", address: "東京都千代田区" } });
+    const cleared = await updateCustomer(created.after.id, data());
+    expect(cleared).toMatchObject({ ok: true, after: { postalCode: null, address: null } });
+  });
+
+  it("the database refuses a malformed postal code or a blank address", async () => {
+    await expect(rows("insert into customers (name, customer_group_id, postal_code) values ('x', $1, '12345')", [member])).rejects.toThrow(/postal_code_check/);
+    await expect(rows("insert into customers (name, customer_group_id, address) values ('x', $1, '   ')", [member])).rejects.toThrow(/address_check/);
   });
 });

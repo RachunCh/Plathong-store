@@ -11,7 +11,7 @@ const customerRows = () =>
      join customer_groups g on g.id = c.customer_group_id order by c.name`,
   );
 
-async function fill(page: Page, values: { name?: string; phone?: string; note?: string }) {
+async function fill(page: Page, values: { name?: string; phone?: string; note?: string; postalCode?: string; address?: string }) {
   for (const [field, value] of Object.entries(values)) {
     await page.locator(`input[name="${field}"]`).fill(value);
   }
@@ -139,6 +139,50 @@ test.describe("adding and editing customers", () => {
     await button(page, "Save").click();
     await expect(page).toHaveURL(/saved=updated/);
     expect((await customerRows())[0].is_active).toBe(true);
+  });
+});
+
+test.describe("delivery address", () => {
+  test("is optional; a postal code is tidied to 123-4567; the address is kept as typed", async ({ page }) => {
+    await addGroup("Retail");
+    await loginAs(page, "admin");
+    await page.goto("/customers/new");
+    await fill(page, { name: "Taro", postalCode: "２９０００５１", address: "千葉県市原市君塚2-13-11 パールグレイ1階" });
+    await button(page, "Add customer").click();
+    await expect(page).toHaveURL(/saved=created/);
+    expect((await sql<{ postal_code: string; address: string }>("select postal_code, address from customers"))[0]).toEqual({
+      postal_code: "290-0051", address: "千葉県市原市君塚2-13-11 パールグレイ1階",
+    });
+
+    await page.goto("/customers/new");
+    await fill(page, { name: "Plain" });
+    await button(page, "Add customer").click();
+    await expect(page).toHaveURL(/saved=created/);
+    expect((await sql<{ postal_code: string | null }>("select postal_code from customers where name = 'Plain'"))[0].postal_code).toBeNull();
+  });
+
+  test("a wrong postal code is refused with a message and what was typed is kept", async ({ page }) => {
+    await addGroup("Retail");
+    await loginAs(page, "admin");
+    await page.goto("/customers/new");
+    await fill(page, { name: "Taro", postalCode: "123", address: "x" });
+    await button(page, "Add customer").click();
+    await expectMessage(page, "Invalid postal code (7 digits, e.g. 290-0051)");
+    await expect(page.locator('input[name="address"]:visible')).toHaveValue("x");
+    expect(await customerRows()).toEqual([]);
+  });
+
+  test("can be changed and cleared when editing", async ({ page }) => {
+    const group = await addGroup("Retail");
+    const id = await addCustomer({ name: "Hanako", groupId: group });
+    await sql("update customers set postal_code = '100-0001', address = 'Old' where id = $1", [id]);
+    await loginAs(page, "admin");
+    await page.goto(`/customers/${id}`);
+    await expect(page.locator('input[name="postalCode"]:visible')).toHaveValue("100-0001");
+    await fill(page, { postalCode: "", address: "" });
+    await button(page, "Save").click();
+    await expect(page).toHaveURL(/saved=updated/);
+    expect((await sql<{ postal_code: string | null; address: string | null }>("select postal_code, address from customers"))[0]).toEqual({ postal_code: null, address: null });
   });
 });
 

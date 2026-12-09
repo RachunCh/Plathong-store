@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MAX_LINES, MAX_QUANTITY, MAX_SUBTOTAL } from "./calc";
+import { CARRIERS, FEE_CODES } from "./delivery";
 
 // What the register sends to pay. It never contains a price or a total: those are worked
 // out on the server. Further rules (stock, decimals ...) are checked there too.
@@ -13,11 +14,29 @@ const discount = z.discriminatedUnion("type", [
   z.object({ type: z.literal("percent"), value: z.number().int().min(1).max(100) }),
 ]);
 
+const fees = z
+  .array(z.object({ code: z.enum(FEE_CODES), amount: z.number().int().min(1).max(MAX_SUBTOTAL) }))
+  .max(FEE_CODES.length);
+
+// Free text is length-limited here; the server checks the content when it pays.
+const recipient = z.object({
+  name: z.string().max(200),
+  phone: z.string().max(40),
+  postalCode: z.string().max(20),
+  address: z.string().max(600),
+});
+
+const fulfillment = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("pickup") }),
+  z.object({ type: z.literal("delivery"), recipient, carrier: z.enum(CARRIERS) }),
+]);
+
 // What the register sends to ask for the prices of the cart (nothing is saved).
 export const quoteSchema = z.object({
   lines,
   customerId: z.uuid().nullable(),
   discount,
+  fees: fees.default([]),
 });
 
 export const checkoutSchema = z.object({
@@ -25,9 +44,12 @@ export const checkoutSchema = z.object({
   lines: lines.min(1),
   customerId: z.uuid().nullable(),
   discount,
+  fulfillment: fulfillment.default({ type: "pickup" }),
+  fees: fees.default([]),
   payment: z.discriminatedUnion("method", [
     z.object({ method: z.literal("cash"), cashReceived: z.number().int().min(0).max(MAX_SUBTOTAL * 10) }),
     z.object({ method: z.literal("bank_transfer") }),
+    z.object({ method: z.literal("cod") }),
   ]),
 });
 

@@ -56,10 +56,26 @@ export const sales = pgTable(
     // What the customer pays, tax-included.
     total: integer("total").notNull(),
 
+    // "cod" is cash on delivery (代引き): the carrier collects the money, so nothing is
+    // taken at the counter.
     paymentMethod: text("payment_method").notNull(),
     // Cash only: what the customer handed over and the change given back.
     cashReceived: integer("cash_received"),
     changeGiven: integer("change_given"),
+
+    // Store pickup, or home delivery with where to and by whom. A delivery keeps its own
+    // copy of the address (the customer may move later).
+    fulfillment: text("fulfillment").notNull().default("pickup"),
+    deliveryName: text("delivery_name"),
+    deliveryPhone: text("delivery_phone"),
+    deliveryPostalCode: text("delivery_postal_code"),
+    deliveryAddress: text("delivery_address"),
+    // Chosen at the register; the tracking number and status are filled in when it ships.
+    carrier: text("carrier"),
+    trackingNumber: text("tracking_number"),
+    deliveryStatus: text("delivery_status"),
+    shippedAt: timestamp("shipped_at", { withTimezone: true }),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
 
     createdBy: uuid("created_by")
       .notNull()
@@ -74,7 +90,20 @@ export const sales = pgTable(
     index("sales_created_at_idx").on(table.createdAt),
     index("sales_customer_idx").on(table.customerId),
     check("sales_status_check", sql`${table.status} in ('completed', 'cancelled')`),
-    check("sales_payment_method_check", sql`${table.paymentMethod} in ('cash', 'bank_transfer')`),
+    check("sales_payment_method_check", sql`${table.paymentMethod} in ('cash', 'bank_transfer', 'cod')`),
+    check("sales_fulfillment_check", sql`${table.fulfillment} in ('pickup', 'delivery')`),
+    check("sales_cod_delivery_check", sql`${table.paymentMethod} <> 'cod' or ${table.fulfillment} = 'delivery'`),
+    check("sales_carrier_check", sql`${table.carrier} is null or ${table.carrier} in ('yamato', 'sagawa', 'japan_post', 'other')`),
+    check("sales_delivery_status_check", sql`${table.deliveryStatus} is null or ${table.deliveryStatus} in ('preparing', 'shipped', 'delivered')`),
+    check(
+      "sales_delivery_fields_check",
+      sql`(${table.fulfillment} = 'pickup' and ${table.deliveryName} is null and ${table.deliveryPhone} is null and ${table.deliveryPostalCode} is null
+            and ${table.deliveryAddress} is null and ${table.carrier} is null and ${table.trackingNumber} is null and ${table.deliveryStatus} is null
+            and ${table.shippedAt} is null and ${table.deliveredAt} is null)
+        or (${table.fulfillment} = 'delivery' and length(trim(coalesce(${table.deliveryName}, ''))) > 0 and length(trim(coalesce(${table.deliveryPhone}, ''))) > 0
+            and ${table.deliveryPostalCode} ~ '^[0-9]{3}-[0-9]{4}$' and length(trim(coalesce(${table.deliveryAddress}, ''))) > 0
+            and ${table.carrier} is not null and ${table.deliveryStatus} is not null)`,
+    ),
     check("sales_discount_type_check", sql`${table.discountType} in ('none', 'amount', 'percent')`),
     check(
       "sales_discount_consistent_check",
@@ -86,7 +115,7 @@ export const sales = pgTable(
     check(
       "sales_cash_check",
       sql`(${table.paymentMethod} = 'cash' and ${table.cashReceived} is not null and ${table.cashReceived} >= ${table.total} and ${table.changeGiven} = ${table.cashReceived} - ${table.total})
-        or (${table.paymentMethod} = 'bank_transfer' and ${table.cashReceived} is null and ${table.changeGiven} is null)`,
+        or (${table.paymentMethod} in ('bank_transfer', 'cod') and ${table.cashReceived} is null and ${table.changeGiven} is null)`,
     ),
     check(
       "sales_cancel_check",
@@ -155,6 +184,34 @@ export const saleTaxLines = pgTable(
   ],
 ).enableRLS();
 
+// Delivery charges on a sale (shipping, cool delivery, cash-on-delivery fee). Typed in at
+// the register, tax-included, never touching stock; their tax is worked out with the
+// products' tax, per rate, on the whole receipt.
+export const saleFees = pgTable(
+  "sale_fees",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    saleId: uuid("sale_id")
+      .notNull()
+      .references(() => sales.id, { onDelete: "restrict" }),
+    code: text("code").notNull(),
+    nameTh: text("name_th").notNull(),
+    nameJa: text("name_ja").notNull(),
+    amount: integer("amount").notNull(),
+    taxRateId: uuid("tax_rate_id")
+      .notNull()
+      .references(() => taxRates.id, { onDelete: "restrict" }),
+    taxRatePercentage: numeric("tax_rate_percentage", { precision: 5, scale: 2 }).notNull(),
+    position: integer("position").notNull(),
+  },
+  (table) => [
+    uniqueIndex("sale_fees_sale_code_idx").on(table.saleId, table.code),
+    check("sale_fees_code_check", sql`${table.code} in ('shipping', 'cool', 'cod')`),
+    check("sale_fees_amount_check", sql`${table.amount} > 0`),
+  ],
+).enableRLS();
+
 export type Sale = typeof sales.$inferSelect;
+export type SaleFee = typeof saleFees.$inferSelect;
 export type SaleItem = typeof saleItems.$inferSelect;
 export type SaleTaxLine = typeof saleTaxLines.$inferSelect;

@@ -63,6 +63,37 @@ describe("migrations", () => {
     });
   });
 
+  it("0014 keeps existing sales and customers: old sales become pickups and customers get an empty address", async () => {
+    await withFreshDatabase(async (db) => {
+      const file = migrationFiles().find((f) => f.startsWith("0014"))!;
+      await applyMigrations(db, { before: file });
+      await db.exec(`
+        insert into auth.users (id, email) values ('00000000-0000-4000-8000-000000000001', 'a@x.test');
+        insert into roles (code,name_th,name_ja) values ('staff','a','b');
+        insert into user_profiles (id, display_name, preferred_language, role_id)
+          values ('00000000-0000-4000-8000-000000000001', 'A', 'th', (select id from roles));
+        insert into customer_groups (name) values ('G');
+        insert into customers (name, customer_group_id) values ('Old customer', (select id from customer_groups));
+        insert into sales (receipt_number, subtotal, total, payment_method, cash_received, change_given, created_by)
+          values ('2026-000001', 500, 500, 'cash', 1000, 500, '00000000-0000-4000-8000-000000000001');
+        insert into sales (receipt_number, subtotal, total, payment_method, created_by)
+          values ('2026-000002', 300, 300, 'bank_transfer', '00000000-0000-4000-8000-000000000001');
+      `);
+      await applyMigrationFile(db, file);
+      const sales = await db.query("select receipt_number, fulfillment, carrier, delivery_status, payment_method from sales order by 1");
+      expect(sales).toEqual([
+        { receipt_number: "2026-000001", fulfillment: "pickup", carrier: null, delivery_status: null, payment_method: "cash" },
+        { receipt_number: "2026-000002", fulfillment: "pickup", carrier: null, delivery_status: null, payment_method: "bank_transfer" },
+      ]);
+      expect(await db.query("select postal_code, address from customers")).toEqual([{ postal_code: null, address: null }]);
+      // The protections still hold on the old rows, and the new payment type is allowed.
+      await expect(db.exec("update sales set total = 1")).rejects.toThrow();
+      await expect(db.exec("delete from sales")).rejects.toThrow(/can not be deleted/);
+      await db.exec(`insert into sales (receipt_number, subtotal, total, payment_method, fulfillment, delivery_name, delivery_phone, delivery_postal_code, delivery_address, carrier, delivery_status, created_by)
+        values ('2026-000003', 300, 300, 'cod', 'delivery', 'N', '0901234567', '290-0051', 'A', 'yamato', 'preparing', '00000000-0000-4000-8000-000000000001')`);
+    });
+  });
+
   it("0006 gives Staff the customer.manage permission on an existing database", async () => {
     await withFreshDatabase(async (db) => {
       const file = migrationFiles().find((f) => f.startsWith("0006"))!;

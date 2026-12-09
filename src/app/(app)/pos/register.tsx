@@ -6,7 +6,8 @@ import { buttonClasses } from "@/components/pill-button";
 import { Highlight, SearchCombobox } from "@/components/search-combobox";
 import type { Lang } from "@/lib/language";
 import { REDUCED_TAX_RATE } from "@/server/sales/calc";
-import { type CheckoutResponse, checkoutSale, quoteCart } from "@/server/sales/actions";
+import { type CheckoutResponse, checkoutSale, customerDeliveryDetails, quoteCart } from "@/server/sales/actions";
+import { CARRIERS, CARRIER_NAMES, type Carrier, FEE_CODES, FEE_NAMES, type FeeCode, cleanRecipient } from "@/server/sales/delivery";
 import type { Quote, QuoteLine, QuoteProblem } from "@/server/sales/quote";
 
 // Matches what /api/products/suggest returns.
@@ -106,6 +107,23 @@ const text = {
     errorTitle: "ยังไม่ได้บันทึกการขาย (The sale was not saved)",
     groupPrice: "ราคากลุ่ม (Group price)",
     perUnit: "ราคาต่อหน่วย (per unit)",
+    fulfillment: "การรับสินค้า (Fulfilment)",
+    pickup: "รับที่ร้าน (Store pickup)",
+    delivery: "จัดส่งถึงบ้าน (Home delivery)",
+    deliveryTitle: "ข้อมูลการจัดส่ง (Delivery details)",
+    recipientName: "ชื่อผู้รับ (Recipient name)",
+    recipientPhone: "เบอร์โทรผู้รับ (Recipient phone)",
+    postalCode: "รหัสไปรษณีย์ (Postal code)",
+    address: "ที่อยู่ (Address)",
+    carrier: "บริษัทขนส่ง (Carrier)",
+    fees: "ค่าบริการจัดส่ง ราคารวมภาษี 10% (Delivery charges, 10% tax included)",
+    codTransfer: "เก็บเงินปลายทาง (Cash on delivery)",
+    codNote: "ผู้ขนส่งเก็บเงินจากลูกค้าตอนส่งของ ไม่รับเงินที่ร้าน (The carrier collects the money on delivery; nothing is taken here)",
+    toCollect: "เก็บเงินปลายทาง (To collect on delivery)",
+    deliveryIncomplete: "กรอกชื่อ เบอร์โทร รหัสไปรษณีย์ 7 หลัก และที่อยู่ให้ครบ (Fill in name, phone, a 7-digit postal code and the address)",
+    invalidFee: "ค่าบริการไม่ถูกต้อง (Invalid charge)",
+    deliveryOrder: "ออเดอร์จัดส่ง (Delivery order)",
+    shipTo: "จัดส่งถึง (Ship to)",
   },
   ja: {
     searchLabel: "バーコードをスキャン／商品を検索 (Scan or search a product)",
@@ -176,6 +194,23 @@ const text = {
     errorTitle: "販売を保存できませんでした (The sale was not saved)",
     groupPrice: "グループ価格 (Group price)",
     perUnit: "単価 (per unit)",
+    fulfillment: "受取方法 (Fulfilment)",
+    pickup: "店舗受取 (Store pickup)",
+    delivery: "自宅配送 (Home delivery)",
+    deliveryTitle: "配送先 (Delivery details)",
+    recipientName: "受取人名 (Recipient name)",
+    recipientPhone: "受取人の電話番号 (Recipient phone)",
+    postalCode: "郵便番号 (Postal code)",
+    address: "住所 (Address)",
+    carrier: "配送業者 (Carrier)",
+    fees: "配送料金（10%税込） (Delivery charges, 10% tax included)",
+    codTransfer: "代金引換 (Cash on delivery)",
+    codNote: "配送業者が配達時に代金を受け取ります。店頭では受け取りません (The carrier collects the money on delivery; nothing is taken here)",
+    toCollect: "代引き請求額 (To collect on delivery)",
+    deliveryIncomplete: "氏名、電話番号、7桁の郵便番号、住所をすべて入力してください (Fill in name, phone, a 7-digit postal code and the address)",
+    invalidFee: "料金が正しくありません (Invalid charge)",
+    deliveryOrder: "配送注文 (Delivery order)",
+    shipTo: "配送先 (Ship to)",
   },
 } as const;
 
@@ -209,7 +244,11 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
   const [customer, setCustomer] = useState<CustomerSuggestion | null>(null);
   const [discountKind, setDiscountKind] = useState<DiscountKind>("none");
   const [discountText, setDiscountText] = useState("");
-  const [method, setMethod] = useState<"cash" | "bank_transfer">("cash");
+  const [method, setMethod] = useState<"cash" | "bank_transfer" | "cod">("cash");
+  const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
+  const [recipient, setRecipient] = useState({ name: "", phone: "", postalCode: "", address: "" });
+  const [carrier, setCarrier] = useState<Carrier>("yamato");
+  const [feeTexts, setFeeTexts] = useState<Record<FeeCode, string>>({ shipping: "", cool: "", cod: "" });
   const [cashText, setCashText] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -238,7 +277,29 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
     [discountKind, discountValue, discountInvalid],
   );
   const customerId = customer?.id ?? null;
-  const quoteKey = JSON.stringify({ sendable, customerId, discount, refresh });
+  const delivery = fulfillment === "delivery";
+  // Delivery charges: only on a delivery, and the cash-on-delivery fee only when paying that way.
+  const activeFeeCodes = FEE_CODES.filter((code) => delivery && (code !== "cod" || method === "cod"));
+  const feeInvalid = activeFeeCodes.some((code) => {
+    const typed = feeTexts[code].trim();
+    if (typed === "") return false;
+    const value = parseWhole(typed);
+    return value === null || value < 1;
+  });
+  const feeKey = JSON.stringify(
+    activeFeeCodes.map((code) => [code, feeTexts[code]]),
+  );
+  const fees = useMemo(
+    () =>
+      activeFeeCodes.flatMap((code) => {
+        const value = parseWhole(feeTexts[code]);
+        return value !== null && value >= 1 ? [{ code, amount: value }] : [];
+      }),
+    // feeKey stands for the typed amounts that matter
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [feeKey],
+  );
+  const quoteKey = JSON.stringify({ sendable, customerId, discount, fees, refresh });
 
   // The server prices the cart (after a short pause) every time something changes.
   useEffect(() => {
@@ -246,7 +307,7 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
     let stale = false;
     const timer = setTimeout(async () => {
       try {
-        const response = await quoteCart({ lines: sendable, customerId, discount });
+        const response = await quoteCart({ lines: sendable, customerId, discount, fees });
         if (!stale && response.status === "ok") setAnswer({ key: quoteKey, quote: response.quote });
       } catch {
         // The next change asks again.
@@ -256,7 +317,7 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
       stale = true;
       clearTimeout(timer);
     };
-  }, [quoteKey, sendable, customerId, discount]);
+  }, [quoteKey, sendable, customerId, discount, fees]);
 
   const quote = lines.length > 0 && answer ? answer.quote : null;
   const updating = lines.length > 0 && (!answer || answer.key !== quoteKey);
@@ -330,18 +391,21 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
   // ---- payment ----
   const total = quote?.total ?? null;
   const cash = parseWhole(cashText);
-  const cashOk = method === "bank_transfer" || (cash !== null && total !== null && cash >= total);
+  // Only a cash payment has to cover the total here; a transfer or cash on delivery takes nothing at the counter.
+  const cashOk = method !== "cash" || (cash !== null && total !== null && cash >= total);
   const change = method === "cash" && cash !== null && total !== null && cash >= total ? cash - total : null;
   const quantitiesValid = lines.every((line) => parseQuantity(line.qty) !== null);
+  const recipientOk = cleanRecipient(recipient) !== null;
+  const deliveryOk = !delivery || (recipientOk && !feeInvalid);
   const canPay =
-    !done && !paying && !updating && quote?.ready === true && quantitiesValid && !discountInvalid && cashOk;
+    !done && !paying && !updating && quote?.ready === true && quantitiesValid && !discountInvalid && cashOk && deliveryOk;
 
   async function pay() {
     if (!canPay || payLock.current) return;
     payLock.current = true;
     setPaying(true);
     setFailure(null);
-    const key = JSON.stringify({ quoteKey, method, cash });
+    const key = JSON.stringify({ quoteKey, method, cash, fulfillment, recipient, carrier });
     // A retry of the same cart reuses the id, so a repeat can never make a second sale.
     if (attempt.current?.key !== key) attempt.current = { key, id: crypto.randomUUID() };
     try {
@@ -350,7 +414,14 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
         lines: sendable,
         customerId,
         discount,
-        payment: method === "cash" ? { method: "cash", cashReceived: cash ?? 0 } : { method: "bank_transfer" },
+        fulfillment: delivery ? { type: "delivery", recipient, carrier } : { type: "pickup" },
+        fees,
+        payment:
+          method === "cash"
+            ? { method: "cash", cashReceived: cash ?? 0 }
+            : method === "cod"
+              ? { method: "cod" }
+              : { method: "bank_transfer" },
       });
       if (response.status === "ok") setDone(response);
       else {
@@ -365,6 +436,29 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
     }
   }
 
+  // A customer's saved address fills the empty delivery fields (never overwriting typing).
+  async function fillFromCustomer(id: string) {
+    try {
+      const saved = await customerDeliveryDetails(id);
+      if (!saved) return;
+      setRecipient((current) => ({
+        name: current.name || saved.name,
+        phone: current.phone || saved.phone,
+        postalCode: current.postalCode || saved.postalCode,
+        address: current.address || saved.address,
+      }));
+    } catch {
+      // The form can be filled by hand.
+    }
+  }
+
+  function chooseFulfillment(next: "pickup" | "delivery") {
+    setFulfillment(next);
+    setFailure(null);
+    if (next === "pickup") setMethod((current) => (current === "cod" ? "cash" : current));
+    else if (customer) void fillFromCustomer(customer.id);
+  }
+
   function newSale() {
     commit([]);
     setCustomer(null);
@@ -372,6 +466,10 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
     setDiscountText("");
     setMethod("cash");
     setCashText("");
+    setFulfillment("pickup");
+    setRecipient({ name: "", phone: "", postalCode: "", address: "" });
+    setCarrier("yamato");
+    setFeeTexts({ shipping: "", cool: "", cod: "" });
     setNotice(null);
     setFailure(null);
     setDone(null);
@@ -386,6 +484,14 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
         <p className="text-sm text-slate-600">{t.receiptNo}</p>
         <p className="font-mono text-2xl font-bold" data-testid="receipt-number">{done.receiptNumber}</p>
         <p className="text-3xl font-bold">{yen(done.total)}</p>
+        {delivery ? (
+          <div className="rounded-xl bg-white p-3 text-left text-sm" data-testid="delivery-summary">
+            <p className="font-semibold">{t.deliveryOrder} · {lang === "th" ? CARRIER_NAMES[carrier].th : CARRIER_NAMES[carrier].ja} ({CARRIER_NAMES[carrier].en})</p>
+            <p>{t.shipTo}: {recipient.name}</p>
+            <p className="text-slate-600">〒{cleanRecipient(recipient)?.postalCode ?? recipient.postalCode} {recipient.address}</p>
+            {method === "cod" ? <p className="mt-1 font-semibold text-amber-700">{t.toCollect}: {yen(done.total)}</p> : null}
+          </div>
+        ) : null}
         {done.changeGiven !== null ? (
           <p className="text-lg">
             {t.changeGiven}: <span className="font-bold">{yen(done.changeGiven)}</span>
@@ -560,7 +666,11 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
                   emptyText={t.customerEmpty}
                   loadingText={t.searching}
                   clearOnSelect
-                  onSelect={(item) => { setCustomer(item); setFailure(null); }}
+                  onSelect={(item) => {
+                    setCustomer(item);
+                    setFailure(null);
+                    if (delivery) void fillFromCustomer(item.id);
+                  }}
                   renderItem={(item, query) => (
                     <div>
                       <p className="text-sm font-semibold"><Highlight value={item.name} query={query} /></p>
@@ -573,6 +683,85 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
             )}
           </section>
         ) : null}
+
+        <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
+          <p className="text-sm font-semibold">{t.fulfillment}</p>
+          <div role="radiogroup" aria-label={t.fulfillment} className="inline-flex rounded-xl bg-slate-100 p-1">
+            {([["pickup", t.pickup], ["delivery", t.delivery]] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={fulfillment === value}
+                onClick={() => chooseFulfillment(value)}
+                className={`cursor-pointer rounded-lg px-3 py-1.5 text-sm font-semibold transition ${fulfillment === value ? "bg-white shadow" : "text-slate-500 hover:text-ink"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {delivery ? (
+            <div className="space-y-2" data-testid="delivery-form">
+              <p className="text-sm font-semibold">{t.deliveryTitle}</p>
+              {([
+                ["name", t.recipientName, "text", 100],
+                ["phone", t.recipientPhone, "tel", 40],
+                ["postalCode", t.postalCode, "text", 20],
+                ["address", t.address, "text", 300],
+              ] as const).map(([field, label, type, max]) => (
+                <label key={field} className="block text-xs font-semibold">
+                  {label}
+                  <input
+                    type={type}
+                    inputMode={field === "postalCode" || field === "phone" ? "numeric" : undefined}
+                    autoComplete="off"
+                    maxLength={max}
+                    value={recipient[field]}
+                    onChange={(event) => { setRecipient((current) => ({ ...current, [field]: event.target.value })); setFailure(null); }}
+                    className="mt-1 h-10 w-full rounded-xl border border-line px-3 text-sm font-normal"
+                  />
+                </label>
+              ))}
+              <label className="block text-xs font-semibold">
+                {t.carrier}
+                <select
+                  value={carrier}
+                  onChange={(event) => { setCarrier(event.target.value as Carrier); setFailure(null); }}
+                  className="mt-1 h-10 w-full rounded-xl border border-line bg-white px-3 text-sm font-normal"
+                >
+                  {CARRIERS.map((code) => (
+                    <option key={code} value={code}>
+                      {(lang === "th" ? CARRIER_NAMES[code].th : CARRIER_NAMES[code].ja)} ({CARRIER_NAMES[code].en})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {!recipientOk ? <p className="text-xs text-slate-500">{t.deliveryIncomplete}</p> : null}
+
+              <p className="pt-1 text-xs font-semibold">{t.fees}</p>
+              {activeFeeCodes.map((code) => {
+                const typed = feeTexts[code].trim();
+                const value = parseWhole(typed);
+                const bad = typed !== "" && (value === null || value < 1);
+                return (
+                  <label key={code} className="block text-xs font-semibold">
+                    {lang === "th" ? FEE_NAMES[code].th : FEE_NAMES[code].ja} ({FEE_NAMES[code].en})
+                    <input
+                      inputMode="numeric"
+                      autoComplete="off"
+                      value={feeTexts[code]}
+                      placeholder="¥"
+                      onChange={(event) => { setFeeTexts((current) => ({ ...current, [code]: event.target.value })); setFailure(null); }}
+                      className={`mt-1 h-10 w-full rounded-xl border px-3 text-right text-sm font-normal ${bad ? "border-red-400 bg-red-50" : "border-line"}`}
+                    />
+                    {bad ? <span role="alert" className="text-xs font-semibold text-red-600">{t.invalidFee}</span> : null}
+                  </label>
+                );
+              })}
+            </div>
+          ) : null}
+        </section>
 
         <section className="space-y-2 rounded-2xl border border-slate-200 bg-white p-5">
           <p className="text-sm font-semibold">{t.discount}</p>
@@ -629,7 +818,7 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
         <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
           <p className="text-sm font-semibold">{t.payment}</p>
           <div role="radiogroup" aria-label={t.payment} className="inline-flex rounded-xl bg-slate-100 p-1">
-            {([["cash", t.cash], ["bank_transfer", t.transfer]] as const).map(([value, label]) => (
+            {([["cash", t.cash], ["bank_transfer", t.transfer], ...(delivery ? ([["cod", t.codTransfer]] as const) : [])] as const).map(([value, label]) => (
               <button
                 key={value}
                 type="button"
@@ -642,6 +831,7 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
               </button>
             ))}
           </div>
+          {method === "cod" ? <p className="text-xs text-slate-600">{t.codNote}</p> : null}
           {method === "cash" ? (
             <div className="space-y-2">
               <div className="flex items-center gap-2">

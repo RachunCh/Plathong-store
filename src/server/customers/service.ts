@@ -38,6 +38,8 @@ export type CustomerDetail = {
   name: string;
   phone: string | null;
   customerGroupId: string;
+  postalCode: string | null;
+  address: string | null;
   note: string | null;
   isActive: boolean;
 };
@@ -55,9 +57,20 @@ const detailColumns = {
   name: customers.name,
   phone: customers.phone,
   customerGroupId: customers.customerGroupId,
+  postalCode: customers.postalCode,
+  address: customers.address,
   note: customers.note,
   isActive: customers.isActive,
 };
+
+// The saved delivery details of a customer, to fill in the register's delivery form.
+export async function getDeliveryDetails(id: string) {
+  const [row] = await db
+    .select({ name: customers.name, phone: customers.phone, postalCode: customers.postalCode, address: customers.address })
+    .from(customers)
+    .where(eq(customers.id, id));
+  return row ?? null;
+}
 
 export async function listGroupOptions(): Promise<GroupOption[]> {
   return db

@@ -19,6 +19,8 @@ export type CustomerFormCustomer = {
   name: string;
   phone: string | null;
   customerGroupId: string;
+  postalCode: string | null;
+  address: string | null;
   note: string | null;
   isActive: boolean;
 };
@@ -28,6 +30,9 @@ const text = {
     name: "ชื่อลูกค้า (Name)",
     phone: "เบอร์โทร (Phone)",
     group: "กลุ่มลูกค้า (Customer group)",
+    postalCode: "รหัสไปรษณีย์ (Postal code)",
+    address: "ที่อยู่จัดส่ง (Delivery address)",
+    infoAddress: "ไม่บังคับ ใช้กรอกข้อมูลจัดส่งอัตโนมัติเมื่อขายแบบจัดส่งที่หน้าขาย รหัสไปรษณีย์ 7 หลัก เช่น 290-0051 (Optional; fills in the register when a delivery is chosen. Postal code is 7 digits, e.g. 290-0051)",
     note: "บันทึก (Note)",
     active: "ใช้งาน (Active)",
     inactive: "ปิดใช้งาน (Inactive)",
@@ -43,6 +48,9 @@ const text = {
     name: "顧客名 (Name)",
     phone: "電話番号 (Phone)",
     group: "顧客グループ (Customer group)",
+    postalCode: "郵便番号 (Postal code)",
+    address: "配送先住所 (Delivery address)",
+    infoAddress: "任意。レジで配送を選んだときに自動入力されます。郵便番号は7桁（例：290-0051） (Optional; fills in the register when a delivery is chosen. Postal code is 7 digits, e.g. 290-0051)",
     note: "メモ (Note)",
     active: "有効 (Active)",
     inactive: "無効 (Inactive)",
@@ -104,6 +112,23 @@ export function CustomerForm({
           defaultValue={v("customerGroupId", customer?.customerGroupId ?? groups[0]?.id ?? "")}
           options={groups.map((group) => ({ value: group.id, label: group.name }))}
           error={state.fieldErrors.customerGroupId}
+        />
+        <TextField
+          name="postalCode"
+          label={t.postalCode}
+          info={t.infoAddress}
+          inputMode="numeric"
+          autoComplete="off"
+          defaultValue={v("postalCode", customer?.postalCode ?? "")}
+          error={state.fieldErrors.postalCode}
+        />
+        <TextField
+          name="address"
+          label={t.address}
+          autoComplete="off"
+          maxLength={300}
+          defaultValue={v("address", customer?.address ?? "")}
+          error={state.fieldErrors.address}
         />
         <TextField
           name="note"
