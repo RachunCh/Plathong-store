@@ -59,7 +59,7 @@
   - Japanese Yen (JPY) - Integer-based calculations with standard NTA rounding rules.
 - **Tax-Included Pricing:**
   - All prices entered in the system (standard price and customer-group special prices) are **tax-included (税込)**. The price a customer sees is the price they pay.
-  - Tax is calculated by extracting it from the tax-included total, per tax rate: for each rate on a receipt, sum the tax-included amounts, then tax = amount × rate ÷ (100 + rate), with the rounding applied once per rate per receipt, as required for Qualified Invoices. The store rounds the tax **up** to whole yen (confirmed from its own delivery note: ¥10,921 at 8% contains ¥808.96 of tax, printed as ¥809). The tax-excluded subtotal is the tax-included amount minus that tax.
+  - Tax is calculated by extracting it from the tax-included total, per tax rate: for each rate on a receipt, sum the tax-included amounts, then tax = amount × rate ÷ (100 + rate), with the rounding applied once per rate per receipt, as required for Qualified Invoices. The owner chose rounding to the **nearest** whole yen, halves up (10.434 → 10, 10.732 → 11; e.g. ¥10,921 at 8% contains ¥808.96 of tax, which is ¥809). The tax-excluded subtotal is the tax-included amount minus that tax.
   - Prices and tax amounts are stored as integer yen; the calculation runs on the server only.
 
 ### C. In-Store Sales & Guest Checkout (POS-like Web Interface)
@@ -83,6 +83,7 @@ Confirmed by the store owner (from its delivery note and company profile). These
 - Phone: 0436-23-1542
 - Email: plathongstore@gmail.com (kept off the narrow receipt)
 - Registered Invoice Issuer Number (T-number): **T9040001055774** (confirmed by the owner)
+- Built: the **Store Details** screen (`/settings`, Owner only) edits these; the migration writes the values above. Receipts (80 mm) and the A4 delivery note (納品書) print them, in Japanese, at `/sales/<id>`; anyone who can sell (`sale.create`) or has `sale.view` opens any sale. An empty T-number leaves its line off.
 
 ### D. Online Social Order Entry (Admin-Assisted for Facebook / Line / IG)
 - **Lead & Customer Profiling:** Capture social channel tags (Facebook, Line, IG), customer name, Japanese postal code (7 digits `〒 XXX-XXXX` with auto-filling Prefecture/City/Town), and detailed shipping address.

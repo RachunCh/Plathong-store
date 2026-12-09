@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { PERMISSIONS, ROLES } from "../../src/db/seed/access-data";
 import { DEFAULT_TAX_RATES } from "../../src/db/seed/catalog-data";
+import { DEFAULT_STORE_SETTINGS as STORE } from "../../src/db/seed/settings-data";
 
 // A tiny database interface so the same helpers work against a plain `pg` client
 // (the setup code and end-to-end services) and the app's own postgres.js client
@@ -76,6 +77,12 @@ export async function seedBase(db: Db): Promise<void> {
       [rate.nameTh, rate.nameJa, rate.ratePercentage, rate.isDefault],
     );
   }
+  // The migration writes this row on a real database; the tests' reset empties it.
+  await db.query(
+    `insert into store_settings (id, company_name_ja, company_name_en, postal_code, address_ja, address_en, phone, email, t_number)
+     values (1,$1,$2,$3,$4,$5,$6,$7,$8) on conflict (id) do nothing`,
+    [STORE.companyNameJa, STORE.companyNameEn, STORE.postalCode, STORE.addressJa, STORE.addressEn, STORE.phone, STORE.email, STORE.tNumber],
+  );
 }
 
 // Empties every table (including the append-only ones, whose protection triggers

@@ -1,0 +1,133 @@
+import "server-only";
+
+import { asc, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { saleFees, saleItems, saleTaxLines, sales } from "@/db/schema";
+import { getStoreDetails, type StoreDetails } from "@/server/settings/service";
+import type { Carrier } from "./delivery";
+
+// Exactly what the printed receipt and delivery note show; nothing else leaves the server
+// (no user ids, request ids or other internal fields).
+export type ReceiptData = {
+  id: string;
+  receiptNumber: string;
+  status: "completed" | "cancelled";
+  createdAt: string;
+  customerName: string | null;
+  subtotal: number;
+  discountType: "none" | "amount" | "percent";
+  discountValue: number;
+  discountAmount: number;
+  total: number;
+  paymentMethod: "cash" | "bank_transfer" | "cod";
+  cashReceived: number | null;
+  changeGiven: number | null;
+  delivery: {
+    name: string;
+    phone: string;
+    postalCode: string;
+    address: string;
+    carrier: Carrier;
+    trackingNumber: string | null;
+  } | null;
+  items: { id: string; nameJa: string; nameTh: string; quantity: number; unitPrice: number; lineTotal: number; ratePercentage: string }[];
+  fees: { id: string; nameJa: string; nameTh: string; amount: number; ratePercentage: string }[];
+  taxLines: { ratePercentage: string; taxableIncl: number; taxAmount: number }[];
+  store: StoreDetails | null;
+};
+
+export async function getReceipt(id: string): Promise<ReceiptData | null> {
+  const [sale] = await db
+    .select({
+      id: sales.id,
+      receiptNumber: sales.receiptNumber,
+      status: sales.status,
+      createdAt: sales.createdAt,
+      customerName: sales.customerName,
+      subtotal: sales.subtotal,
+      discountType: sales.discountType,
+      discountValue: sales.discountValue,
+      discountAmount: sales.discountAmount,
+      total: sales.total,
+      paymentMethod: sales.paymentMethod,
+      cashReceived: sales.cashReceived,
+      changeGiven: sales.changeGiven,
+      fulfillment: sales.fulfillment,
+      deliveryName: sales.deliveryName,
+      deliveryPhone: sales.deliveryPhone,
+      deliveryPostalCode: sales.deliveryPostalCode,
+      deliveryAddress: sales.deliveryAddress,
+      carrier: sales.carrier,
+      trackingNumber: sales.trackingNumber,
+    })
+    .from(sales)
+    .where(eq(sales.id, id));
+  if (!sale) return null;
+
+  const [items, fees, taxLines, store] = await Promise.all([
+    db
+      .select({
+        id: saleItems.id,
+        nameJa: saleItems.nameJa,
+        nameTh: saleItems.nameTh,
+        quantity: saleItems.quantity,
+        unitPrice: saleItems.unitPrice,
+        lineTotal: saleItems.lineTotal,
+        ratePercentage: saleItems.taxRatePercentage,
+      })
+      .from(saleItems)
+      .where(eq(saleItems.saleId, id))
+      .orderBy(asc(saleItems.position)),
+    db
+      .select({
+        id: saleFees.id,
+        nameJa: saleFees.nameJa,
+        nameTh: saleFees.nameTh,
+        amount: saleFees.amount,
+        ratePercentage: saleFees.taxRatePercentage,
+      })
+      .from(saleFees)
+      .where(eq(saleFees.saleId, id))
+      .orderBy(asc(saleFees.position)),
+    db
+      .select({
+        ratePercentage: saleTaxLines.taxRatePercentage,
+        taxableIncl: saleTaxLines.taxableIncl,
+        taxAmount: saleTaxLines.taxAmount,
+      })
+      .from(saleTaxLines)
+      .where(eq(saleTaxLines.saleId, id)),
+    getStoreDetails(),
+  ]);
+
+  return {
+    id: sale.id,
+    receiptNumber: sale.receiptNumber,
+    status: sale.status as ReceiptData["status"],
+    createdAt: sale.createdAt.toISOString(),
+    customerName: sale.customerName,
+    subtotal: sale.subtotal,
+    discountType: sale.discountType as ReceiptData["discountType"],
+    discountValue: sale.discountValue,
+    discountAmount: sale.discountAmount,
+    total: sale.total,
+    paymentMethod: sale.paymentMethod as ReceiptData["paymentMethod"],
+    cashReceived: sale.cashReceived,
+    changeGiven: sale.changeGiven,
+    delivery:
+      sale.fulfillment === "delivery" && sale.carrier
+        ? {
+            name: sale.deliveryName ?? "",
+            phone: sale.deliveryPhone ?? "",
+            postalCode: sale.deliveryPostalCode ?? "",
+            address: sale.deliveryAddress ?? "",
+            carrier: sale.carrier as Carrier,
+            trackingNumber: sale.trackingNumber,
+          }
+        : null,
+    items,
+    fees,
+    taxLines,
+    store,
+  };
+}

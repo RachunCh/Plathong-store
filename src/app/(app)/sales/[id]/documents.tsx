@@ -1,0 +1,204 @@
+import { CARRIER_NAMES } from "@/server/sales/delivery";
+import type { ReceiptData } from "@/server/sales/receipt";
+import { formatQuantity, formatTokyoDateTime, taxSummary, yen } from "@/lib/receipt";
+
+// The printed papers are for the customer, so their labels are Japanese (Thai names of the
+// products are shown under the Japanese ones).
+
+const REDUCED_RATE = 8;
+const isReduced = (rate: string) => Number(rate) === REDUCED_RATE;
+
+const PAYMENT: Record<ReceiptData["paymentMethod"], string> = {
+  cash: "現金",
+  bank_transfer: "銀行振込",
+  cod: "代金引換",
+};
+
+function StoreHeader({ store, align }: { store: ReceiptData["store"]; align: "center" | "left" }) {
+  if (!store) return null;
+  return (
+    <div className={align === "center" ? "text-center" : ""} data-testid="store-header">
+      <p className="text-base font-bold">{store.companyNameJa}</p>
+      <p className="text-xs">〒{store.postalCode} {store.addressJa}</p>
+      <p className="text-xs">TEL {store.phone}</p>
+      {store.tNumber ? <p className="text-xs" data-testid="t-number">登録番号 {store.tNumber}</p> : null}
+    </div>
+  );
+}
+
+function Totals({ sale }: { sale: ReceiptData }) {
+  const summary = taxSummary(sale.taxLines);
+  return (
+    <div className="space-y-1 text-sm">
+      {sale.discountAmount > 0 ? (
+        <>
+          <Row label="小計" value={yen(sale.subtotal)} />
+          <Row
+            label={sale.discountType === "percent" ? `値引き (${sale.discountValue}%)` : "値引き"}
+            value={`-${yen(sale.discountAmount)}`}
+          />
+        </>
+      ) : null}
+      <Row label="合計 (税込)" value={yen(sale.total)} strong testId="total" />
+      {summary.map((row) => (
+        <div key={row.rate} className="text-xs text-slate-700" data-testid={`tax-${row.rate}`}>
+          <Row label={`${row.rate}%対象 (税抜)`} value={yen(row.excl)} />
+          <Row label={`消費税 ${row.rate}%`} value={yen(row.tax)} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Row({ label, value, strong, testId }: { label: string; value: string; strong?: boolean; testId?: string }) {
+  return (
+    <div className={`flex justify-between gap-3 ${strong ? "text-base font-bold" : ""}`}>
+      <span>{label}</span>
+      <span className="tabular-nums" data-testid={testId}>{value}</span>
+    </div>
+  );
+}
+
+function Payment({ sale }: { sale: ReceiptData }) {
+  return (
+    <div className="space-y-1 text-sm" data-testid="payment">
+      <Row label="お支払い" value={PAYMENT[sale.paymentMethod]} />
+      {sale.paymentMethod === "cash" && sale.cashReceived !== null && sale.changeGiven !== null ? (
+        <>
+          <Row label="お預り" value={yen(sale.cashReceived)} />
+          <Row label="お釣り" value={yen(sale.changeGiven)} />
+        </>
+      ) : null}
+      {sale.paymentMethod === "cod" ? <Row label="代引きご請求額" value={yen(sale.total)} strong /> : null}
+    </div>
+  );
+}
+
+function CancelledBanner() {
+  return (
+    <p role="status" className="rounded border-2 border-red-600 px-2 py-1 text-center text-sm font-bold text-red-700">
+      取消済み (Cancelled)
+    </p>
+  );
+}
+
+const reducedNote = "※印は軽減税率(8%)対象商品です";
+
+// The narrow receipt (about 80 mm wide, like a till roll).
+export function ReceiptView({ sale }: { sale: ReceiptData }) {
+  const anyReduced = [...sale.items, ...sale.fees].some((line) => isReduced(line.ratePercentage));
+  return (
+    <article className="print-receipt mx-auto w-full max-w-[80mm] space-y-3 bg-white p-3 text-slate-900 shadow-sm print:p-0 print:shadow-none" data-testid="receipt">
+      {sale.status === "cancelled" ? <CancelledBanner /> : null}
+      <StoreHeader store={sale.store} align="center" />
+      <p className="text-center text-sm font-semibold">レシート</p>
+      <div className="text-xs">
+        <p>No. <span className="font-mono" data-testid="receipt-no">{sale.receiptNumber}</span></p>
+        <p>{formatTokyoDateTime(sale.createdAt)}</p>
+        {sale.customerName ? <p>お客様: {sale.customerName} 様</p> : null}
+        {sale.delivery ? <p>配送: {CARRIER_NAMES[sale.delivery.carrier].ja}</p> : null}
+      </div>
+
+      <ul className="divide-y divide-dashed divide-slate-300 border-y border-dashed border-slate-400 text-sm" data-testid="receipt-lines">
+        {sale.items.map((item) => (
+          <li key={item.id} className="py-1">
+            <p className="font-medium">{isReduced(item.ratePercentage) ? "※" : ""}{item.nameJa}</p>
+            <p className="text-xs text-slate-500">{item.nameTh}</p>
+            <div className="flex justify-between gap-2 text-xs">
+              <span>{formatQuantity(item.quantity)} × {yen(item.unitPrice)}</span>
+              <span className="text-sm tabular-nums">{yen(item.lineTotal)}</span>
+            </div>
+          </li>
+        ))}
+        {sale.fees.map((fee) => (
+          <li key={fee.id} className="flex justify-between gap-2 py-1">
+            <span>{isReduced(fee.ratePercentage) ? "※" : ""}{fee.nameJa}</span>
+            <span className="tabular-nums">{yen(fee.amount)}</span>
+          </li>
+        ))}
+      </ul>
+
+      <Totals sale={sale} />
+      <Payment sale={sale} />
+      {anyReduced ? <p className="text-xs text-slate-600">{reducedNote}</p> : null}
+      <p className="text-center text-xs text-slate-500">ありがとうございました</p>
+    </article>
+  );
+}
+
+// The A4 delivery note (納品書) that goes in the parcel.
+export function DeliveryNoteView({ sale }: { sale: ReceiptData }) {
+  const delivery = sale.delivery;
+  const anyReduced = [...sale.items, ...sale.fees].some((line) => isReduced(line.ratePercentage));
+  if (!delivery) return null;
+  return (
+    <article className="print-a4 mx-auto w-full max-w-[210mm] space-y-5 bg-white p-8 text-slate-900 shadow-sm print:max-w-none print:p-0 print:shadow-none" data-testid="delivery-note">
+      {sale.status === "cancelled" ? <CancelledBanner /> : null}
+      <h2 className="text-center text-2xl font-bold tracking-widest">納品書</h2>
+
+      <div className="grid grid-cols-2 gap-6">
+        <div className="space-y-1" data-testid="recipient">
+          <p className="text-xs text-slate-500">お届け先</p>
+          <p className="text-lg font-bold">{delivery.name} 様</p>
+          <p className="text-sm">〒{delivery.postalCode}</p>
+          <p className="text-sm">{delivery.address}</p>
+          <p className="text-sm">TEL {delivery.phone}</p>
+        </div>
+        <div className="space-y-1 text-right text-sm">
+          <p>No. <span className="font-mono" data-testid="receipt-no">{sale.receiptNumber}</span></p>
+          <p>{formatTokyoDateTime(sale.createdAt)}</p>
+          <div className="pt-2">
+            <StoreHeader store={sale.store} align="left" />
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-baseline justify-between rounded border border-slate-400 px-4 py-2">
+        <span className="text-sm">{sale.paymentMethod === "cod" ? "代引きご請求金額 (税込)" : "合計金額 (税込)"}</span>
+        <span className="text-2xl font-bold tabular-nums" data-testid="note-total">{yen(sale.total)}</span>
+      </div>
+
+      <table className="w-full border-collapse text-sm" data-testid="note-lines">
+        <thead>
+          <tr className="border-y border-slate-500 text-left text-xs">
+            <th className="py-1">品名</th>
+            <th className="py-1 text-right">数量</th>
+            <th className="py-1 text-right">単価</th>
+            <th className="py-1 text-right">金額</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sale.items.map((item) => (
+            <tr key={item.id} className="border-b border-slate-200">
+              <td className="py-1">
+                {isReduced(item.ratePercentage) ? "※" : ""}{item.nameJa}
+                <span className="block text-xs text-slate-500">{item.nameTh}</span>
+              </td>
+              <td className="py-1 text-right tabular-nums">{formatQuantity(item.quantity)}</td>
+              <td className="py-1 text-right tabular-nums">{yen(item.unitPrice)}</td>
+              <td className="py-1 text-right tabular-nums">{yen(item.lineTotal)}</td>
+            </tr>
+          ))}
+          {sale.fees.map((fee) => (
+            <tr key={fee.id} className="border-b border-slate-200">
+              <td className="py-1">{isReduced(fee.ratePercentage) ? "※" : ""}{fee.nameJa}</td>
+              <td className="py-1 text-right">1</td>
+              <td className="py-1 text-right tabular-nums">{yen(fee.amount)}</td>
+              <td className="py-1 text-right tabular-nums">{yen(fee.amount)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <div className="ml-auto w-72 space-y-3">
+        <Totals sale={sale} />
+        <Payment sale={sale} />
+      </div>
+
+      <div className="text-xs text-slate-700">
+        <p>配送業者: {CARRIER_NAMES[delivery.carrier].ja}{delivery.trackingNumber ? `　お問い合わせ番号: ${delivery.trackingNumber}` : ""}</p>
+        {anyReduced ? <p>{reducedNote}</p> : null}
+      </div>
+    </article>
+  );
+}

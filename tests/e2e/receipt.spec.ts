@@ -1,0 +1,225 @@
+import { expect, test, type Page } from "@playwright/test";
+import { addProduct, button, loginAs, reset, sql } from "./helpers";
+
+test.beforeEach(async () => {
+  await reset();
+});
+
+const searchBox = (page: Page) => page.getByRole("combobox", { name: /Scan or search a product/ });
+const pay = (page: Page) => button(page, "Pay");
+
+async function scan(page: Page, code: string) {
+  await searchBox(page).fill(code);
+  await searchBox(page).press("Enter");
+}
+
+async function openRegister(page: Page) {
+  await page.goto("/pos");
+  await expect(searchBox(page)).toBeVisible();
+}
+
+// Sells one MILK (¥108, 8%) and one BAG (¥110, 10%) for cash.
+async function sellCash(page: Page) {
+  await openRegister(page);
+  await scan(page, "MILK");
+  await scan(page, "BAG");
+  await page.getByRole("button", { name: "¥1,000" }).click();
+  await pay(page).click();
+  await expect(page.getByTestId("receipt-number")).toBeVisible();
+  return (await sql<{ id: string }>("select id from sales order by created_at desc limit 1"))[0].id;
+}
+
+async function sellCodDelivery(page: Page) {
+  await openRegister(page);
+  await scan(page, "FOOD");
+  await page.getByRole("radio", { name: /Home delivery/ }).click();
+  const form = page.getByTestId("delivery-form");
+  await form.getByLabel(/Recipient name/).fill("IIDA YUPAWAN");
+  await form.getByLabel(/Recipient phone/).fill("0436-23-1542");
+  await form.getByLabel(/Postal code/).fill("2900051");
+  await form.getByLabel(/Address/).fill("千葉県市原市君塚2-13-11 パールグレイ1階");
+  await page.getByRole("radio", { name: /Cash on delivery/ }).click();
+  await form.getByLabel(/\(Shipping\)/).fill("990");
+  await form.getByLabel(/\(COD fee\)/).fill("330");
+  await pay(page).click();
+  await expect(page.getByTestId("receipt-number")).toBeVisible();
+  return (await sql<{ id: string }>("select id from sales order by created_at desc limit 1"))[0].id;
+}
+
+async function stock() {
+  await addProduct({ sku: "MILK", nameTh: "นมสด", nameJa: "牛乳", price: 108, stock: 10, taxPercentage: 8 });
+  await addProduct({ sku: "BAG", nameTh: "ถุงผ้า", nameJa: "エコバッグ", price: 110, stock: 10, taxPercentage: 10 });
+  await addProduct({ sku: "FOOD", nameTh: "อาหาร", nameJa: "食品", price: 1000, stock: 10, taxPercentage: 8 });
+}
+
+test.describe("the receipt", () => {
+  test("opens from the register and shows the store, the T-number, the lines with ※, tax per rate and the change", async ({ page }) => {
+    await stock();
+    await loginAs(page, "staff");
+    await sellCash(page);
+
+    const popup = page.waitForEvent("popup");
+    await page.getByRole("link", { name: /\(Receipt \/ Print\)/ }).click();
+    const receipt = await popup;
+    const view = receipt.getByTestId("receipt");
+    await expect(view).toBeVisible();
+
+    const number = (await sql<{ receipt_number: string }>("select receipt_number from sales"))[0].receipt_number;
+    await expect(receipt.getByTestId("receipt-no")).toHaveText(number);
+    await expect(receipt.getByTestId("store-header")).toContainText("株式会社 プラトーン・アジアンフード");
+    await expect(receipt.getByTestId("store-header")).toContainText("〒290-0051 千葉県市原市君塚2-13-11 パールグレイ1階");
+    await expect(receipt.getByTestId("store-header")).toContainText("TEL 0436-23-1542");
+    await expect(receipt.getByTestId("t-number")).toHaveText("登録番号 T9040001055774");
+
+    const lines = receipt.getByTestId("receipt-lines");
+    await expect(lines).toContainText("※牛乳");
+    await expect(lines).toContainText("นมสด");
+    await expect(lines).toContainText("エコバッグ");
+    await expect(lines).not.toContainText("※エコバッグ");
+    await expect(receipt.getByTestId("total")).toHaveText("¥218");
+    await expect(receipt.getByTestId("tax-10")).toContainText("¥100"); // 110 - tax 10
+    await expect(receipt.getByTestId("tax-8")).toContainText("¥100"); // 108 - tax 8
+    await expect(receipt.getByTestId("payment")).toContainText("現金");
+    await expect(receipt.getByTestId("payment")).toContainText("¥1,000");
+    await expect(receipt.getByTestId("payment")).toContainText("¥782");
+    await expect(view).toContainText("※印は軽減税率(8%)対象商品です");
+    // A pickup has no delivery note.
+    await expect(receipt.getByRole("link", { name: /Delivery note/ })).toHaveCount(0);
+  });
+
+  test("a cash-on-delivery sale has an A4 delivery note with the recipient, the charges and what to collect", async ({ page }) => {
+    await stock();
+    await loginAs(page, "staff");
+    const id = await sellCodDelivery(page);
+
+    const popup = page.waitForEvent("popup");
+    await page.getByRole("link", { name: /\(Delivery note\)/ }).click();
+    const note = await popup;
+    await expect(note).toHaveURL(new RegExp(`/sales/${id}\\?view=note`));
+
+    const view = note.getByTestId("delivery-note");
+    await expect(view).toContainText("納品書");
+    await expect(note.getByTestId("recipient")).toContainText("IIDA YUPAWAN 様");
+    await expect(note.getByTestId("recipient")).toContainText("〒290-0051");
+    await expect(note.getByTestId("recipient")).toContainText("千葉県市原市君塚2-13-11 パールグレイ1階");
+    await expect(note.getByTestId("recipient")).toContainText("TEL 0436231542");
+    await expect(note.getByTestId("note-total")).toHaveText("¥2,320");
+    await expect(view).toContainText("代引きご請求金額");
+    await expect(note.getByTestId("note-lines")).toContainText("送料");
+    await expect(note.getByTestId("note-lines")).toContainText("代引き手数料");
+    await expect(note.getByTestId("note-lines")).toContainText("¥990");
+    await expect(note.getByTestId("payment")).toContainText("代金引換");
+    await expect(note.getByTestId("tax-10")).toContainText("¥120"); // 1,320 incl: tax ¥120
+    await expect(view).toContainText("配送業者: ヤマト運輸");
+    await expect(view).toContainText("T9040001055774");
+
+    // The receipt of the same sale is one click away, and back again.
+    await note.getByRole("link", { name: /\(Receipt\)/ }).click();
+    await expect(note.getByTestId("receipt")).toBeVisible();
+    await expect(note.getByTestId("delivery-note")).toHaveCount(0);
+  });
+
+  test("a pickup sale asked for as a delivery note shows the receipt instead", async ({ page }) => {
+    await stock();
+    await loginAs(page, "staff");
+    const id = await sellCash(page);
+    await page.goto(`/sales/${id}?view=note`);
+    await expect(page.getByTestId("receipt")).toBeVisible();
+    await expect(page.getByTestId("delivery-note")).toHaveCount(0);
+  });
+
+  test("the line with the T-number is left out when the store has none", async ({ page }) => {
+    await stock();
+    await sql("update store_settings set t_number = null");
+    await loginAs(page, "staff");
+    const id = await sellCash(page);
+    await page.goto(`/sales/${id}`);
+    await expect(page.getByTestId("store-header")).toContainText("株式会社");
+    await expect(page.getByTestId("t-number")).toHaveCount(0);
+  });
+
+  test("a weight product prints its decimal quantity", async ({ page }) => {
+    await addProduct({ sku: "MEAT", nameTh: "หมู", nameJa: "豚肉", price: 1200, stock: 10, taxPercentage: 8, soldByWeight: true });
+    await loginAs(page, "staff");
+    await openRegister(page);
+    await scan(page, "MEAT");
+    await page.getByLabel(/Quantity\) MEAT/).fill("0.786");
+    await page.getByRole("radio", { name: /Bank transfer/ }).click();
+    await pay(page).click();
+    await expect(page.getByTestId("receipt-number")).toBeVisible();
+    const id = (await sql<{ id: string }>("select id from sales"))[0].id;
+    await page.goto(`/sales/${id}`);
+    await expect(page.getByTestId("receipt-lines")).toContainText("0.786 × ¥1,200");
+    await expect(page.getByTestId("receipt-lines")).toContainText("¥943"); // 1,200 x 0.786 = 943.2
+    await expect(page.getByTestId("payment")).toContainText("銀行振込");
+  });
+
+  test("printing shows only the paper: no menu, header or buttons", async ({ page }) => {
+    await stock();
+    await loginAs(page, "staff");
+    const id = await sellCash(page);
+    await page.goto(`/sales/${id}`);
+    await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+    await expect(button(page, "Print")).toBeVisible();
+
+    await page.emulateMedia({ media: "print" });
+    await expect(page.getByRole("navigation", { name: "Main" })).toBeHidden();
+    await expect(button(page, "Print")).toBeHidden();
+    await expect(page.locator("header")).toBeHidden();
+    await expect(page.getByTestId("receipt")).toBeVisible();
+  });
+});
+
+test.describe("who can see a receipt", () => {
+  test("a cashier can open a sale another cashier made, and so can the owner", async ({ page }) => {
+    await stock();
+    await loginAs(page, "staff", { email: "a@x.test", name: "Cashier A" });
+    const id = await sellCash(page);
+    await page.goto(`/sales/${id}`);
+    await expect(page.getByTestId("receipt")).toBeVisible();
+
+    await page.context().clearCookies();
+    await loginAs(page, "staff", { email: "b@x.test", name: "Cashier B" });
+    await page.goto(`/sales/${id}`);
+    await expect(page.getByTestId("receipt")).toBeVisible();
+
+    await page.context().clearCookies();
+    await loginAs(page, "owner");
+    await page.goto(`/sales/${id}`);
+    await expect(page.getByTestId("receipt")).toBeVisible();
+  });
+
+  test("a made-up or unknown id is not found, and signed out is sent to login", async ({ page }) => {
+    await loginAs(page, "owner");
+    for (const path of ["/sales/not-an-id", "/sales/00000000-0000-4000-8000-000000000000"]) {
+      await page.goto(path);
+      await expect(page.locator("body"), path).toContainText(/could not be found/i);
+    }
+    await page.context().clearCookies();
+    await page.goto("/sales/00000000-0000-4000-8000-000000000000");
+    await expect(page).toHaveURL(/\/login/);
+  });
+
+  test("a user without any sale permission sees the no-access page", async ({ page }) => {
+    await stock();
+    await loginAs(page, "staff");
+    const id = await sellCash(page);
+    await sql("delete from role_permissions where role_id = (select id from roles where code = 'staff') and permission_id = (select id from permissions where code = 'sale.create')");
+    await page.goto(`/sales/${id}`);
+    await expect(page.getByText("You don't have access to this page")).toBeVisible();
+    await expect(page.getByTestId("receipt")).toHaveCount(0);
+  });
+});
+
+test.describe("on a phone @mobile", () => {
+  test("the receipt and the delivery note fit the screen", async ({ page }) => {
+    await stock();
+    await loginAs(page, "staff");
+    const id = await sellCodDelivery(page);
+    for (const url of [`/sales/${id}`, `/sales/${id}?view=note`]) {
+      await page.goto(url);
+      await expect(page.getByTestId(url.includes("note") ? "delivery-note" : "receipt")).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
+  });
+});

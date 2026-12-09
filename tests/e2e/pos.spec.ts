@@ -258,7 +258,7 @@ test.describe("discounts", () => {
     await page.getByLabel(/Discount value/).fill("300");
     await expect(total(page)).toHaveText("¥1,700");
     await expect(page.getByTestId("discount")).toHaveText("−¥300");
-    await expect(page.getByTestId("tax-line")).toContainText("¥126"); // 1,700 x 8/108 rounded up
+    await expect(page.getByTestId("tax-line")).toContainText("¥126"); // 1,700 x 8/108 = 125.9, to the nearest yen
 
     await page.getByRole("radio", { name: /\(%\)/ }).click();
     await page.getByLabel(/Discount value/).fill("10");

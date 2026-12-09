@@ -17,15 +17,22 @@ const ok = (lines: CalcLine[], discount?: Parameters<typeof calculateSale>[1]) =
 
 describe("tax taken out of a tax-included amount", () => {
   it.each([
-    [1080, 8, 80], [1100, 10, 100], [100, 8, 8], [100, 10, 10], [1, 8, 1], [0, 10, 0], [99, 10, 9], [108, 8, 8], [110, 10, 10], [10921, 8, 809],
+    [1080, 8, 80], [1100, 10, 100], [100, 8, 7], [100, 10, 9], [1, 8, 0], [0, 10, 0], [99, 10, 9], [108, 8, 8], [110, 10, 10], [10921, 8, 809],
   ])("¥%i at %i%% contains ¥%i tax", (amount, rate, tax) => expect(taxIncluded(amount, rate)).toBe(tax));
 
-  it("rounds up, never down: 808.96 becomes 809 as on the store's delivery notes", () => {
-    expect(taxIncluded(10921, 8)).toBe(809);
-    expect(taxIncluded(10920, 8)).toBe(809); // 808.89
-    expect(taxIncluded(10909, 8)).toBe(809); // 808.07: any fraction goes up
+  it("rounds to the nearest yen: 10.434 becomes 10 and 10.732 becomes 11", () => {
+    expect(taxIncluded(115, 10)).toBe(10); // 10.454
+    expect(taxIncluded(118, 10)).toBe(11); // 10.727
+    expect(taxIncluded(10921, 8)).toBe(809); // 808.96
+    expect(taxIncluded(10909, 8)).toBe(808); // 808.07
+    expect(taxIncluded(10914, 8)).toBe(808); // 808.44
+    expect(taxIncluded(10916, 8)).toBe(809); // 808.59
     expect(taxIncluded(10800, 8)).toBe(800); // exactly 800: nothing to round
-    expect(taxIncluded(10801, 8)).toBe(801);
+  });
+
+  it("a half yen goes up", () => {
+    expect(taxIncluded(1, 100)).toBe(1); // 0.5
+    expect(taxIncluded(3, 100)).toBe(2); // 1.5
   });
 
   it("works for rates with decimals and for 0%", () => {
@@ -41,14 +48,14 @@ describe("tax taken out of a tax-included amount", () => {
 
 describe("a sale without a discount", () => {
   it("adds the lines up and takes the tax out once per rate, not per item", () => {
-    // Three ¥100 items at 8%: tax per item would be 8+8+8=24, per receipt it is 300 x 8/108 = 22.2, rounded up to 23.
+    // Three ¥100 items at 8%: tax per item would be 8+8+8=24, per receipt it is 300 x 8/108 = 22.2, rounded to 22.
     const result = ok([line(100), line(100), line(100)]);
     expect(result).toMatchObject({ subtotal: 300, discountAmount: 0, total: 300 });
-    expect(result.taxLines).toEqual([{ taxRateId: EIGHT, ratePercentage: 8, taxableIncl: 300, taxAmount: 23 }]);
+    expect(result.taxLines).toEqual([{ taxRateId: EIGHT, ratePercentage: 8, taxableIncl: 300, taxAmount: 22 }]);
   });
 
   it("the same product on two lines still counts once for the tax", () => {
-    expect(ok([line(100, 2), line(100, 1)]).taxLines[0].taxAmount).toBe(23);
+    expect(ok([line(100, 2), line(100, 1)]).taxLines[0].taxAmount).toBe(22);
   });
 
   it("separates the rates, highest first, and the parts add up to the total", () => {

@@ -1,0 +1,82 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { z } from "zod";
+import { NoAccess } from "@/components/page-chrome";
+import { buttonClasses } from "@/components/pill-button";
+import { hasPermission, requireUser } from "@/server/auth/session";
+import { getReceipt } from "@/server/sales/receipt";
+import { DeliveryNoteView, ReceiptView } from "./documents";
+import { PrintButton } from "./print-button";
+
+export const metadata: Metadata = { title: "Receipt" };
+
+const text = {
+  th: {
+    print: "พิมพ์ (Print)",
+    receipt: "ใบเสร็จ (Receipt)",
+    note: "ใบส่งของ A4 (Delivery note)",
+    register: "กลับหน้าขาย (Register)",
+  },
+  ja: {
+    print: "印刷 (Print)",
+    receipt: "レシート (Receipt)",
+    note: "納品書 A4 (Delivery note)",
+    register: "レジに戻る (Register)",
+  },
+} as const;
+
+export default async function SalePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const user = await requireUser();
+  const lang = user.preferredLanguage;
+  // Cashiers open any sale (to reprint a receipt for a customer); `sale.view` is for people who don't sell.
+  if (!hasPermission(user, "sale.create") && !hasPermission(user, "sale.view")) return <NoAccess lang={lang} />;
+
+  const { id } = await params;
+  if (!z.uuid().safeParse(id).success) notFound();
+
+  const sale = await getReceipt(id);
+  if (!sale) notFound();
+
+  const viewParam = (await searchParams).view;
+  const view = (Array.isArray(viewParam) ? viewParam[0] : viewParam) === "note" && sale.delivery ? "note" : "receipt";
+  const t = text[lang];
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-3 print:hidden">
+        <PrintButton label={t.print} />
+        {sale.delivery ? (
+          <>
+            <Link
+              href={`/sales/${sale.id}`}
+              replace
+              aria-current={view === "receipt" ? "page" : undefined}
+              className={buttonClasses(view === "receipt" ? "search" : "neutral")}
+            >
+              {t.receipt}
+            </Link>
+            <Link
+              href={`/sales/${sale.id}?view=note`}
+              replace
+              aria-current={view === "note" ? "page" : undefined}
+              className={buttonClasses(view === "note" ? "search" : "neutral")}
+            >
+              {t.note}
+            </Link>
+          </>
+        ) : null}
+        {hasPermission(user, "sale.create") ? (
+          <Link href="/pos" className={buttonClasses("neutral")}>{t.register}</Link>
+        ) : null}
+      </div>
+      {view === "note" ? <DeliveryNoteView sale={sale} /> : <ReceiptView sale={sale} />}
+    </div>
+  );
+}

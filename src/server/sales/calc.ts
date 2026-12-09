@@ -5,8 +5,8 @@
 // - The discount is shared between the tax rates in proportion to what each rate covers,
 //   so the per-rate totals on the receipt still add up to the total.
 // - Tax is taken out of the tax-included amount once per rate, never per item:
-//   tax = amount x rate / (100 + rate), rounded UP (切り上げ) to whole yen, as the store
-//   does on its delivery notes (808.96 becomes 809).
+//   tax = amount x rate / (100 + rate), rounded to the NEAREST whole yen (四捨五入, halves
+//   go up) as the owner chose: 10.434 becomes 10, 10.732 becomes 11.
 // - A quantity may have up to 3 decimals (products sold by weight, e.g. 0.786 kg); the
 //   line total is the price x quantity rounded to the nearest yen.
 
@@ -76,12 +76,12 @@ export function lineAmount(unitPrice: number, quantity: number): number | null {
   return Math.floor((2 * unitPrice * milli + MILLI) / (2 * MILLI));
 }
 
-// Tax contained in a tax-included amount, rounded up to whole yen. The rate is handled in
-// hundredths of a percent (8.00% -> 800) so no decimal fractions are involved.
+// Tax contained in a tax-included amount, rounded to the nearest yen (halves go up). The
+// rate is handled in hundredths of a percent (8.00% -> 800) so no decimal fractions are involved.
 export function taxIncluded(amountIncl: number, ratePercentage: number): number {
   const hundredths = Math.round(ratePercentage * 100);
   const divisor = 10_000 + hundredths;
-  return Math.floor((amountIncl * hundredths + divisor - 1) / divisor);
+  return Math.floor((2 * amountIncl * hundredths + divisor) / (2 * divisor));
 }
 
 // Splits `discount` yen between groups in proportion to `amounts`, in whole yen. The

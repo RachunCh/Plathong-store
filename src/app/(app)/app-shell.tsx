@@ -44,12 +44,12 @@ export function AppShell({
           type="button"
           aria-label="Close menu"
           onClick={() => setOpen(false)}
-          className="fixed inset-0 z-30 bg-slate-900/50 md:hidden"
+          className="fixed inset-0 z-30 bg-slate-900/50 md:hidden print:hidden"
         />
       ) : null}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-ink text-white transition-transform md:sticky md:top-0 md:h-screen md:w-64 md:shrink-0 md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex print:hidden w-72 flex-col bg-ink text-white transition-transform md:sticky md:top-0 md:h-screen md:w-64 md:shrink-0 md:translate-x-0 ${
           open ? "translate-x-0" : "invisible -translate-x-full md:visible"
         }`}
       >
@@ -80,7 +80,7 @@ export function AppShell({
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur md:px-8">
+        <header className="sticky top-0 z-20 flex print:hidden items-center gap-3 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur md:px-8">
           <button
             type="button"
             aria-label="Open menu"
@@ -137,7 +137,7 @@ export function AppShell({
           />
         </header>
 
-        <main className="min-w-0 flex-1 p-4 md:p-8">{children}</main>
+        <main className="min-w-0 flex-1 p-4 md:p-8 print:p-0">{children}</main>
       </div>
     </div>
   );

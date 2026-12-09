@@ -181,6 +181,11 @@ export const MESSAGES = {
     ja: "電話番号が正しくありません（8〜15桁。スペースやハイフンは可）",
     en: "Invalid phone number (8-15 digits; spaces and hyphens are fine)",
   },
+  invalid_t_number: {
+    th: "เลขทะเบียนผู้ออกใบกำกับภาษีไม่ถูกต้อง ต้องเป็น T ตามด้วยตัวเลข 13 หลัก เช่น T1234567890123",
+    ja: "登録番号が正しくありません（T＋13桁の数字、例：T1234567890123）",
+    en: "Invalid registration number: T followed by 13 digits, e.g. T1234567890123",
+  },
   invalid_postal_code: {
     th: "รหัสไปรษณีย์ไม่ถูกต้อง (7 หลัก เช่น 290-0051)",
     ja: "郵便番号が正しくありません（7桁、例：290-0051）",

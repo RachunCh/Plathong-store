@@ -84,6 +84,8 @@ const text = {
     updating: "กำลังคำนวณ… (Calculating…)",
     reducedNote: "※ = ภาษีลดหย่อน 8% (reduced rate 8%)",
     done: "ขายเรียบร้อย (Sale complete)",
+    receipt: "ใบเสร็จ / พิมพ์ (Receipt / Print)",
+    deliveryNote: "ใบส่งของ A4 (Delivery note)",
     receiptNo: "เลขที่ใบเสร็จ (Receipt no.)",
     newSale: "ขายรายการใหม่ (New sale)",
     changeGiven: "เงินทอน (Change)",
@@ -171,6 +173,8 @@ const text = {
     updating: "計算中… (Calculating…)",
     reducedNote: "※ = 軽減税率 8% 対象 (reduced rate 8%)",
     done: "販売が完了しました (Sale complete)",
+    receipt: "レシート・印刷 (Receipt / Print)",
+    deliveryNote: "納品書 A4 (Delivery note)",
     receiptNo: "レシート番号 (Receipt no.)",
     newSale: "新しい販売 (New sale)",
     changeGiven: "お釣り (Change)",
@@ -497,9 +501,19 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
             {t.changeGiven}: <span className="font-bold">{yen(done.changeGiven)}</span>
           </p>
         ) : null}
-        <button type="button" onClick={newSale} className={buttonClasses("success")}>
-          {t.newSale}
-        </button>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <a href={`/sales/${done.saleId}`} target="_blank" rel="noopener noreferrer" className={buttonClasses("primary")}>
+            {t.receipt}
+          </a>
+          {delivery ? (
+            <a href={`/sales/${done.saleId}?view=note`} target="_blank" rel="noopener noreferrer" className={buttonClasses("search")}>
+              {t.deliveryNote}
+            </a>
+          ) : null}
+          <button type="button" onClick={newSale} className={buttonClasses("success")}>
+            {t.newSale}
+          </button>
+        </div>
       </section>
     );
   }

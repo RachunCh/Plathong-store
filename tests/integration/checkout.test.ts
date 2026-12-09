@@ -265,7 +265,7 @@ describe("discounts and payment", () => {
       { discount_type: "percent", discount_value: 10, discount_amount: 200, total: 1800 },
     ]);
     const tax = await rows("select taxable_incl, tax_amount from sale_tax_lines order by taxable_incl");
-    expect(tax).toEqual([{ taxable_incl: 1700, tax_amount: 126 }, { taxable_incl: 1800, tax_amount: 134 }]);
+    expect(tax).toEqual([{ taxable_incl: 1700, tax_amount: 126 }, { taxable_incl: 1800, tax_amount: 133 }]);
   });
 
   it("refuses a discount bigger than the total, and one that makes no sense", async () => {

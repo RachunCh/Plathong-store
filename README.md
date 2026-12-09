@@ -184,7 +184,7 @@ database).
 Built so far: the register screen at `/pos` (scan or search products, cart, optional
 customer for group prices, yen or percent discount, cash with change or bank transfer;
 the cart asks the server for prices and totals after every change, `quote.ts`), the money rules (`src/server/sales/calc.ts`: tax once per
-rate rounded up, discount shared between rates, decimal weights), the sales tables
+rate rounded to the nearest yen, discount shared between rates, decimal weights), the sales tables
 (migrations 0011-0013; sales are never deleted or edited, only cancelled) and the
 checkout (`checkout.ts`, called through the `checkoutSale` action). The checkout looks
 every price up itself (group price for a customer, else standard), locks the products,
@@ -200,8 +200,21 @@ bank transfer, cash, or cash on delivery (代引き, the carrier collects; nothi
 counter). Stock is deducted when the order is made. The tracking number and status can be
 filled in later (the database allows exactly those changes on a delivery).
 
-Still to build: the receipt page and A4 delivery note, the store-details setting, the sales
-list (where shipping status and tracking are updated) and cancelling a sale.
+**Receipt and delivery note** (`/sales/<id>`): after paying, the register links to the receipt
+(narrow, like a till roll) and, for deliveries, an A4 delivery note (納品書: recipient, charges,
+what to collect on delivery, carrier). Both print from the browser (the menu and buttons are
+left off the paper), are in Japanese because they are for the customer, show ※ on 8% items,
+the amount before tax and the tax per rate, and the store's registered number (T-number).
+Anyone who can sell (`sale.create`) can open the papers of any sale, to reprint one for a
+customer; `sale.view` (Owner and Admin; `npm run db:seed` adds it) is for people who only look.
+
+**Store details** (`/settings`, Owner only, `settings.manage`, migration 0015): company name
+(Japanese and English), postal code, address, phone, email and T-number. The migration writes
+the owner's confirmed values, so nothing needs seeding. Receipts read them from the database;
+an empty T-number leaves that line off the paper. Changes are audited (before and after).
+
+Still to build: the sales list (where shipping status and tracking are updated) and cancelling
+a sale.
 
 ## Audit log
 

@@ -145,6 +145,16 @@ describe("seed data", () => {
       await expect(seedBase(db)).resolves.toBeUndefined();
     });
   });
+
+  it("0015 gives a database the owner's confirmed store details, including the T-number", async () => {
+    await withFreshDatabase(async (db) => {
+      await applyMigrations(db);
+      const [row] = await db.query("select id, company_name_ja, postal_code, phone, t_number from store_settings");
+      expect(row).toEqual({
+        id: 1, company_name_ja: "株式会社 プラトーン・アジアンフード", postal_code: "290-0051", phone: "0436-23-1542", t_number: "T9040001055774",
+      });
+    });
+  });
 });
 
 describe("database rules", () => {

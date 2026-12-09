@@ -5,6 +5,7 @@ export const AREAS = {
   product: "product.",
   inventory: "inventory.",
   sale: "sale.",
+  settings: "settings.",
   customer: "customer.",
   customer_group: "customer_group.",
   category: "category.",

@@ -25,3 +25,23 @@ body {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='28' viewBox='0 0 56 28'%3E%3Cg fill='%23f1f5f9' stroke='%23dbe3ee' stroke-width='1'%3E%3Cg id='r'%3E%3Ccircle cx='0' cy='0' r='14'/%3E%3Ccircle cx='0' cy='0' r='10'/%3E%3Ccircle cx='0' cy='0' r='6'/%3E%3C/g%3E%3Cuse href='%23r' x='28'/%3E%3Cuse href='%23r' x='56'/%3E%3Cuse href='%23r' x='14' y='14'/%3E%3Cuse href='%23r' x='42' y='14'/%3E%3Cuse href='%23r' y='28'/%3E%3Cuse href='%23r' x='28' y='28'/%3E%3Cuse href='%23r' x='56' y='28'/%3E%3C/g%3E%3C/svg%3E");
   background-size: 56px 28px;
 }
+
+/* Printing: the receipt and the A4 delivery note print on their own pages. */
+@page receipt {
+  margin: 4mm;
+}
+@page a4 {
+  size: A4;
+  margin: 14mm;
+}
+.print-receipt {
+  page: receipt;
+}
+.print-a4 {
+  page: a4;
+}
+@media print {
+  body {
+    background: #fff;
+  }
+}

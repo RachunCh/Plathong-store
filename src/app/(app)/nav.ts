@@ -122,6 +122,19 @@ const NAV: NavDefinition[] = [
     },
   },
   {
+    href: "/settings",
+    th: "ข้อมูลร้าน",
+    ja: "店舗情報",
+    en: "Store Details",
+    permission: "settings.manage",
+    available: true,
+    info: {
+      th: "ชื่อบริษัท ที่อยู่ เบอร์โทร และเลขทะเบียนผู้ออกใบกำกับภาษี (T-number) ที่พิมพ์บนใบเสร็จและใบส่งของ เฉพาะเจ้าของแก้ไขได้ ถ้ายังไม่มี T-number ให้เว้นว่าง ใบเสร็จจะไม่แสดงบรรทัดนี้",
+      ja: "レシートや納品書に印字される会社名・住所・電話番号・適格請求書発行事業者の登録番号（T番号）です。オーナーのみ編集できます。T番号がない場合は空欄にすると、その行は印字されません。",
+      en: "The company name, address, phone and Registered Invoice Issuer Number (T-number) printed on receipts and delivery notes. Owner only. With no T-number, leave it empty and receipts leave that line out.",
+    },
+  },
+  {
     href: "/audit",
     th: "บันทึกการตรวจสอบ",
     ja: "監査ログ",
