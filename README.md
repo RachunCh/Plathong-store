@@ -214,7 +214,9 @@ bank transfer, cash, or cash on delivery (代引き, the carrier collects; nothi
 counter). Stock is deducted when the order is made. The tracking number and status can be
 filled in later (the database allows exactly those changes on a delivery).
 
-**Products sold by weight** (fresh vegetables, meat; the "Sold by weight" switch on the product): the
+**Products sold by weight** (fresh vegetables, meat). On the product form (Products → Add / Edit) the
+**How it is sold** switch under the price turns it on: its labels change to "Price per kg" and the product
+list shows `¥200/kg` and the stock in kg. The
 product's price is **per kg**, tax-included (for example ¥200 per kg), and stock is counted in kg. At the
 register the cashier weighs the item and types the weight in kg: the line starts empty with the cursor
 in its weight box, the price is price per kg x weight rounded to the yen (0.435 kg x ¥200 = ¥87) and

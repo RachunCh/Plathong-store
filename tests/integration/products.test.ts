@@ -172,7 +172,7 @@ describe("listProducts", () => {
     const { rows: list } = await listProducts(filter());
     expect(Object.keys(list[0]).sort()).toEqual([
       "categoryNameJa", "categoryNameTh", "id", "imageUrl", "isActive", "lowStockThreshold",
-      "nameJa", "nameTh", "ratePercentage", "sku", "standardPrice", "stockQuantity",
+      "nameJa", "nameTh", "ratePercentage", "sku", "soldByWeight", "standardPrice", "stockQuantity",
     ]);
   });
 

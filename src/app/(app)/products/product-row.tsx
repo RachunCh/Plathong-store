@@ -12,6 +12,7 @@ const text = {
     low: "ต่ำ (Low)",
     out: "หมด (Out)",
     off: "ปิดขาย (Off)",
+    weighed: "ขายตามน้ำหนัก ราคาต่อกก. (Sold by weight, price per kg)",
     edit: "แก้ไข (Edit)",
   },
   ja: {
@@ -21,6 +22,7 @@ const text = {
     low: "僅少 (Low)",
     out: "なし (Out)",
     off: "停止 (Off)",
+    weighed: "量り売り・1kgあたりの価格 (Sold by weight, price per kg)",
     edit: "編集 (Edit)",
   },
 } as const;
@@ -55,11 +57,17 @@ export function ProductTableRow({ row, lang, canEdit }: { row: Row; lang: Lang; 
       </td>
       <td className="px-3 py-2">{category ?? "—"}</td>
       <td className="px-3 py-2 text-right">{Number(row.ratePercentage)}%</td>
-      <td className="px-3 py-2 text-right font-semibold">¥{row.standardPrice.toLocaleString("ja-JP")}</td>
+      <td className="px-3 py-2 text-right font-semibold">
+        ¥{row.standardPrice.toLocaleString("ja-JP")}
+        {row.soldByWeight ? (
+          <span title={t.weighed} data-testid="per-kg" className="ml-0.5 text-xs font-semibold text-emerald-700">/kg</span>
+        ) : null}
+      </td>
       <td className="px-3 py-2 text-right">
         <Link href={`/products/${row.id}/stock`} title={t.manageStock} className="font-semibold underline decoration-dotted underline-offset-4 hover:decoration-solid">
           {row.stockQuantity}
         </Link>
+        {row.soldByWeight ? <span className="ml-0.5 text-xs text-slate-500">kg</span> : null}
         {out ? (
           <span className="ml-2 rounded-full bg-red-100 px-2 text-[10px] font-semibold text-red-700">{t.out}</span>
         ) : low ? (

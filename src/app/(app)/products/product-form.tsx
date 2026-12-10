@@ -54,11 +54,16 @@ const text = {
     category: "หมวดหมู่ (Category)",
     noCategory: "— ไม่ระบุ (None) —",
     tax: "อัตราภาษี (Tax rate)",
-    price: "ราคามาตรฐาน รวมภาษี (Standard price, tax included; per kg if sold by weight)",
+    price: "ราคามาตรฐาน รวมภาษี (Standard price, tax included)",
+    priceKg: "ราคาต่อกิโลกรัม รวมภาษี (Price per kg, tax included)",
+    sellBy: "วิธีขาย (How it is sold)",
+    weightNote: "สินค้าชั่งขาย (ผัก เนื้อ ฯลฯ): ราคาด้านบนคือราคาต่อกก. พนักงานขายจะชั่งแล้วใส่น้ำหนักเป็นกก. ที่หน้าขาย และสต็อกนับเป็นกก. (Weighed product, e.g. vegetables: the price above is per kg; the cashier types the weight in kg at the register, and stock is in kg)",
+    pieceNote: "ขายเป็นชิ้น: ราคาด้านบนคือราคาต่อชิ้น เปิดสวิตช์ถ้าสินค้านี้ขายตามน้ำหนัก เช่น ผักสด (Sold by the piece: the price above is per piece. Turn the switch on if this product is sold by weight, such as fresh vegetables)",
     cost: "ราคาทุน รวมภาษี (Cost price, tax included)",
     infoCost: "ใช้คำนวณกำไรในรายงานการขายเท่านั้น เว้นว่างได้ (ยังไม่ระบุ) เห็นเฉพาะผู้ที่มีสิทธิ์ดูราคาทุน และไม่แสดงบนใบเสร็จหรือหน้าขาย (Used only for the profit report. Optional; empty means not set. Only visible to users allowed to see cost prices; never on receipts or at the register)",
     lowStock: "แจ้งเตือนสต็อกต่ำเมื่อเหลือ (Low-stock alert at)",
     quantity: "จำนวนเริ่มต้น (Opening quantity)",
+    quantityKg: "จำนวนเริ่มต้น เป็นกก. (Opening quantity, kg)",
     stock: "สต็อกปัจจุบัน (Current stock)",
     active: "เปิดขายสินค้านี้ (Active)",
     byWeight: "ขายตามน้ำหนัก (Sold by weight)",
@@ -98,11 +103,16 @@ const text = {
     category: "カテゴリ (Category)",
     noCategory: "— なし (None) —",
     tax: "税率 (Tax rate)",
-    price: "標準価格・税込 (Standard price, tax included; per kg if sold by weight)",
+    price: "標準価格・税込 (Standard price, tax included)",
+    priceKg: "1kgあたりの価格・税込 (Price per kg, tax included)",
+    sellBy: "販売方法 (How it is sold)",
+    weightNote: "量り売り商品（野菜・肉など）：上の価格は1kgあたりです。レジで店員が重さをkgで入力し、在庫もkgで管理します (Weighed product, e.g. vegetables: the price above is per kg; the cashier types the weight in kg at the register, and stock is in kg)",
+    pieceNote: "個数売り：上の価格は1個あたりです。生鮮野菜など量り売りの商品はスイッチをオンにしてください (Sold by the piece: the price above is per piece. Turn the switch on if this product is sold by weight, such as fresh vegetables)",
     cost: "仕入原価・税込 (Cost price, tax included)",
     infoCost: "売上の利益レポートにのみ使用します。任意（空欄は未設定）。仕入原価を閲覧できる権限のあるユーザーだけに表示され、レシートやレジには表示されません (Used only for the profit report. Optional; empty means not set. Only visible to users allowed to see cost prices; never on receipts or at the register)",
     lowStock: "在庫僅少の通知数量 (Low-stock alert at)",
     quantity: "初期数量 (Opening quantity)",
+    quantityKg: "初期数量 kg (Opening quantity, kg)",
     stock: "現在の在庫 (Current stock)",
     active: "この商品を販売する (Active)",
     byWeight: "計り売り (Sold by weight)",
@@ -159,6 +169,10 @@ export function ProductForm({
   const [state, formAction] = useActionState(saveProduct, initialFormState);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imageRemoved, setImageRemoved] = useState(false);
+  // Weighed products change what the price and the stock mean, so the labels follow the switch.
+  const [byWeight, setByWeight] = useState(
+    () => (state.values.soldByWeight !== undefined ? state.values.soldByWeight === "on" : (product?.soldByWeight ?? false)),
+  );
 
   // The automatic code the server offered. The page may be a cached copy, so a
   // fresh one is fetched on open; the field is only replaced if still untouched.
@@ -280,7 +294,7 @@ export function ProductForm({
           />
           <TextField
             name="standardPrice"
-            label={t.price}
+            label={byWeight ? t.priceKg : t.price}
             info={t.infoPrice}
             prefix="¥"
             inputMode="numeric"
@@ -289,6 +303,19 @@ export function ProductForm({
             readOnly={!canEditPrices}
             required
           />
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2" data-testid="sell-by">
+            <p className="text-sm font-semibold">{t.sellBy}</p>
+            <div className="mt-1">
+              <StatusToggle
+                name="soldByWeight"
+                labels={{ active: t.byWeight, inactive: t.byPiece }}
+                info={t.infoWeight}
+                onChange={setByWeight}
+                defaultChecked={byWeight}
+              />
+            </div>
+            <p className="mt-1.5 text-xs text-slate-600">{byWeight ? t.weightNote : t.pieceNote}</p>
+          </div>
           {canViewCost ? (
             <TextField
               name="costPrice"
@@ -332,27 +359,13 @@ export function ProductForm({
           ) : (
             <TextField
               name="quantity"
-              label={t.quantity}
+              label={byWeight ? t.quantityKg : t.quantity}
               info={t.infoQuantity}
               inputMode="decimal"
               defaultValue={v("quantity", "0")}
               error={state.fieldErrors.quantity}
             />
           )}
-          <div className="flex items-end pb-1.5">
-            <StatusToggle
-              name="soldByWeight"
-              labels={{ active: t.byWeight, inactive: t.byPiece }}
-              info={t.infoWeight}
-              defaultChecked={
-                state.values.soldByWeight !== undefined
-                  ? state.values.soldByWeight === "on"
-                  : product
-                    ? product.soldByWeight
-                    : false
-              }
-            />
-          </div>
           <div className="flex items-end pb-2">
             <CheckboxField
               name="isActive"

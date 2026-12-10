@@ -150,11 +150,14 @@ export function StatusToggle({
   labels,
   info,
   defaultChecked,
+  onChange,
 }: {
   name: string;
   labels: { active: string; inactive: string };
   info?: string;
   defaultChecked: boolean;
+  // Lets a form react to the switch (for example to change a label).
+  onChange?: (active: boolean) => void;
 }) {
   const [active, setActive] = useState(defaultChecked);
 
@@ -167,7 +170,10 @@ export function StatusToggle({
         role="switch"
         aria-checked={active}
         aria-label={active ? labels.active : labels.inactive}
-        onClick={() => setActive((value) => !value)}
+        onClick={() => {
+          onChange?.(!active);
+          setActive(!active);
+        }}
         className="group inline-flex cursor-pointer items-center gap-3 rounded-full focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/25"
       >
         <span

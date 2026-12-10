@@ -371,6 +371,51 @@ test("signing in is required for the product pages @mobile", async ({ page }) =>
 });
 
 test.describe("products sold by weight", () => {
+  test("the 'How it is sold' block sits under the price, and the price and quantity labels follow the switch", async ({ page }) => {
+    await loginAs(page, "admin");
+    await openNewProduct(page);
+    const block = page.locator("[data-testid=sell-by]:visible");
+    await expect(block).toBeVisible();
+    await expect(block).toContainText("How it is sold");
+    await expect(block).toContainText("Sold by piece");
+    await expect(block).toContainText("the price above is per piece");
+    await expect(page.getByLabel(/Standard price, tax included/)).toBeVisible();
+    await expect(page.getByLabel(/Opening quantity/)).toBeVisible();
+    await expect(page.getByLabel(/per kg/)).toHaveCount(0);
+
+    await block.getByRole("switch").click();
+    await expect(block).toContainText("Sold by weight");
+    await expect(block).toContainText("the price above is per kg");
+    await expect(page.getByLabel(/Price per kg, tax included/)).toBeVisible();
+    await expect(page.getByLabel(/Opening quantity, kg/)).toBeVisible();
+
+    await block.getByRole("switch").click();
+    await expect(page.getByLabel(/Standard price, tax included/)).toBeVisible();
+  });
+
+  test("the product list marks weighed products with /kg and kg, and the edit form opens already switched on", async ({ page }) => {
+    const id = await addProduct({ sku: "VEG-1", price: 200, stock: 12.5, soldByWeight: true });
+    await addProduct({ sku: "BAG-1", price: 110, stock: 4 });
+    await loginAs(page, "admin");
+    await page.goto("/products");
+    await expect(page.getByRole("row", { name: /VEG-1/ })).toContainText("¥200/kg");
+    await expect(page.getByRole("row", { name: /VEG-1/ })).toContainText("12.5kg");
+    await expect(page.getByRole("row", { name: /BAG-1/ }).getByTestId("per-kg")).toHaveCount(0);
+
+    await page.goto(`/products/${id}`);
+    const block = page.locator("[data-testid=sell-by]:visible");
+    await expect(block.getByRole("switch")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByLabel(/Price per kg, tax included/)).toHaveValue("200");
+  });
+
+  test("a staff member without permission to edit products never sees the form, so can't change how a product is sold", async ({ page }) => {
+    const id = await addProduct({ sku: "VEG-2", soldByWeight: true, stock: 1 });
+    await loginAs(page, "staff");
+    await page.goto(`/products/${id}`);
+    await expect(page.locator("[data-testid=sell-by]")).toHaveCount(0);
+    await expect(page.getByText(/don't have permission|ไม่มีสิทธิ์|don't have access/i).first()).toBeVisible();
+  });
+
   test("the switch makes a product weighed; its opening quantity may have decimals", async ({ page }) => {
     await loginAs(page, "admin");
     await openNewProduct(page);

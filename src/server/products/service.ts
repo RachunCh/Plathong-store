@@ -32,6 +32,7 @@ export type ProductRow = {
   standardPrice: number;
   stockQuantity: number;
   lowStockThreshold: number;
+  soldByWeight: boolean;
   isActive: boolean;
   imageUrl: string | null;
 };
@@ -224,6 +225,7 @@ export async function listProducts(filter: ProductFilter) {
       standardPrice: products.standardPrice,
       stockQuantity: products.stockQuantity,
       lowStockThreshold: products.lowStockThreshold,
+      soldByWeight: products.soldByWeight,
       isActive: products.isActive,
       imagePath: products.imagePath,
     })

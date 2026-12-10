@@ -473,7 +473,8 @@ test.describe("weighing fresh products", () => {
     await expect(page.getByText("VEG:0.435").first()).toBeVisible();
 
     await page.goto("/products/new");
-    await expect(page.getByText(/per kg if sold by weight/)).toBeVisible();
+    await page.locator("[data-testid=sell-by]:visible").getByRole("switch").click();
+    await expect(page.getByLabel(/Price per kg, tax included/)).toBeVisible();
   });
 
   test("weighing works on a phone @mobile", async ({ page }) => {
