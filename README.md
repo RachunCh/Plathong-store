@@ -216,6 +216,10 @@ bank transfer, cash, or cash on delivery (代引き, the carrier collects; nothi
 counter). Stock is deducted when the order is made. The tracking number and status can be
 filled in later (the database allows exactly those changes on a delivery).
 
+When the Pay button is off, a yellow box right above it lists why (empty cart, a weight not typed, the
+recipient's missing name / phone / postal code / address for a delivery or cash on delivery, a bad discount
+or charge, not enough cash), so the register never just looks broken.
+
 **Products sold by weight** (fresh vegetables, meat). On the product form (Products → Add / Edit) the
 **How it is sold** switch under the price turns it on: its labels change to "Price per kg" and the product
 list shows `¥200/kg` and the stock in kg. The

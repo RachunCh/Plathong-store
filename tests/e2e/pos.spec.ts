@@ -692,6 +692,84 @@ test.describe("home delivery", () => {
   });
 });
 
+test.describe("why the Pay button is off", () => {
+  const blockers = (page: Page) => page.getByTestId("pay-blockers");
+
+  test("cash on delivery with no recipient yet: the reasons are listed next to the button, name each missing detail, and go away as they are fixed", async ({ page }) => {
+    await addProduct({ sku: "FOOD", price: 180, stock: 5, taxPercentage: 8 });
+    await loginAs(page, "staff");
+    await openPos(page);
+    await scan(page, "FOOD");
+    await deliveryRadio(page).click();
+    await codRadio(page).click();
+
+    await expect(pay(page)).toBeDisabled();
+    await expect(blockers(page)).toContainText("Can't pay yet");
+    await expect(blockers(page)).toContainText("The recipient is incomplete");
+    for (const missing of ["name", "phone", "7-digit postal code", "address"]) await expect(blockers(page)).toContainText(missing);
+
+    await field(page, /Recipient name/).fill("IIDA YUPAWAN");
+    await expect(blockers(page)).not.toContainText("(name)");
+    await expect(blockers(page)).toContainText("phone");
+    await field(page, /Recipient phone/).fill("0436-23-1542");
+    await field(page, /Postal code/).fill("2900051");
+    await expect(blockers(page)).toContainText("address");
+    await expect(blockers(page)).not.toContainText("postal code");
+
+    await field(page, /Address/).fill("千葉県市原市君塚2-13-11");
+    await expect(blockers(page)).toHaveCount(0);
+    await expect(pay(page)).toBeEnabled();
+    await pay(page).click();
+    await expect(page.getByTestId("receipt-number")).toBeVisible();
+    expect((await sql<{ payment_method: string }>("select payment_method from sales"))[0].payment_method).toBe("cod");
+  });
+
+  test("a malformed postal code or phone is named too", async ({ page }) => {
+    await addProduct({ sku: "FOOD", price: 180, stock: 5 });
+    await loginAs(page, "staff");
+    await openPos(page);
+    await scan(page, "FOOD");
+    await deliveryRadio(page).click();
+    await fillRecipient(page, { postal: "290-005", phone: "12" });
+    await expect(blockers(page)).toContainText("phone");
+    await expect(blockers(page)).toContainText("postal code");
+    await expect(blockers(page)).not.toContainText("(name)");
+  });
+
+  test("the other reasons: empty cart, a weight not typed yet, cash not enough, a bad discount", async ({ page }) => {
+    await addProduct({ sku: "VEG", price: 200, stock: 20, soldByWeight: true });
+    await addProduct({ sku: "BAG", price: 110, stock: 5 });
+    await loginAs(page, "staff");
+    await openPos(page);
+    await expect(blockers(page)).toContainText("The cart is empty");
+
+    await scan(page, "VEG");
+    await expect(blockers(page)).toContainText("still needs its weight");
+    await expect(blockers(page)).not.toContainText("The cart is empty");
+    await page.keyboard.type("0.5");
+    await expect(blockers(page)).toContainText("The cash received is not enough"); // cash is the default payment
+
+    await page.getByRole("radio", { name: /Bank transfer/ }).click();
+    await expect(blockers(page)).toHaveCount(0);
+    await page.getByRole("radio", { name: /\(%\)/ }).click();
+    await page.getByLabel(/Discount value/).fill("150");
+    await expect(blockers(page)).toContainText("The discount is not valid");
+    await page.getByLabel(/Discount value/).fill("10");
+    await expect(blockers(page)).toHaveCount(0);
+    await expect(pay(page)).toBeEnabled();
+  });
+
+  test("nothing is shown while the button is simply working (paying or updating the prices)", async ({ page }) => {
+    await addProduct({ sku: "BAG", price: 110, stock: 5 });
+    await loginAs(page, "staff");
+    await openPos(page);
+    await scan(page, "BAG");
+    await page.getByRole("radio", { name: /Bank transfer/ }).click();
+    await expect(pay(page)).toBeEnabled();
+    await expect(blockers(page)).toHaveCount(0);
+  });
+});
+
 test.describe("the cart", () => {
   test("quantities can be changed with the buttons, and a line can be removed", async ({ page }) => {
     await addProduct({ sku: "A", price: 100, stock: 9 });

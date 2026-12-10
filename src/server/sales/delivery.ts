@@ -27,6 +27,20 @@ export const FEE_TAX_RATE = 10;
 
 export type Recipient = { name: string; phone: string; postalCode: string; address: string };
 
+export type RecipientField = "name" | "phone" | "postalCode" | "address";
+
+// Which recipient details are missing or malformed (empty list = all good).
+export function recipientProblems(input: Recipient): RecipientField[] {
+  const problems: RecipientField[] = [];
+  const name = input.name.trim();
+  if (name.length < 1 || name.length > 100) problems.push("name");
+  if (!/^\+?\d{8,15}$/.test(normalizePhone(input.phone))) problems.push("phone");
+  if (!normalizePostalCode(input.postalCode)) problems.push("postalCode");
+  const address = input.address.trim();
+  if (address.length < 1 || address.length > 300) problems.push("address");
+  return problems;
+}
+
 // Clean, checked recipient details, or null when anything is missing or malformed.
 export function cleanRecipient(input: Recipient): Recipient | null {
   // Names and addresses are kept exactly as typed (normalizing would alter Thai text).

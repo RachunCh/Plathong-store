@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CARRIERS, FEE_CODES, FEE_NAMES, FEE_TAX_RATE, cleanRecipient } from "@/server/sales/delivery";
+import { CARRIERS, FEE_CODES, FEE_NAMES, FEE_TAX_RATE, cleanRecipient, recipientProblems } from "@/server/sales/delivery";
 
 const valid = { name: "IIDA YUPAWAN", phone: "043-623-1542", postalCode: "2900051", address: "千葉県市原市君塚2-13-11 パールグレイ1階" };
 
@@ -32,6 +32,25 @@ describe("cleanRecipient", () => {
     ["an address over 300 characters", { address: "x".repeat(301) }],
   ])("refuses %s", (_name, patch) => {
     expect(cleanRecipient({ ...valid, ...patch })).toBeNull();
+  });
+});
+
+describe("recipientProblems", () => {
+  const good = { name: "IIDA", phone: "0436-23-1542", postalCode: "290-0051", address: "千葉県市原市" };
+
+  it("names every missing or malformed detail, and nothing when all is well", () => {
+    expect(recipientProblems(good)).toEqual([]);
+    expect(recipientProblems({ name: "", phone: "", postalCode: "", address: "" })).toEqual(["name", "phone", "postalCode", "address"]);
+    expect(recipientProblems({ ...good, phone: "12" })).toEqual(["phone"]);
+    expect(recipientProblems({ ...good, postalCode: "290-005" })).toEqual(["postalCode"]);
+    expect(recipientProblems({ ...good, name: "   ", address: " " })).toEqual(["name", "address"]);
+  });
+
+  it("agrees with cleanRecipient: ok exactly when there are no problems", () => {
+    for (const patch of [{}, { name: "" }, { phone: "abc" }, { postalCode: "1" }, { address: "" }, { name: "x".repeat(101) }, { address: "x".repeat(301) }]) {
+      const input = { ...good, ...patch };
+      expect(cleanRecipient(input) === null).toBe(recipientProblems(input).length > 0);
+    }
   });
 });
 

@@ -8,7 +8,7 @@ import type { Lang } from "@/lib/language";
 import { isWeightSum, parseQuantity, parseWeight } from "@/lib/quantity";
 import { REDUCED_TAX_RATE } from "@/server/sales/calc";
 import { type CheckoutResponse, checkoutSale, customerDeliveryDetails, quoteCart } from "@/server/sales/actions";
-import { CARRIERS, CARRIER_NAMES, type Carrier, FEE_CODES, FEE_NAMES, type FeeCode, cleanRecipient } from "@/server/sales/delivery";
+import { CARRIERS, CARRIER_NAMES, type Carrier, FEE_CODES, FEE_NAMES, type FeeCode, type RecipientField, cleanRecipient, recipientProblems } from "@/server/sales/delivery";
 import type { Quote, QuoteLine, QuoteProblem } from "@/server/sales/quote";
 
 // Matches what /api/products/suggest returns.
@@ -130,6 +130,23 @@ const text = {
     codNote: "ผู้ขนส่งเก็บเงินจากลูกค้าตอนส่งของ ไม่รับเงินที่ร้าน (The carrier collects the money on delivery; nothing is taken here)",
     toCollect: "เก็บเงินปลายทาง (To collect on delivery)",
     deliveryIncomplete: "กรอกชื่อ เบอร์โทร รหัสไปรษณีย์ 7 หลัก และที่อยู่ให้ครบ (Fill in name, phone, a 7-digit postal code and the address)",
+    blocked: "ยังชำระเงินไม่ได้ เพราะ (Can't pay yet because):",
+    blocks: {
+      cart: "ยังไม่มีสินค้าในตะกร้า (The cart is empty)",
+      weight: "ยังไม่ได้ใส่น้ำหนักของสินค้าที่ชั่งขาย (A weighed product still needs its weight)",
+      quantity: "มีจำนวนที่ไม่ถูกต้อง (A quantity is not valid)",
+      items: "มีรายการที่มีปัญหา ดูข้อความสีแดงในตะกร้า (Something in the cart has a problem; see the red messages)",
+      recipient: (fields: string) => `ข้อมูลผู้รับยังไม่ครบ: ${fields} (The recipient is incomplete: ${fields})`,
+      fee: "ค่าบริการจัดส่งไม่ถูกต้อง (A delivery charge is not valid)",
+      discount: "ส่วนลดไม่ถูกต้อง (The discount is not valid)",
+      cash: "เงินที่รับยังไม่พอ (The cash received is not enough)",
+    },
+    recipientFields: {
+      name: "ชื่อ (name)",
+      phone: "เบอร์โทร (phone)",
+      postalCode: "รหัสไปรษณีย์ 7 หลัก (7-digit postal code)",
+      address: "ที่อยู่ (address)",
+    },
     invalidFee: "ค่าบริการไม่ถูกต้อง (Invalid charge)",
     deliveryOrder: "ออเดอร์จัดส่ง (Delivery order)",
     shipTo: "จัดส่งถึง (Ship to)",
@@ -223,6 +240,23 @@ const text = {
     codNote: "配送業者が配達時に代金を受け取ります。店頭では受け取りません (The carrier collects the money on delivery; nothing is taken here)",
     toCollect: "代引き請求額 (To collect on delivery)",
     deliveryIncomplete: "氏名、電話番号、7桁の郵便番号、住所をすべて入力してください (Fill in name, phone, a 7-digit postal code and the address)",
+    blocked: "まだ会計できません。理由 (Can't pay yet because):",
+    blocks: {
+      cart: "カートに商品がありません (The cart is empty)",
+      weight: "計り売り商品の重さが未入力です (A weighed product still needs its weight)",
+      quantity: "数量が正しくありません (A quantity is not valid)",
+      items: "問題のある商品があります。カートの赤いメッセージを確認してください (Something in the cart has a problem; see the red messages)",
+      recipient: (fields: string) => `お届け先の入力が不足しています：${fields} (The recipient is incomplete: ${fields})`,
+      fee: "配送料金が正しくありません (A delivery charge is not valid)",
+      discount: "割引が正しくありません (The discount is not valid)",
+      cash: "お預りが不足しています (The cash received is not enough)",
+    },
+    recipientFields: {
+      name: "氏名 (name)",
+      phone: "電話番号 (phone)",
+      postalCode: "7桁の郵便番号 (7-digit postal code)",
+      address: "住所 (address)",
+    },
     invalidFee: "料金が正しくありません (Invalid charge)",
     deliveryOrder: "配送注文 (Delivery order)",
     shipTo: "配送先 (Ship to)",
@@ -435,6 +469,23 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
   const deliveryOk = !delivery || (recipientOk && !feeInvalid);
   const canPay =
     !done && !paying && !updating && quote?.ready === true && quantitiesValid && !discountInvalid && cashOk && deliveryOk;
+
+  // Why the Pay button is switched off, in plain words next to it (not only a faded button).
+  const blockers: string[] = [];
+  if (!done && !paying && !updating && !canPay) {
+    const waitingForWeight = lines.some((line) => line.soldByWeight && line.qty.trim() === "");
+    if (lines.length === 0) blockers.push(t.blocks.cart);
+    if (waitingForWeight) blockers.push(t.blocks.weight);
+    if (lines.some((line) => !(line.soldByWeight && line.qty.trim() === "") && quantityOf(line) === null)) blockers.push(t.blocks.quantity);
+    if (lines.length > 0 && quantitiesValid && quote && !quote.ready) blockers.push(t.blocks.items);
+    if (delivery) {
+      const missing = recipientProblems(recipient);
+      if (missing.length > 0) blockers.push(t.blocks.recipient(missing.map((field: RecipientField) => t.recipientFields[field]).join(", ")));
+      if (feeInvalid) blockers.push(t.blocks.fee);
+    }
+    if (discountInvalid) blockers.push(t.blocks.discount);
+    if (method === "cash" && !cashOk) blockers.push(t.blocks.cash);
+  }
 
   async function pay() {
     if (!canPay || payLock.current) return;
@@ -953,6 +1004,17 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
                   {shortage.sku}: {shortage.requested} → {shortage.available}
                 </p>
               ))}
+            </div>
+          ) : null}
+
+          {blockers.length > 0 ? (
+            <div aria-live="polite" data-testid="pay-blockers" className="space-y-1 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+              <p className="font-semibold">{t.blocked}</p>
+              <ul className="list-disc space-y-0.5 pl-5">
+                {blockers.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
             </div>
           ) : null}
 
