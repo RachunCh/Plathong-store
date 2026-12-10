@@ -24,7 +24,7 @@ const EXAMPLES = [
   // A new product: its SKU is not in the shop yet, so the names and price are filled in.
   ["PT-000101", "4901234567894", "ข้าวหอมมะลิ 5 กก.", "ジャスミン米 5kg", "", "1980", "8", "no", "5", "in", "24", "Opening stock"],
   ["PT-000102", "", "หมูสไลซ์", "豚肉スライス", "", "1200", "8", "yes", "", "in", "10.5", "Opening stock"],
-  // An existing product: only Type, Quantity and Note are used.
+  // An existing SKU: leave names and price empty; only Type, Quantity and Note are used.
   ["PT-000001", "", "", "", "", "", "", "", "", "in", "24", "Delivery from supplier"],
   ["", "4909876543210", "", "", "", "", "", "", "", "count", "37", "Counted on the shelf"],
 ];
@@ -40,7 +40,8 @@ const HELP = [
   ["Low stock alert", "New products only, optional whole number (empty = 0). ไม่บังคับ / 任意。"],
   ["Type", "in = stock in: ADD the quantity to the current stock. count = counted quantity: SET the stock to this number, the Note (reason) is required. For a new product the Quantity is the opening stock and Type may be empty. in = บวกเพิ่ม / count = ตั้งเป็นจำนวนที่นับ ต้องมีหมายเหตุ / in＝加算、count＝在庫をその数にする（メモ必須）。"],
   ["Quantity / Note", "For a new product: the opening stock (empty = 0) and an optional note. Existing products: the stock change. สินค้าใหม่ = สต็อกเริ่มต้น / 新規＝初期在庫。"],
-  ["Rules", "One row per product, whole numbers unless sold by weight, up to 3,000 rows. Existing products' names, prices and other details are NOT changed by this file. Nothing is saved if any row is wrong. สินค้าเดิมไม่ถูกแก้ชื่อ/ราคา / 既存商品の名前・価格は変更されません。"],
+  ["Rules", "One row per product, whole numbers unless sold by weight, up to 3,000 rows. This file never changes an existing product's name, price or other details: for a SKU the shop already has, leave the names and price EMPTY (or exactly the same), otherwise the row is refused. Nothing is saved if any row is wrong. สินค้าเดิมไม่ถูกแก้ชื่อ/ราคา ถ้า SKU มีอยู่แล้ว ให้เว้นชื่อและราคาว่าง / 既存SKUは商品名・価格を空欄に（同じ値ならOK）。違うとエラーになります。"],
+  ["Examples", "The Example sheet shows a new product, a weighed product, a stock in and a count. Copy a row to the Products sheet to use it; the Products sheet itself is empty so nothing is imported by accident. ตัวอย่างอยู่ในแผ่น Example คัดลอกไปใช้ / 例は Example シートにあります。"],
 ];
 
 export async function GET(request: Request) {
@@ -54,7 +55,8 @@ export async function GET(request: Request) {
 
   if (format === "csv") {
     const quote = (cell: string) => `"${cell.replace(/"/g, '""')}"`;
-    const lines = [HEADERS, ...EXAMPLES].map((row) => row.map(quote).join(","));
+    // Only the headers: example rows in the file people fill in would be imported as real data.
+    const lines = [HEADERS].map((row) => row.map(quote).join(","));
     // The BOM makes Excel open Thai and Japanese text correctly.
     return new NextResponse(`\uFEFF${lines.join("\r\n")}\r\n`, {
       headers: {
@@ -68,12 +70,19 @@ export async function GET(request: Request) {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("Products");
   sheet.addRow(HEADERS).font = { bold: true };
-  EXAMPLES.forEach((row) => sheet.addRow(row));
   sheet.columns = [{ width: 28 }, { width: 28 }, { width: 34 }, { width: 34 }, { width: 24 }, { width: 28 }, { width: 24 }, { width: 28 }, { width: 30 }, { width: 22 }, { width: 22 }, { width: 32 }];
   // Barcodes and SKUs are text, so Excel never turns them into numbers.
   sheet.getColumn(1).numFmt = "@";
   sheet.getColumn(2).numFmt = "@";
   sheet.getColumn(5).numFmt = "@";
+  // The examples are on their own sheet: the importer reads only the first sheet, so they can
+  // never be imported by accident (copy a row over to use it).
+  const example = workbook.addWorksheet("Example");
+  example.addRow(HEADERS).font = { bold: true };
+  EXAMPLES.forEach((row) => example.addRow(row));
+  example.columns = sheet.columns;
+  example.getColumn(1).numFmt = "@";
+  example.getColumn(2).numFmt = "@";
   const help = workbook.addWorksheet("Help");
   HELP.forEach((row, index) => {
     const added = help.addRow(row);

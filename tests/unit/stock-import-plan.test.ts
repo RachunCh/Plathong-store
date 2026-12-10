@@ -4,7 +4,7 @@ import { type ImportProduct, indexProducts, parseType, planImport, summarize } f
 import { MAX_STOCK } from "@/server/stock/schema";
 
 const product = (sku: string, stock: number, barcode: string | null = null, soldByWeight = false): ImportProduct => ({
-  id: `id-${sku}`, sku, barcode, nameTh: `ไทย ${sku}`, nameJa: `日本 ${sku}`, stock, soldByWeight,
+  id: `id-${sku}`, sku, barcode, nameTh: `ไทย ${sku}`, nameJa: `日本 ${sku}`, standardPrice: 100, stock, soldByWeight,
 });
 const index = indexProducts([product("PT-1", 10, "4901"), product("PT-2", 0), product("Ab-3", 5), product("ab-3", 6), product("Solo", 1)]);
 
@@ -199,14 +199,26 @@ describe("creating products", () => {
   });
 
   it("a SKU that differs only in letter case from an existing one is that product, never a new one", () => {
-    expect(create(make({ sku: "pt-2", quantity: "4" }))[0]).toMatchObject({ status: "ok", newProduct: null, product: { id: "id-PT-2" }, before: 0, after: 4 });
+    expect(create(row({ sku: "pt-2", quantity: "4" }))[0]).toMatchObject({ status: "ok", newProduct: null, product: { id: "id-PT-2" }, before: 0, after: 4 });
     // Two existing products differ only by case: ambiguous, so no new product either.
     expect(first({ sku: "AB-3" })).toMatchObject({ status: "error", message: "row_unknown_product" });
   });
 
-  it("an existing product's names, price and other details are ignored: only its stock changes", () => {
-    expect(create(make({ sku: "PT-1", price: "99999", nameTh: "other", quantity: "5" }))[0]).toMatchObject({
+  it("a SKU the shop has, with empty names and price (or the very same ones), only changes the stock", () => {
+    expect(create(row({ sku: "PT-1", quantity: "5" }))[0]).toMatchObject({ status: "ok", newProduct: null, before: 10, after: 15 });
+    expect(create(row({ sku: "PT-1", quantity: "5", nameTh: "ไทย PT-1", nameJa: " 日本 PT-1 ", price: "¥100", category: "anything", taxRate: "10", soldByWeight: "yes" }))[0]).toMatchObject({
       status: "ok", newProduct: null, before: 10, after: 15,
+    });
+  });
+
+  it.each([
+    ["a different Thai name", { nameTh: "แหนม" }],
+    ["a different Japanese name", { nameJa: "ネーム" }],
+    ["a different price", { price: "1122" }],
+    ["a price that is not a number", { price: "abc" }],
+  ] as [string, Partial<RawRow>][])("a SKU that belongs to another product (%s) is refused, so no other product's stock is changed by mistake", (_name, patch) => {
+    expect(create(row({ sku: "PT-1", type: "count", quantity: "37", note: "Counted", ...patch }))[0]).toMatchObject({
+      status: "error", message: "row_sku_taken", product: { id: "id-PT-1" },
     });
   });
 

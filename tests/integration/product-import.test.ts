@@ -75,11 +75,25 @@ describe("applyImport with new products", () => {
 
   it("creates new products and changes the stock of existing ones in one go", async () => {
     await addProduct({ sku: "OLD", stock: 5, price: 300 });
-    const result = await applyImport([row({ sku: "OLD", quantity: "3", nameTh: "ignored", price: "99999" }), fresh()], actorId, true);
+    const result = await applyImport([row({ sku: "OLD", quantity: "3" }), fresh()], actorId, true);
     expect(result).toMatchObject({ ok: true, applied: 2, created: 1 });
     const all = await products();
     expect(all.find((p) => p.sku === "OLD")).toMatchObject({ stock: 8, standard_price: 300 });
     expect(all.find((p) => p.sku === "NEW-1")).toMatchObject({ stock: 24 });
+  });
+
+  it("a SKU that already belongs to another product is refused and its stock stays as it was (nothing at all is saved)", async () => {
+    await addProduct({ sku: "PT-000004", nameTh: "แหนม", nameJa: "ネーム", price: 220, stock: 11 });
+    const file = [
+      fresh({ sku: "PT-000005" }),
+      row({ sku: "PT-000004", nameTh: "ผักกาดขาว", nameJa: "白菜", price: "1122", type: "count", quantity: "37", note: "Counted on the shelf" }),
+    ];
+    const { plan } = await previewImport(file, true);
+    expect(plan.map((p) => [p.status, p.message])).toEqual([["ok", null], ["error", "row_sku_taken"]]);
+    expect((await applyImport(file, actorId, true)).ok).toBe(false);
+    expect((await products())[0]).toMatchObject({ sku: "PT-000004", stock: 11, name_th: "แหนม" });
+    expect((await products()).map((p) => p.sku)).toEqual(["PT-000004"]);
+    expect(await movements()).toEqual([]);
   });
 
   it("is all or nothing: one bad row creates nothing and changes nothing", async () => {
@@ -92,7 +106,7 @@ describe("applyImport with new products", () => {
 
   it("refuses a barcode that another product already has, and a SKU written in another letter case is that product", async () => {
     await addProduct({ sku: "OLD", barcode: "4901" });
-    const { plan } = await previewImport([fresh({ barcode: "4901" }), fresh({ sku: "old", quantity: "2" })], true);
+    const { plan } = await previewImport([fresh({ barcode: "4901" }), row({ sku: "old", quantity: "2" })], true);
     expect(plan.map((p) => [p.status, p.message])).toEqual([["error", "duplicate_barcode"], ["ok", null]]);
     expect(plan[1].product?.sku).toBe("OLD");
   });

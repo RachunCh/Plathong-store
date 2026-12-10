@@ -306,6 +306,11 @@ export const MESSAGES = {
     ja: "該当する商品がありません（新規作成する場合は、商品名と価格を入力してください）",
     en: "No product found (to create a new product, fill in its names and price)",
   },
+  row_sku_taken: {
+    th: "SKU นี้เป็นของสินค้าอื่นอยู่แล้ว (ชื่อหรือราคาในไฟล์ไม่ตรงกับสินค้านั้น) ไฟล์นี้ไม่แก้ไขสินค้าเดิม ถ้าต้องการสร้างสินค้าใหม่ให้ใช้ SKU ใหม่ ถ้าต้องการเปลี่ยนเฉพาะสต็อกให้เว้นชื่อและราคาว่าง",
+    ja: "このSKUはすでに別の商品に使われています（ファイルの商品名または価格が一致しません）。このファイルは既存商品を変更しません。新規作成は新しいSKUで、在庫のみ変更する場合は商品名と価格を空欄にしてください",
+    en: "This SKU already belongs to a different product (the name or price in the file doesn't match it). This file never changes an existing product: use a new SKU to create a new product, or leave the name and price empty to change only the stock.",
+  },
   row_names_required: {
     th: "สินค้าใหม่ต้องมีทั้งชื่อภาษาไทยและภาษาญี่ปุ่น",
     ja: "新しい商品にはタイ語名と日本語名の両方が必要です",

@@ -171,14 +171,16 @@ it reaches 0 stock, so set the level on every product you want warnings for.
 ## Product and stock import
 
 Products → **Import products** (needs `inventory.adjust`) creates products and changes
-stock from an Excel (.xlsx) or CSV file (UTF-8 or Shift-JIS). Download the template there;
+stock from an Excel (.xlsx) or CSV file (UTF-8 or Shift-JIS). Download the template there (its Products sheet is empty; the Example sheet shows sample rows to copy, so nothing is imported by accident);
 the file follows its columns: SKU, Barcode, Name TH, Name JA, Category, Price (tax-included),
 Tax rate, Sold by weight, Low stock alert, Type, Quantity, Note. Headers may be Thai,
 Japanese or English (the English name in brackets is what is read).
 
 - A SKU the shop **already has** changes that product's stock: Type `in` adds, `count` sets
-  the counted number and needs a Note. The name, price and other detail columns are ignored
-  for it (this file never edits an existing product). The old five-column files still work.
+  the counted number and needs a Note. This file never edits an existing product, so for such
+  a SKU the names and price must be **empty** (or exactly the same); if they differ the row is
+  refused ("this SKU already belongs to a different product"), so a SKU clash can never change
+  the stock of a product you did not mean. The old five-column files still work.
 - A SKU the shop **doesn't have**, with both names and a price, **creates a product**: category
   (Thai or Japanese name, optional), tax rate (an active rate; empty = the default rate),
   sold by weight (yes / no), low-stock alert, and the Quantity becomes its opening stock.

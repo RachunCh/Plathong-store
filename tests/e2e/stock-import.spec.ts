@@ -234,9 +234,8 @@ test.describe("importing stock from a file", () => {
 });
 
 test.describe("the template file", () => {
-  test("downloads as Excel and CSV, and importing the example rows as they are creates two products and changes two", async ({ page }) => {
+  test("the downloaded template is empty (examples are on their own sheet), so importing it by accident changes nothing", async ({ page }) => {
     await addProduct({ sku: "PT-000001", stock: 1 });
-    await addProduct({ sku: "OTHER", stock: 10, barcode: "4909876543210" });
     await loginAs(page, "admin");
     const request = page.context().request;
 
@@ -244,21 +243,42 @@ test.describe("the template file", () => {
     expect(xlsx.status()).toBe(200);
     expect(xlsx.headers()["content-type"]).toContain("spreadsheetml");
     expect(xlsx.headers()["content-disposition"]).toContain("product-import-template.xlsx");
-
     const csv = await request.get("/api/stock/import/template?format=csv");
     expect(csv.status()).toBe(200);
     const csvText = await csv.text();
     expect(csvText).toContain("(SKU)");
-    expect(csvText).toContain("PT-000001");
+    expect(csvText).not.toContain("PT-000001");
+    expect(csvText.trim().split(/\r?\n/)).toHaveLength(1); // the header line only
 
     await openImport(page);
     for (const [name, content] of [["template.xlsx", await xlsx.body()], ["template.csv", Buffer.from(csvText)]] as const) {
       await choose(page, name, content, name.endsWith("csv") ? "text/csv" : "application/octet-stream");
       await check(page);
-      await expect(summary(page), name).toContainText("4 rows · 4 will change (2 new products) · 0 unchanged · 0 with problems");
+      await expect(page.getByRole("status").filter({ hasText: /no data rows/i }), name).toBeVisible();
+      await expect(button(page, "Confirm import")).toHaveCount(0);
     }
+    expect(await stockOf("PT-000001")).toBe(1);
+    expect(await sql("select 1 from products")).toHaveLength(1);
+  });
 
-    // The last one (the CSV) is confirmed: the examples follow the template's own format.
+  test("the rows on the Example sheet are valid: copied to the Products sheet they create two products and change two", async ({ page }) => {
+    await addProduct({ sku: "PT-000001", stock: 1 });
+    await addProduct({ sku: "OTHER", stock: 10, barcode: "4909876543210" });
+    await loginAs(page, "admin");
+    const response = await page.context().request.get("/api/stock/import/template?format=xlsx");
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load((await response.body()) as unknown as ArrayBuffer);
+    const example = workbook.getWorksheet("Example")!;
+    const products = workbook.getWorksheet("Products")!;
+    expect(example.rowCount).toBe(5); // the header and four examples
+    example.eachRow((row, number) => {
+      if (number > 1) products.addRow((row.values as unknown[]).slice(1));
+    });
+
+    await openImport(page);
+    await choose(page, "filled.xlsx", Buffer.from(await workbook.xlsx.writeBuffer()), "application/octet-stream");
+    await check(page);
+    await expect(summary(page)).toContainText("4 rows · 4 will change (2 new products) · 0 unchanged · 0 with problems");
     await button(page, "Confirm import").click();
     await expect(page.getByRole("status").filter({ hasText: "Imported 4 rows, 2 new products" })).toBeVisible();
     expect(
@@ -278,7 +298,7 @@ test.describe("the template file", () => {
     await workbook.xlsx.load((await response.body()) as unknown as ArrayBuffer);
     const headers = (workbook.worksheets[0].getRow(1).values as string[]).filter(Boolean).map((h) => h.match(/\(([^()]*)\)$/)?.[1]);
     expect(headers).toEqual(["SKU", "Barcode", "Name TH", "Name JA", "Category", "Price", "Tax rate", "Sold by weight", "Low stock alert", "Type", "Quantity", "Note"]);
-    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(["Products", "Help"]);
+    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(["Products", "Example", "Help"]);
   });
 
   test("the download links are on the page", async ({ page }) => {
@@ -329,7 +349,7 @@ test.describe("creating products from a file", () => {
         HEADER,
         "NEW-1,4901111111111,ข้าวหอม,香り米,米,1980,8,no,5,in,24,First delivery",
         "NEW-2,,เบียร์,ビール,,350,10,,,,12,",
-        "OLD-1,,ชื่ออื่น,別名,,99999,,,,in,3,Delivery",
+        "OLD-1,,,,,,,,,in,3,Delivery",
       ].join("\n"),
     );
     await check(page);
@@ -354,8 +374,8 @@ test.describe("creating products from a file", () => {
       { sku: "NEW-1", barcode: "4901111111111", standard_price: 1980, stock: 24, low: 5, is_active: true, category: "ข้าว", rate: 8 },
       { sku: "NEW-2", barcode: null, standard_price: 350, stock: 12, low: 0, is_active: true, category: null, rate: 10 },
     ]);
-    // The existing product only got its stock changed; the name and price in the file were ignored.
-    expect((await sql("select standard_price, stock_quantity::float stock, name_th from products where sku = 'OLD-1'"))[0]).toMatchObject({ standard_price: 300, stock: 8 });
+    // The existing product only got its stock changed.
+    expect((await sql("select standard_price, stock_quantity::float stock from products where sku = 'OLD-1'"))[0]).toMatchObject({ standard_price: 300, stock: 8 });
     expect(await sql("select 1 from audit_logs where action = 'product.create'")).toHaveLength(2);
     expect((await sql<{ after_data: { created: number } }>("select after_data from audit_logs where action = 'inventory.import'"))[0].after_data.created).toBe(2);
 
@@ -405,10 +425,11 @@ test.describe("creating products from a file", () => {
         "BAD-BARCODE,4902222222222,ก,あ,,100,8,,,in,1,",
         "BAD DECIMAL,,ก,あ,,100,8,,,in,1.5,",
         "ZZ-UNKNOWN,,,,,,,,,in,1,",
+        "TAKEN,,ผักกาดขาว,白菜,,1122,8,yes,4,count,37,Counted on the shelf",
       ].join("\n"),
     );
     await check(page);
-    await expect(summary(page)).toContainText("9 rows · 1 will change (1 new products) · 0 unchanged · 8 with problems");
+    await expect(summary(page)).toContainText("10 rows · 1 will change (1 new products) · 0 unchanged · 9 with problems");
     await expect(page.getByRole("row", { name: /BAD-NAME/ })).toContainText("needs both the Thai and the Japanese name");
     await expect(page.getByRole("row", { name: /BAD-PRICE/ })).toContainText("Price must be a whole yen amount above ¥0");
     await expect(page.getByRole("row", { name: /BAD-TAX/ })).toContainText("This tax rate isn't set up");
@@ -417,8 +438,11 @@ test.describe("creating products from a file", () => {
     await expect(page.getByRole("row", { name: /BAD-BARCODE/ })).toContainText("This barcode already exists");
     await expect(page.getByRole("row", { name: /BAD DECIMAL/ })).toContainText("SKU can't contain spaces");
     await expect(page.getByRole("row", { name: /ZZ-UNKNOWN/ })).toContainText("to create a new product, fill in its names and price");
+    // A SKU that belongs to another product is refused (it must not change that product's stock).
+    await expect(page.getByRole("row", { name: /TAKEN/ })).toContainText("already belongs to a different product");
     await expect(button(page, "Confirm import")).toHaveCount(0);
     expect(await sql("select 1 from products where sku <> 'TAKEN'")).toHaveLength(0);
+    expect((await sql<{ stock_quantity: number }>("select stock_quantity from products where sku = 'TAKEN'"))[0].stock_quantity).toBe(0);
   });
 
   test("someone who can adjust stock but not set prices can't create products", async ({ page }) => {

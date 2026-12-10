@@ -8,6 +8,7 @@ export type ImportProduct = {
   barcode: string | null;
   nameTh: string;
   nameJa: string;
+  standardPrice: number;
   stock: number;
   // Only products sold by weight may have decimals.
   soldByWeight: boolean;
@@ -117,6 +118,15 @@ const NO = new Set(["", "no", "n", "false", "0", "piece", "いいえ", "ไม�
 
 const SKU_PATTERN = /^[A-Za-z0-9._\-/]+$/;
 
+// True when the row's names or price are filled in and differ from the product that has this SKU.
+// Empty cells mean "only change the stock" and never conflict.
+function describesAnotherProduct(row: RawRow, product: ImportProduct): boolean {
+  const differs = (typed: string | undefined, stored: string) => !!typed && typed.trim() !== "" && loose(typed) !== loose(stored);
+  if (differs(row.nameTh, product.nameTh) || differs(row.nameJa, product.nameJa)) return true;
+  const priceText = normalize(row.price ?? "").replace(/[,\s¥円]/g, "");
+  return priceText !== "" && (!/^\d{1,8}$/.test(priceText) || Number(priceText) !== product.standardPrice);
+}
+
 // Any of these on a row with an unknown SKU means "create this product".
 const wantsCreate = (row: RawRow) => [row.nameTh, row.nameJa, row.price].some((value) => value && value.trim() !== "");
 
@@ -146,6 +156,10 @@ export function planImport(rows: RawRow[], index: ProductIndex, context?: PlanCo
     }
     if (seen.has(product.id)) return fail("row_duplicate", { product });
     seen.add(product.id);
+    // A row that describes a product (names, price) must describe THIS product. If the SKU is
+    // taken by a different one, stopping here is safer than changing the stock of a product
+    // the person did not mean.
+    if (describesAnotherProduct(row, product)) return fail("row_sku_taken", { product });
 
     const mode = parseType(row.type);
     if (!mode) return fail("row_type_invalid", { product });

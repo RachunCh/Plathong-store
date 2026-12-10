@@ -39,6 +39,7 @@ async function loadProducts(executor: Executor, rows: RawRow[], lock: boolean): 
       barcode: products.barcode,
       nameTh: products.nameTh,
       nameJa: products.nameJa,
+      standardPrice: products.standardPrice,
       stock: products.stockQuantity,
       soldByWeight: products.soldByWeight,
     })
