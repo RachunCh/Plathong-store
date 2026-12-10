@@ -42,6 +42,7 @@ const text = {
     retry: "ลองใหม่ (Retry)",
     count: (n: number) => `${n} รายการ (${n} sales)`,
     saved: "บันทึกข้อมูลการจัดส่งแล้ว (Shipping saved)",
+    cancelledBanner: "ยกเลิกรายการขายแล้ว คืนสินค้าเข้าสต็อกเรียบร้อย (Sale cancelled; the stock was put back)",
   },
   ja: {
     from: "開始日 (From)",
@@ -72,6 +73,7 @@ const text = {
     retry: "再試行 (Retry)",
     count: (n: number) => `${n}件 (${n} sales)`,
     saved: "配送情報を保存しました (Shipping saved)",
+    cancelledBanner: "販売を取り消し、在庫に戻しました (Sale cancelled; the stock was put back)",
   },
 } as const;
 
@@ -102,9 +104,9 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="space-y-5">
-      {one(params.saved) === "shipping" ? (
+      {one(params.saved) === "shipping" || one(params.saved) === "cancelled" ? (
         <p role="status" className="rounded-xl bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-800">
-          {t.saved}
+          {one(params.saved) === "cancelled" ? t.cancelledBanner : t.saved}
         </p>
       ) : null}
 

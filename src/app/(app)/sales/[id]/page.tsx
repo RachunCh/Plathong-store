@@ -5,6 +5,7 @@ import { z } from "zod";
 import { NoAccess } from "@/components/page-chrome";
 import { buttonClasses } from "@/components/pill-button";
 import { hasPermission, requireUser } from "@/server/auth/session";
+import { formatTokyoDateTime } from "@/lib/receipt";
 import { getReceipt } from "@/server/sales/receipt";
 import { DeliveryNoteView, ReceiptView } from "./documents";
 import { PrintButton } from "./print-button";
@@ -19,6 +20,10 @@ const text = {
     register: "กลับหน้าขาย (Register)",
     shipping: "จัดส่ง (Shipping)",
     list: "รายการขาย (Sales)",
+    cancel: "ยกเลิกรายการขาย (Cancel sale)",
+    cancelledOn: "ยกเลิกเมื่อ (Cancelled on)",
+    by: "โดย (by)",
+    reason: "เหตุผล (Reason)",
   },
   ja: {
     print: "印刷 (Print)",
@@ -27,6 +32,10 @@ const text = {
     register: "レジに戻る (Register)",
     shipping: "配送 (Shipping)",
     list: "販売履歴 (Sales)",
+    cancel: "販売を取り消す (Cancel sale)",
+    cancelledOn: "取消日時 (Cancelled on)",
+    by: "取消者 (by)",
+    reason: "理由 (Reason)",
   },
 } as const;
 
@@ -80,11 +89,23 @@ export default async function SalePage({
         {sale.delivery && sale.status === "completed" && hasPermission(user, "sale.create") ? (
           <Link href={`/sales/${sale.id}/shipping`} className={buttonClasses("search")}>{t.shipping}</Link>
         ) : null}
+        {sale.status === "completed" && hasPermission(user, "sale.cancel") ? (
+          <Link href={`/sales/${sale.id}/cancel`} className={buttonClasses("danger")}>{t.cancel}</Link>
+        ) : null}
         {canViewAll ? <Link href="/sales" className={buttonClasses("neutral")}>{t.list}</Link> : null}
         {hasPermission(user, "sale.create") ? (
           <Link href="/pos" className={buttonClasses("neutral")}>{t.register}</Link>
         ) : null}
       </div>
+      {sale.cancellation ? (
+        <div className="mx-auto max-w-xl rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900 print:hidden" data-testid="cancellation">
+          <p>
+            <span className="font-semibold">{t.cancelledOn}:</span> {formatTokyoDateTime(sale.cancellation.at)}
+            {sale.cancellation.byName ? <> · <span className="font-semibold">{t.by}:</span> {sale.cancellation.byName}</> : null}
+          </p>
+          <p><span className="font-semibold">{t.reason}:</span> {sale.cancellation.reason}</p>
+        </div>
+      ) : null}
       {view === "note" ? <DeliveryNoteView sale={sale} /> : <ReceiptView sale={sale} />}
     </div>
   );

@@ -255,7 +255,17 @@ number and status (preparing, shipped, delivered). The shipped and delivered tim
 and a wrong click can be corrected backwards. Each change is audited (`sale.shipping_update`).
 Pickups and cancelled sales have no shipping page.
 
-Still to build: cancelling a sale.
+**Cancelling a sale** (`/sales/<id>/cancel`, needs `sale.cancel`: **Owner, Admin and Staff** by default, so a
+cashier can fix a mistake; run `npm run db:seed` once on a live database to add the permission): a button on
+the receipt page and on the register's "sale complete" screen. The **reason is required**. The sale is never
+deleted: it stays on record marked cancelled with who, when and why (shown on screen, "取消済み" on the
+printed paper), and every line goes back into stock as a normal **Return** stock movement ("Cancelled
+2026-000123") in one transaction; stock that arrived in the meantime is not lost, a double click or two
+people at once return it only once, and an `sale.cancel` audit entry lists the reason and what went back.
+A delivery that has shipped or arrived can't be cancelled: set it back to Preparing first (the parcel came
+back to the shop). Logic in `src/server/sales/cancel.ts`.
+
+Still to build: a profit / sales report, and hardening before go-live.
 
 ## Audit log
 

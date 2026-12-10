@@ -157,7 +157,7 @@ describe("seed data", () => {
 
   it("Staff can sell and manage customers but never see or change prices, costs or settings", async () => {
     const staff = await grants("staff");
-    expect(staff).toEqual(["customer.manage", "customer.view", "product.view", "sale.create", "sale.view"]);
+    expect(staff).toEqual(["customer.manage", "customer.view", "product.view", "sale.cancel", "sale.create", "sale.view"]);
     for (const forbidden of ["product.cost.view", "product.cost.edit", "product.price.edit", "inventory.adjust", "user.manage", "tax.manage"]) {
       expect(staff).not.toContain(forbidden);
     }

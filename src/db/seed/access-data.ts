@@ -18,6 +18,7 @@ export const PERMISSIONS = [
   { code: "customer_group.manage", module: "customer", nameTh: "จัดการกลุ่มลูกค้า", nameJa: "顧客グループの管理" },
   { code: "sale.create", module: "sale", nameTh: "สร้างรายการขาย", nameJa: "販売の作成" },
   { code: "sale.view", module: "sale", nameTh: "ดูรายการขายและใบเสร็จทั้งหมด", nameJa: "すべての販売・レシートの閲覧" },
+  { code: "sale.cancel", module: "sale", nameTh: "ยกเลิกรายการขาย", nameJa: "販売の取り消し" },
   { code: "sale.price_override", module: "sale", nameTh: "แก้ไขราคาขายหน้าร้าน", nameJa: "販売価格の上書き" },
   { code: "sale.free", module: "sale", nameTh: "ขายฟรี (0 เยน)", nameJa: "無償での提供（0円）" },
   { code: "order.approve_payment", module: "order", nameTh: "อนุมัติการชำระเงิน", nameJa: "入金の承認" },
@@ -60,6 +61,7 @@ export const ROLES = [
       "customer.manage",
       "sale.create",
       "sale.view",
+      "sale.cancel",
     ],
   },
 ] as const satisfies readonly {

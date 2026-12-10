@@ -89,6 +89,7 @@ const text = {
     done: "ขายเรียบร้อย (Sale complete)",
     receipt: "ใบเสร็จ / พิมพ์ (Receipt / Print)",
     deliveryNote: "ใบส่งของ A4 (Delivery note)",
+    cancelSale: "ยกเลิกรายการนี้ (Cancel this sale)",
     receiptNo: "เลขที่ใบเสร็จ (Receipt no.)",
     newSale: "ขายรายการใหม่ (New sale)",
     changeGiven: "เงินทอน (Change)",
@@ -199,6 +200,7 @@ const text = {
     done: "販売が完了しました (Sale complete)",
     receipt: "レシート・印刷 (Receipt / Print)",
     deliveryNote: "納品書 A4 (Delivery note)",
+    cancelSale: "この販売を取り消す (Cancel this sale)",
     receiptNo: "レシート番号 (Receipt no.)",
     newSale: "新しい販売 (New sale)",
     changeGiven: "お釣り (Change)",
@@ -276,7 +278,7 @@ const parseWhole = (value: string): number | null => {
 
 type DiscountKind = "none" | "amount" | "percent";
 
-export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustomer: boolean }) {
+export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; canPickCustomer: boolean; canCancel: boolean }) {
   const t = text[lang];
   const [lines, setLines] = useState<CartLine[]>([]);
   // The cart as of this very moment. A scanner can send the next code before React has
@@ -596,6 +598,11 @@ export function Register({ lang, canPickCustomer }: { lang: Lang; canPickCustome
           <button type="button" onClick={newSale} className={buttonClasses("success")}>
             {t.newSale}
           </button>
+          {canCancel ? (
+            <a href={`/sales/${done.saleId}/cancel`} className={buttonClasses("danger")}>
+              {t.cancelSale}
+            </a>
+          ) : null}
         </div>
       </section>
     );

@@ -9,5 +9,5 @@ export default async function PosPage() {
   const user = await requireUser();
   const lang = user.preferredLanguage;
   if (!hasPermission(user, "sale.create")) return <NoAccess lang={lang} />;
-  return <Register lang={lang} canPickCustomer={hasPermission(user, "customer.view")} />;
+  return <Register lang={lang} canPickCustomer={hasPermission(user, "customer.view")} canCancel={hasPermission(user, "sale.cancel")} />;
 }

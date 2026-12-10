@@ -147,6 +147,9 @@ form never shows old values.
   defines the file format; a new column goes in the template, `parse.ts` aliases, `plan.ts` rules and the
   preview together. An existing product is never edited by the file (only its stock); creating a product
   needs `product.manage` + `product.price.edit`, checked with the same rules as the Add product form.
+- **Cancelling a sale** (`src/server/sales/cancel.ts`, `sale.cancel`, Staff included): a reason is required, the sale
+  row is locked first, lines return to stock as `return` movements in the same transaction, a sale is cancelled
+  once, shipped/delivered deliveries must go back to `preparing` first. Never delete a sale.
 - **Sales list** (`/sales`, `src/server/sales/list.ts`): `sale.view` to look, `sale.create` to
   change shipping. Filters go through `parseSaleFilter`; the search suggests via
   `/api/sales/suggest`. Only list fields are returned (no phone or address).

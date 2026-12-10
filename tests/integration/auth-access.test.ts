@@ -19,7 +19,7 @@ describe("loadUserAccess", () => {
   it("gives Staff only the Staff permissions", async () => {
     const staff = await addUser({ role: "staff" });
     const user = await loadUserAccess(staff.id);
-    expect([...(user?.permissions ?? [])].sort()).toEqual(["customer.manage", "customer.view", "product.view", "sale.create", "sale.view"]);
+    expect([...(user?.permissions ?? [])].sort()).toEqual(["customer.manage", "customer.view", "product.view", "sale.cancel", "sale.create", "sale.view"]);
   });
 
   it("returns nothing for a deactivated user or an id without a profile", async () => {

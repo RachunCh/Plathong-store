@@ -2,7 +2,7 @@ import "server-only";
 
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { saleFees, saleItems, saleTaxLines, sales } from "@/db/schema";
+import { saleFees, saleItems, saleTaxLines, sales, userProfiles } from "@/db/schema";
 import { getStoreDetails, type StoreDetails } from "@/server/settings/service";
 import type { Carrier } from "./delivery";
 
@@ -33,6 +33,8 @@ export type ReceiptData = {
   items: { id: string; nameJa: string; nameTh: string; quantity: number; soldByWeight: boolean; unitPrice: number; lineTotal: number; ratePercentage: string }[];
   fees: { id: string; nameJa: string; nameTh: string; amount: number; ratePercentage: string }[];
   taxLines: { ratePercentage: string; taxableIncl: number; taxAmount: number }[];
+  // Shown on the screen only (never on the printed paper).
+  cancellation: { at: string; reason: string; byName: string | null } | null;
   store: StoreDetails | null;
 };
 
@@ -59,8 +61,12 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
       deliveryAddress: sales.deliveryAddress,
       carrier: sales.carrier,
       trackingNumber: sales.trackingNumber,
+      cancelledAt: sales.cancelledAt,
+      cancelReason: sales.cancelReason,
+      cancelledByName: userProfiles.displayName,
     })
     .from(sales)
+    .leftJoin(userProfiles, eq(userProfiles.id, sales.cancelledBy))
     .where(eq(sales.id, id));
   if (!sale) return null;
 
@@ -129,6 +135,10 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
     items,
     fees,
     taxLines,
+    cancellation:
+      sale.cancelledAt && sale.cancelReason
+        ? { at: sale.cancelledAt.toISOString(), reason: sale.cancelReason, byName: sale.cancelledByName }
+        : null,
     store,
   };
 }

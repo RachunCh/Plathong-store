@@ -461,6 +461,16 @@ export const MESSAGES = {
     ja: "この販売は取り消し済みのため、変更できません",
     en: "This sale is cancelled and can't be changed",
   },
+  sale_already_shipped: {
+    th: "พัสดุนี้ส่งออกจากร้านแล้ว ยกเลิกไม่ได้ ถ้าพัสดุถูกตีกลับมาที่ร้านแล้ว ให้เปลี่ยนสถานะจัดส่งกลับเป็น 'เตรียมจัดส่ง' ก่อน แล้วค่อยยกเลิก",
+    ja: "この荷物はすでに店から出ているため取り消せません。荷物が店に戻った場合は、配送状況を「発送準備中」に戻してから取り消してください",
+    en: "This parcel has already left the shop, so it can't be cancelled. If it came back, set the delivery status back to Preparing first, then cancel.",
+  },
+  cancel_stock_conflict: {
+    th: "คืนสต็อกไม่ได้ เพราะสินค้าบางรายการไม่ได้ขายตามน้ำหนักแล้ว แต่การขายนี้มีทศนิยม กรุณาให้เจ้าของหรือผู้ดูแลตรวจสอบ",
+    ja: "在庫を戻せません。計り売りでなくなった商品に小数の数量があります。オーナーまたは管理者に確認してください",
+    en: "The stock can't be put back: a product is no longer sold by weight but this sale has a decimal quantity. Ask an Owner or Admin.",
+  },
   sale_invalid_request: {
     th: "ข้อมูลการขายไม่ถูกต้อง กรุณาโหลดหน้าใหม่แล้วลองอีกครั้ง",
     ja: "販売データが正しくありません。ページを再読み込みしてもう一度お試しください",
