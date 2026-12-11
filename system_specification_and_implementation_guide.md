@@ -89,6 +89,10 @@ Confirmed by the store owner (from its delivery note and company profile). These
 
 - **Owner accounts are hidden from Admins:** on the Users screen an Admin never sees an Owner (no row, name or email, and the Owner's edit page is not found). Owners see everyone; Admins manage Staff only.
 
+### Reports (built)
+- **Sales report** (`report.sales`; Owner and Admin by default, grantable to Staff by the Owner): period in whole Japan-time days; totals, by day, by payment method, pickup vs delivery, by tax rate (for accounting), top products; CSV download. Cancelled sales are excluded and only counted. No cost or profit data.
+- **Profit report** (`report.profit`, **Owner only**, confirmed with the owner: nobody else may see profit; not grantable on the Roles screen and the page also requires the Owner role). Profit before tax with margin plus the tax-included figures, by day and by product, from the cost price recorded on each sale line at the time of sale (`sale_items.unit_cost`); lines without a cost price are not counted and are reported; delivery charges are not part of the profit.
+
 ### Roles & Permissions screen (built)
 - Owner only (`role.manage`): a table of checkboxes (permissions grouped by area × Owner / Admin / Staff). The Owner always has every permission; `role.manage` can't be given to another role. Changes apply at once and are audited with what was given and taken away.
 - New features/pages add their own permission automatically: permissions are defined in code, synced to the database when the server starts (default grants to Admin/Staff once, never overriding the Owner's later choices), always given to the Owner, and listed on the screen without any manual step.

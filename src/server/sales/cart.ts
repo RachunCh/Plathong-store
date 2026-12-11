@@ -18,6 +18,8 @@ export type SaleProduct = {
   standardPrice: number;
   stock: number;
   soldByWeight: boolean;
+  // Server-side only: copied onto the sale line for the Owner's profit report.
+  costPrice: number | null;
   isActive: boolean;
   taxRateId: string;
   ratePercentage: string;
@@ -36,6 +38,7 @@ export async function loadProducts(executor: Executor, ids: string[], lock: bool
       standardPrice: products.standardPrice,
       stock: products.stockQuantity,
       soldByWeight: products.soldByWeight,
+      costPrice: products.costPrice,
       isActive: products.isActive,
       taxRateId: products.taxRateId,
       ratePercentage: taxRates.ratePercentage,

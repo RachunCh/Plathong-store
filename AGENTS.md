@@ -159,6 +159,10 @@ form never shows old values.
   (`syncAccessAtStartup`), the Owner always has it, and the Roles screen shows it. Check it on the server in the page
   (`hasPermission`) and the action (`guard`), and in `nav.ts` for the menu. Owner-only ones go in `OWNER_ONLY_PERMISSIONS`.
   Don't add a migration or ask the user to run `db:seed` for a permission.
+- **Reports** (`src/server/reports/`): the Sales report has NO cost or profit data (a test checks the JSON for it);
+  the Profit report is Owner only (`report.profit` in `OWNER_ONLY_PERMISSIONS`, plus an explicit Owner-role check in
+  the page). `sale_items.unit_cost` (the cost at the time of sale) is SENSITIVE: never select it outside
+  `reports/profit.ts`, never put it on a receipt, list, quote, export or audit entry. Cancelled sales are excluded.
 - **Sales list** (`/sales`, `src/server/sales/list.ts`): `sale.view` to look, `sale.create` to
   change shipping. Filters go through `parseSaleFilter`; the search suggests via
   `/api/sales/suggest`. Only list fields are returned (no phone or address).

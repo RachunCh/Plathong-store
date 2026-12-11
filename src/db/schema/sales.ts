@@ -144,6 +144,11 @@ export const saleItems = pgTable(
     quantity: numeric("quantity", { precision: 9, scale: 3, mode: "number" }).notNull(),
     // Copied from the product: the price is per kg and the quantity is a weight in kg.
     soldByWeight: boolean("sold_by_weight").notNull().default(false),
+    // The product's cost price when it was sold (tax-included, per unit or per kg), kept so the
+    // profit report of a past sale never changes when the cost changes later. Null when no cost
+    // was set. SENSITIVE: only the Owner's profit report reads it; never put it on a receipt, in a
+    // list, in a response to the register or in an export for anyone else.
+    unitCost: integer("unit_cost"),
     // Tax-included price of one unit (per kg for a weight product), and where it came from.
     unitPrice: integer("unit_price").notNull(),
     priceSource: text("price_source").notNull(),

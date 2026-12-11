@@ -267,7 +267,29 @@ people at once return it only once, and an `sale.cancel` audit entry lists the r
 A delivery that has shipped or arrived can't be cancelled: set it back to Preparing first (the parcel came
 back to the shop). Logic in `src/server/sales/cancel.ts`.
 
-Still to build: a profit / sales report, and hardening before go-live.
+## Reports
+
+Two separate screens, because the owner wants profit seen by nobody else. Both take a period of whole
+days in Japan time (shortcuts: today, yesterday, this week, this month, last month, or any two dates,
+up to 366 days) and leave **cancelled sales out of every figure** (they are only counted).
+
+- **Sales report** (`/reports/sales`, permission `report.sales`: Owner and Admin by default, the Owner
+  can give it to Staff on the Roles screen): total (tax included), number of sales, before tax, tax,
+  average sale, discounts, delivery charges, **by day** (quiet days too), **by payment method**,
+  **pickup vs delivery**, **by tax rate** (sales, tax and before-tax per rate, for accounting) and the
+  top 10 products. **Download CSV** (`/api/reports/sales`): one row per day plus a total row, a column
+  per tax rate and per payment method. There is no cost or profit figure anywhere in it.
+- **Profit report** (`/reports/profit`, permission `report.profit`: **Owner only**; it can't be ticked
+  for anyone else on the Roles screen, and the page also checks the Owner role itself, so even a
+  changed database row can't open it). Profit before tax (the real profit) with its margin, and the
+  tax-included figures next to it, by day and by product. It uses the product's **cost price as it was
+  when the sale was made** (copied onto each sale line, `sale_items.unit_cost`, migration 0018), so
+  changing a cost later never rewrites past profit. A discount on the whole sale is spread over its
+  lines; delivery charges are not part of the profit; a line whose product had **no cost price** is
+  not counted (it would look like 100% profit) and the report says how many lines and how much. Cost
+  is never sent to the register, receipts, lists or exports. Code in `src/server/reports/`.
+
+Still to build: hardening before go-live (login rate limit, backups, security headers, monitoring).
 
 ## Cleaning test data before real use
 

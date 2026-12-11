@@ -57,6 +57,32 @@ const NAV: NavDefinition[] = [
     },
   },
   {
+    href: "/reports/sales",
+    th: "รายงานการขาย",
+    ja: "売上レポート",
+    en: "Sales Report",
+    permission: "report.sales",
+    available: true,
+    info: {
+      th: "สรุปยอดขายตามช่วงวันที่ (เวลาญี่ปุ่น) แยกรายวัน วิธีชำระ อัตราภาษี รับที่ร้าน/จัดส่ง และสินค้าขายดี ไม่รวมบิลที่ยกเลิก ดาวน์โหลดเป็น CSV สำหรับบัญชีได้ ไม่มีข้อมูลต้นทุนหรือกำไร",
+      ja: "期間（日本時間）ごとの売上を、日別・支払方法別・税率別・受取方法別・売れ筋商品で表示します。取消した販売は含みません。経理用にCSVをダウンロードできます。原価や利益は含まれません。",
+      en: "Sales for a period (Japan time) by day, payment method, tax rate, pickup / delivery and top products. Cancelled sales are left out. Download a CSV for the accountant. No cost or profit figures.",
+    },
+  },
+  {
+    href: "/reports/profit",
+    th: "รายงานกำไร",
+    ja: "利益レポート",
+    en: "Profit Report",
+    permission: "report.profit",
+    available: true,
+    info: {
+      th: "เฉพาะเจ้าของเท่านั้น ใช้ราคาทุนของสินค้า ณ วันที่ขาย กำไรก่อนภาษีและรวมภาษี แยกรายวันและรายสินค้า สินค้าที่ไม่มีราคาทุนจะไม่ถูกนับ และค่าจัดส่งไม่รวมในกำไร",
+      ja: "オーナー専用です。販売時点の原価で計算し、税抜・税込の利益を日別・商品別に表示します。原価のない商品は集計に含まれず、配送料金は利益に含みません。",
+      en: "Owner only. Uses each product's cost price as it was when sold. Profit before tax and tax-included, by day and by product. Products with no cost price are not counted, and delivery charges are not part of the profit.",
+    },
+  },
+  {
     href: "/products",
     th: "สินค้า",
     ja: "商品",

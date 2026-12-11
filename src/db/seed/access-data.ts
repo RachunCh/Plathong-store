@@ -21,11 +21,13 @@ export const MODULE_LABELS: Record<string, { th: string; ja: string; en: string 
   user: { th: "ผู้ใช้และบทบาท", ja: "ユーザーとロール", en: "Users and roles" },
   settings: { th: "ตั้งค่า", ja: "設定", en: "Settings" },
   audit: { th: "บันทึกการตรวจสอบ", ja: "監査ログ", en: "Audit" },
+  report: { th: "รายงาน", ja: "レポート", en: "Reports" },
 };
 
 // Only the Owner may ever hold these: giving them to another role would let that role hand
 // itself everything.
-export const OWNER_ONLY_PERMISSIONS: readonly string[] = ["role.manage"];
+// The profit report uses cost prices: the owner does not want anyone else to see it, ever.
+export const OWNER_ONLY_PERMISSIONS: readonly string[] = ["role.manage", "report.profit"];
 
 export const PERMISSIONS = [
   { code: "product.view", module: "product", nameTh: "ดูสินค้า", nameJa: "商品の閲覧", nameEn: "View products" },
@@ -50,6 +52,8 @@ export const PERMISSIONS = [
   { code: "role.manage", module: "user", nameTh: "จัดการบทบาทและสิทธิ์", nameJa: "ロールと権限の管理", nameEn: "Manage roles and permissions" },
   { code: "settings.manage", module: "settings", nameTh: "จัดการการตั้งค่าระบบ", nameJa: "システム設定の管理", nameEn: "Manage store details" },
   { code: "audit.view", module: "audit", nameTh: "ดูบันทึกการตรวจสอบ", nameJa: "監査ログの閲覧", nameEn: "View the audit log" },
+  { code: "report.sales", module: "report", nameTh: "ดูรายงานการขาย", nameJa: "売上レポートの閲覧", nameEn: "View the sales report" },
+  { code: "report.profit", module: "report", nameTh: "ดูรายงานกำไร (เจ้าของเท่านั้น)", nameJa: "利益レポートの閲覧（オーナーのみ）", nameEn: "View the profit report (Owner only)" },
 ] as const satisfies readonly PermissionDefinition[];
 
 export type PermissionCode = (typeof PERMISSIONS)[number]["code"];
@@ -68,7 +72,7 @@ export const ROLES = [
     nameJa: "管理者",
     description: "Manages day-to-day operations; cannot manage roles or settings, or see the audit log.",
     permissions: PERMISSIONS.map((permission) => permission.code).filter(
-      (code) => code !== "role.manage" && code !== "settings.manage" && code !== "audit.view",
+      (code) => !OWNER_ONLY_PERMISSIONS.includes(code) && code !== "settings.manage" && code !== "audit.view",
     ),
   },
   {

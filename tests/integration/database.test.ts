@@ -167,10 +167,10 @@ describe("seed data", () => {
       )
     ).map((r) => r.code);
 
-  it("the Owner has every permission; the Admin lacks only role management, store settings and the audit log", async () => {
+  it("the Owner has every permission; the Admin lacks only role management, store settings, the audit log and the profit report", async () => {
     const all = (await rows<{ code: string }>("select code from permissions order by 1")).map((r) => r.code);
     expect(await grants("owner")).toEqual(all);
-    expect(await grants("admin")).toEqual(all.filter((c) => c !== "role.manage" && c !== "settings.manage" && c !== "audit.view"));
+    expect(await grants("admin")).toEqual(all.filter((c) => !["role.manage", "settings.manage", "audit.view", "report.profit"].includes(c)));
   });
 
   it("Staff can sell and manage customers but never see or change prices, costs or settings", async () => {

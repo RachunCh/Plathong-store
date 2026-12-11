@@ -279,6 +279,7 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
         nameJa: line.product.nameJa,
         quantity: line.quantity,
         soldByWeight: line.product.soldByWeight,
+        unitCost: line.product.costPrice,
         unitPrice: line.unitPrice,
         priceSource: line.priceSource,
         lineTotal: calculation.lineTotals[index],
