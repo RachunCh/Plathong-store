@@ -23,6 +23,9 @@ export type NewProduct = {
   categoryId: string | null;
   taxRateId: string;
   standardPrice: number;
+  // Required, like on the Add product form: the Owner's profit report needs it. Never put it
+  // in a general audit entry.
+  costPrice: number;
   soldByWeight: boolean;
   lowStockThreshold: number;
 };
@@ -215,6 +218,12 @@ function planCreate(
   if (!/^\d{1,8}$/.test(priceText) || Number(priceText) <= 0) return fail("invalid_price");
   const standardPrice = Number(priceText);
 
+  // The cost is required too (0 is fine, for gifts).
+  const costText = normalize(row.cost ?? "").replace(/[,\s¥円]/g, "");
+  if (costText === "") return fail("row_cost_required");
+  if (!/^\d{1,8}$/.test(costText)) return fail("invalid_cost");
+  const costPrice = Number(costText);
+
   const barcodeText = normalize(row.barcode);
   if (barcodeText.length > 32) return fail("too_long");
   if (!/^[A-Za-z0-9]*$/.test(barcodeText)) return fail("invalid_barcode");
@@ -259,7 +268,7 @@ function planCreate(
   return {
     ...base,
     typedKey: sku,
-    newProduct: { sku, barcode, nameTh, nameJa, categoryId, taxRateId: taxRate.id, standardPrice, soldByWeight, lowStockThreshold },
+    newProduct: { sku, barcode, nameTh, nameJa, categoryId, taxRateId: taxRate.id, standardPrice, costPrice, soldByWeight, lowStockThreshold },
     mode: quantity > 0 ? "stock_in" : null,
     quantity,
     note,

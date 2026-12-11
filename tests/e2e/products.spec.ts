@@ -23,7 +23,8 @@ async function fillProduct(
   await set("nameTh", values.nameTh ?? "ลูกชิ้นหมู");
   await set("nameJa", values.nameJa ?? "豚肉団子");
   await set("standardPrice", values.price ?? "200");
-  await set("costPrice", values.cost);
+  // The cost is required now, so a product made by the form always gets one.
+  await set("costPrice", values.cost ?? "120");
   await set("quantity", values.quantity);
   await set("lowStockThreshold", values.threshold);
 }
@@ -99,7 +100,7 @@ test.describe("adding a product", () => {
     await expect(page.locator('input[name="nameTh"]')).toHaveValue("ก");
     await expect(page.locator('input[name="standardPrice"]')).toHaveValue("0");
 
-    await fillProduct(page, { price: "100", cost: "", quantity: "0", barcode: "999" });
+    await fillProduct(page, { price: "100", cost: "10", quantity: "0", barcode: "999" });
     await save(page);
     await expect(page.getByText(/This barcode already exists/)).toBeVisible();
   });
@@ -179,7 +180,7 @@ test.describe("cost price", () => {
     );
   }
 
-  test("an Admin (with the permission) sees, saves and clears it; it is audited separately", async ({ page }) => {
+  test("an Admin (with the permission) sees and changes it; it is audited separately, and it can't be cleared", async ({ page }) => {
     await loginAs(page, "admin");
     const id = await addProduct({ sku: "RICE", cost: 100 });
     await page.goto(`/products/${id}`);
@@ -189,16 +190,17 @@ test.describe("cost price", () => {
     await expect(page).toHaveURL(/saved=updated/);
     expect((await sql<{ cost_price: number }>("select cost_price from products"))[0].cost_price).toBe(150);
 
+    // Required: an empty box is stopped by the browser, spaces only by the server.
     await page.goto(`/products/${id}`);
-    await page.locator('input[name="costPrice"]').fill("");
+    await page.locator('input[name="costPrice"]').fill("   ");
     await button(page, "Save").click();
-    await expect(page).toHaveURL(/saved=updated/);
-    expect((await sql<{ cost_price: number | null }>("select cost_price from products"))[0].cost_price).toBeNull();
+    await expect(page.getByText("This field is required")).toBeVisible();
+    expect((await sql<{ cost_price: number }>("select cost_price from products"))[0].cost_price).toBe(150);
 
     const costAudit = await sql<{ before_data: { costPrice: number | null }; after_data: { costPrice: number | null } }>(
       "select before_data, after_data from audit_logs where action = 'product.cost_update' order by created_at",
     );
-    expect(costAudit.map((r) => [r.before_data.costPrice, r.after_data.costPrice])).toEqual([[100, 150], [150, null]]);
+    expect(costAudit.map((r) => [r.before_data.costPrice, r.after_data.costPrice])).toEqual([[100, 150]]);
     // The general entries never carry the cost.
     expect(await sql("select 1 from audit_logs where action in ('product.create','product.update') and (before_data::text like '%costPrice%' or after_data::text like '%costPrice%')")).toHaveLength(0);
   });
@@ -243,15 +245,53 @@ test.describe("cost price", () => {
     expect((await sql<{ cost_price: number }>("select cost_price from products"))[0].cost_price).toBe(80);
   });
 
-  test("a new product made without the cost permission has no cost", async ({ page }) => {
-    await dropPermission("admin", ["product.cost.view", "product.cost.edit"]);
+  test("the cost is required on a new product: marked required, refused when blank, and saved when given", async ({ page }) => {
     await loginAs(page, "admin");
     await openNewProduct(page);
-    await expect(page.locator('input[name="costPrice"]')).toHaveCount(0);
-    await fillProduct(page, {});
+    await expect(page.locator('input[name="costPrice"]')).toHaveAttribute("required", "");
+    await expect(page.getByText(/Cost price, tax included/)).toBeVisible();
+    await fillProduct(page, { cost: "   " });
+    await save(page);
+    await expect(page.getByText("This field is required")).toBeVisible();
+    expect(await sql("select 1 from products")).toHaveLength(0);
+    await fillProduct(page, { cost: "0" }); // 0 is fine, for gifts
     await save(page);
     await expect(page).toHaveURL(/saved=created/);
-    expect((await sql<{ cost_price: number | null }>("select cost_price from products"))[0].cost_price).toBeNull();
+    expect((await sql<{ cost_price: number | null }>("select cost_price from products"))[0].cost_price).toBe(0);
+  });
+
+  test("an old product that has no cost yet must be given one the next time it is saved", async ({ page }) => {
+    await loginAs(page, "admin");
+    const id = await addProduct({ sku: "OLD", cost: null });
+    await page.goto(`/products/${id}`);
+    await expect(page.locator('input[name="costPrice"]')).toHaveValue("");
+    await page.locator('input[name="nameTh"]').fill("ชื่อใหม่");
+    await page.locator('input[name="costPrice"]').fill("  ");
+    await button(page, "Save").click();
+    await expect(page.getByText("This field is required")).toBeVisible();
+    await page.locator('input[name="costPrice"]').fill("75");
+    await button(page, "Save").click();
+    await expect(page).toHaveURL(/saved=updated/);
+    expect((await sql<{ cost_price: number }>("select cost_price from products"))[0].cost_price).toBe(75);
+    const audit = await sql<{ before_data: { costPrice: number | null }; after_data: { costPrice: number } }>("select before_data, after_data from audit_logs where action = 'product.cost_update'");
+    expect(audit.map((r) => [r.before_data.costPrice, r.after_data.costPrice])).toEqual([[null, 75]]);
+  });
+
+  test("someone who may not set costs can't add products at all (no button, and the page says no access), but can still edit the others' details", async ({ page }) => {
+    await dropPermission("admin", ["product.cost.view", "product.cost.edit"]);
+    await loginAs(page, "admin");
+    const id = await addProduct({ sku: "KEEP", cost: 61 });
+    await page.goto("/products");
+    await expect(link(page, "Add product")).toHaveCount(0);
+    await page.goto("/products/new");
+    await expect(page.getByText("You don't have access to this page")).toBeVisible();
+    await expect(page.locator('input[name="sku"]')).toHaveCount(0);
+    // Editing other things still works, and the cost stays as it was.
+    await page.goto(`/products/${id}`);
+    await page.locator('input[name="nameTh"]').fill("ชื่ออื่น");
+    await button(page, "Save").click();
+    await expect(page).toHaveURL(/saved=updated/);
+    expect((await sql<{ cost_price: number }>("select cost_price from products"))[0].cost_price).toBe(61);
   });
 
   test("the cost never appears in the list, the search suggestions, or for Staff", async ({ page }) => {

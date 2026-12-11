@@ -71,9 +71,9 @@ async function readFile(formData: FormData, lang: Lang) {
   return { fileName: file.name.slice(0, 200), rows: parsed.rows satisfies RawRow[] };
 }
 
-// Creating a product takes the same permissions as the Add product form.
+// Creating a product takes the same permissions as the Add product form: it sets a price and a cost.
 const canCreateProducts = (user: Parameters<typeof hasPermission>[0]) =>
-  hasPermission(user, "product.manage") && hasPermission(user, "product.price.edit");
+  hasPermission(user, "product.manage") && hasPermission(user, "product.price.edit") && hasPermission(user, "product.cost.edit");
 
 // Step 1: read the file and show what it would do. Nothing is saved.
 export async function previewStockImport(formData: FormData): Promise<ImportResponse> {
@@ -113,12 +113,22 @@ export async function applyStockImport(formData: FormData): Promise<ImportRespon
   // Each new product is recorded like one added by hand (who, and what it was created with).
   for (const row of result.plan) {
     if (row.status !== "ok" || !row.newProduct || !row.createdId) continue;
+    // The cost is kept out of the general entry and logged on its own, like on the form.
+    const { costPrice, ...details } = row.newProduct;
     await writeAuditLog({
       actorId: user.id,
       action: "product.create",
       entityType: "product",
       entityId: row.createdId,
-      afterData: { ...row.newProduct, isActive: true, openingStock: row.after },
+      afterData: { ...details, isActive: true, openingStock: row.after },
+    });
+    await writeAuditLog({
+      actorId: user.id,
+      action: "product.cost_update",
+      entityType: "product",
+      entityId: row.createdId,
+      beforeData: { costPrice: null },
+      afterData: { costPrice },
     });
   }
   await writeAuditLog({

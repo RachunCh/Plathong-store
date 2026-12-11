@@ -32,7 +32,7 @@ beforeEach(async () => {
 
 let line = 1;
 const row = (patch: Partial<RawRow>): RawRow => ({ line: ++line, sku: "", barcode: "", type: "in", quantity: "1", note: "", ...patch });
-const fresh = (patch: Partial<RawRow> = {}) => row({ sku: "NEW-1", nameTh: "ข้าวหอม", nameJa: "香り米", price: "1980", quantity: "24", ...patch });
+const fresh = (patch: Partial<RawRow> = {}) => row({ sku: "NEW-1", nameTh: "ข้าวหอม", nameJa: "香り米", price: "1980", cost: "1500", quantity: "24", ...patch });
 
 const products = () =>
   rows<Record<string, unknown>>(
@@ -53,7 +53,7 @@ describe("applyImport with new products", () => {
     expect(result).toMatchObject({ ok: true, applied: 1, created: 1, unchanged: 0 });
     expect(await products()).toEqual([{
       sku: "NEW-1", barcode: "4901", name_th: "ข้าวหอม", name_ja: "香り米", standard_price: 1980, stock: 24, low: 5,
-      sold_by_weight: false, is_active: true, cost_price: null, category: "ข้าว", rate: 10,
+      sold_by_weight: false, is_active: true, cost_price: 1500, category: "ข้าว", rate: 10,
     }]);
     expect(await movements()).toEqual([{ sku: "NEW-1", reason: "stock_in", quantity_change: 24, quantity_after: 24, note: "From the file", created_by: actorId }]);
   });
@@ -159,14 +159,14 @@ const upload = (csv: string) => {
   return data;
 };
 const FILE = [
-  "SKU,Barcode,Name TH,Name JA,Category,Price,Tax rate,Sold by weight,Low stock alert,Type,Quantity,Note",
-  "NEW-1,,ข้าวหอม,香り米,,1980,8,no,5,in,24,Opening",
-  "NEW-2,,หมู,豚肉,,1200,,yes,,in,10.5,",
+  "SKU,Barcode,Name TH,Name JA,Category,Price,Cost,Tax rate,Sold by weight,Low stock alert,Type,Quantity,Note",
+  "NEW-1,,ข้าวหอม,香り米,,1980,1500,8,no,5,in,24,Opening",
+  "NEW-2,,หมู,豚肉,,1200,800,,yes,,in,10.5,",
 ].join("\n");
 
 describe("the import actions", () => {
   it("Owner / Admin permissions: preview shows the new products; confirm creates them and writes the audit log", async () => {
-    const user = await signIn(["inventory.adjust", "product.manage", "product.price.edit"]);
+    const user = await signIn(["inventory.adjust", "product.manage", "product.price.edit", "product.cost.edit"]);
     const preview = await previewStockImport(upload(FILE));
     expect(preview).toMatchObject({ status: "preview", counts: { total: 2, created: 2, ok: 2, errors: 0 } });
     if (preview.status === "preview") {
@@ -181,7 +181,11 @@ describe("the import actions", () => {
       "select actor_id, entity_id, after_data from audit_logs where action = 'product.create' order by after_data->>'sku'");
     expect(created.map((c) => c.after_data.sku)).toEqual(["NEW-1", "NEW-2"]);
     expect(created[0]).toMatchObject({ actor_id: user, after_data: { standardPrice: 1980, openingStock: 24 } });
+    // The cost is kept out of the general entry and logged on its own, like on the form.
     expect(JSON.stringify(created)).not.toContain("costPrice");
+    const costs = await rows<{ entity_id: string; after_data: { costPrice: number } }>(
+      "select entity_id, after_data from audit_logs where action = 'product.cost_update' order by after_data->>'costPrice'");
+    expect(costs.map((c) => c.after_data.costPrice).sort((a, b) => a - b)).toEqual([800, 1500]);
     const [summary] = await rows<{ after_data: { created: number; applied: number } }>("select after_data from audit_logs where action = 'inventory.import'");
     expect(summary.after_data).toMatchObject({ created: 2, applied: 2 });
   });
@@ -193,6 +197,30 @@ describe("the import actions", () => {
     if (preview.status === "preview") expect(preview.rows[0].message).toMatch(/permission/i);
     const applied = await applyStockImport(upload(FILE));
     expect(applied.status).toBe("preview");
+    expect(await products()).toEqual([]);
+  });
+
+  it("without product.cost.edit nobody can create products by file (the cost is part of a new product), though stock rows still work", async () => {
+    await addProduct({ sku: "OLD", stock: 5 });
+    await signIn(["inventory.adjust", "product.manage", "product.price.edit"]);
+    const preview = await previewStockImport(upload(FILE));
+    expect(preview).toMatchObject({ status: "preview", counts: { created: 0, errors: 2 } });
+    expect((await applyStockImport(upload(FILE))).status).toBe("preview");
+    expect((await products()).map((p) => p.sku)).toEqual(["OLD"]);
+    expect(await applyStockImport(upload("SKU,Type,Quantity,Note\nOLD,in,3,Delivery"))).toMatchObject({ status: "applied", created: 0 });
+  });
+
+  it("a new product row without a cost is refused with its own message, and a file without any cost column can't create products", async () => {
+    await signIn(["inventory.adjust", "product.manage", "product.price.edit", "product.cost.edit"]);
+    const noCost = FILE.replace("1980,1500,", "1980,,");
+    const preview = await previewStockImport(upload(noCost));
+    expect(preview).toMatchObject({ status: "preview", counts: { errors: 1, created: 1 } });
+    if (preview.status === "preview") expect(preview.rows[0].message).toContain("needs a cost price");
+    const noColumn = [
+      "SKU,Name TH,Name JA,Price,Type,Quantity,Note",
+      "NEW-9,ก,あ,100,in,1,",
+    ].join("\n");
+    expect(await previewStockImport(upload(noColumn))).toMatchObject({ counts: { errors: 1 } });
     expect(await products()).toEqual([]);
   });
 

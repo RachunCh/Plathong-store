@@ -111,14 +111,14 @@ describe("the cost kept on each sale line", () => {
   });
 
   it("the cost is never in anything the register, the receipt or the lists get", async () => {
-    const product = await addProduct({ sku: "C", price: 1000, cost: 612, stock: 10 });
+    const product = await addProduct({ sku: "C", price: 1000, cost: 987654, stock: 10 });
     const sold = await sell(product);
     const receipt = JSON.stringify(await getReceipt(sold.saleId));
-    expect(receipt).not.toContain("612");
+    expect(receipt).not.toContain("987654");
     expect(receipt).not.toMatch(/cost/i);
     const quote = JSON.stringify(await quoteSale({ lines: [{ productId: product, quantity: 1 }], customerId: null, discount: { type: "none" } } as never));
-    expect(quote).not.toContain("612");
+    expect(quote).not.toContain("987654");
     expect(quote).not.toMatch(/cost/i);
-    expect(JSON.stringify(sold)).not.toContain("612");
+    expect(JSON.stringify(sold)).not.toContain("987654");
   });
 });

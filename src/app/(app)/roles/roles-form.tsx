@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useActionState } from "react";
+import { useActionState } from "react";
 import { FormStatus, SubmitButton } from "@/components/form-controls";
 import { buttonClasses } from "@/components/pill-button";
 import { MODULE_LABELS } from "@/db/seed/access-data";
@@ -12,7 +12,6 @@ import type { RoleMatrix } from "@/server/roles/service";
 
 const text = {
   th: {
-    permission: "สิทธิ์ (Permission)",
     save: "บันทึก (Save)",
     pending: "กำลังบันทึก… (Saving…)",
     cancel: "ยกเลิก (Cancel)",
@@ -22,7 +21,6 @@ const text = {
     planned: "ยังไม่ได้ใช้ (not used yet)",
   },
   ja: {
-    permission: "権限 (Permission)",
     save: "保存 (Save)",
     pending: "保存中… (Saving…)",
     cancel: "キャンセル (Cancel)",
@@ -54,29 +52,35 @@ export function RolesForm({ lang, matrix }: { lang: Lang; matrix: RoleMatrix }) 
         <p>{t.newNote}</p>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-        <table className="w-full min-w-[40rem] text-left text-sm" data-testid="roles-table">
-          <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
-            <tr>
-              <th className="px-4 py-3">{t.permission}</th>
-              {matrix.roles.map((role) => (
-                <th key={role.code} className="px-3 py-3 text-center">{roleName(role)}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {modules.map((module) => {
-              const label = MODULE_LABELS[module];
-              return (
-                <Fragment key={module}>
-                  <tr className="bg-slate-50">
-                    <th colSpan={matrix.roles.length + 1} className="px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-slate-600">
-                      {label ? `${lang === "th" ? label.th : label.ja} (${label.en})` : module}
+      <div className="space-y-4" data-testid="roles-table">
+        {modules.map((module) => {
+          const label = MODULE_LABELS[module];
+          const permissions = matrix.permissions.filter((permission) => permission.module === module);
+          return (
+            <section key={module} className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm" aria-label={label?.en ?? module}>
+              <table className="w-full min-w-[36rem] table-fixed text-left text-sm">
+                <colgroup>
+                  <col />
+                  {matrix.roles.map((role) => (
+                    <col key={role.code} className="w-28 sm:w-36" />
+                  ))}
+                </colgroup>
+                <thead>
+                  <tr className="border-b border-indigo-200 bg-indigo-50">
+                    <th className="border-l-4 border-indigo-500 px-4 py-2.5 align-middle">
+                      <span className="text-base font-bold text-indigo-950">{label ? lang === "th" ? label.th : label.ja : module}</span>
+                      {label ? <span className="ml-1.5 text-sm font-semibold text-indigo-700">({label.en})</span> : null}
+                      <span className="ml-2 rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-indigo-700">{permissions.length}</span>
                     </th>
+                    {matrix.roles.map((role) => (
+                      <th key={role.code} className="px-2 py-2.5 text-center align-middle text-xs font-semibold text-indigo-900">{roleName(role)}</th>
+                    ))}
                   </tr>
-                  {matrix.permissions.filter((permission) => permission.module === module).map((permission) => (
-                    <tr key={permission.code} className="border-t border-slate-100" data-permission={permission.code}>
-                      <td className="px-4 py-2">
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {permissions.map((permission) => (
+                    <tr key={permission.code} className="hover:bg-slate-50" data-permission={permission.code}>
+                      <td className="py-2.5 pl-5 pr-3">
                         <p className="font-semibold">
                           {lang === "th" ? permission.nameTh : permission.nameJa} <span className="font-normal text-slate-500">({permission.nameEn})</span>
                         </p>
@@ -89,7 +93,7 @@ export function RolesForm({ lang, matrix }: { lang: Lang; matrix: RoleMatrix }) 
                       {matrix.roles.map((role) => {
                         const locked = role.isOwner || permission.ownerOnly;
                         return (
-                          <td key={role.code} className="px-3 py-2 text-center">
+                          <td key={role.code} className="px-2 py-2.5 text-center">
                             <input
                               type="checkbox"
                               name={`grant:${role.code}:${permission.code}`}
@@ -103,11 +107,11 @@ export function RolesForm({ lang, matrix }: { lang: Lang; matrix: RoleMatrix }) 
                       })}
                     </tr>
                   ))}
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </table>
+                </tbody>
+              </table>
+            </section>
+          );
+        })}
       </div>
 
       <div className="flex flex-wrap items-center gap-3">

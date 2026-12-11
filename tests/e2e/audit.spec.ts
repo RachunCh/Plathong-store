@@ -32,6 +32,7 @@ test.describe("what the log records", () => {
     await page.locator('input[name="nameTh"]:visible').fill("ทดสอบ");
     await page.locator('input[name="nameJa"]:visible').fill("テスト");
     await page.locator('input[name="standardPrice"]:visible').fill("150");
+    await page.locator('input[name="costPrice"]:visible').fill("90");
     await button(page, "Add product").click();
     await expect(page).toHaveURL(/saved=created/);
 

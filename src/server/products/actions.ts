@@ -41,7 +41,9 @@ export async function saveProduct(
   const canEditPrices = hasPermission(user, "product.price.edit");
   // The cost price has its own permission and is never read or changed without it.
   const canEditCost = hasPermission(user, "product.cost.edit");
-  if (!id && !canEditPrices) return errorState(lang, "no_permission");
+  // A new product needs its price AND its cost (the Owner's profit report is worked out from it),
+  // so someone who may not set both can't create one.
+  if (!id && (!canEditPrices || !canEditCost)) return errorState(lang, "no_permission");
 
   const submitted: Record<string, string> = {
     sku: field(formData, "sku", 100),
@@ -68,7 +70,8 @@ export async function saveProduct(
   const parsed = productSchema.safeParse({
     ...submitted,
     standardPrice: canEditPrices ? submitted.standardPrice : "1",
-    costPrice: submitted.costPrice,
+    // Without the cost permission the cost is neither asked for nor changed (the service keeps it).
+    costPrice: canEditCost ? submitted.costPrice : "0",
     soldByWeight: submitted.soldByWeight === "on",
     isActive: submitted.isActive === "on",
   });

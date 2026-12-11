@@ -10,12 +10,14 @@ const price = z
   .transform(Number)
   .refine((value) => value > 0, "invalid_price");
 
-// Whole yen, 0 or more; empty means the cost isn't set.
+// Whole yen, 0 or more, and REQUIRED: the Owner's profit report is worked out from it. (0 is
+// allowed, for gifts and products given away.)
 const cost = z
   .string()
   .trim()
-  .regex(/^(\d{1,8})?$/, "invalid_cost")
-  .transform((value) => (value === "" ? null : Number(value)));
+  .min(1, "required")
+  .regex(/^\d{1,8}$/, "invalid_cost")
+  .transform(Number);
 
 // Empty means 0.
 const quantity = z

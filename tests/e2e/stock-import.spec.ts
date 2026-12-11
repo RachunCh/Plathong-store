@@ -297,7 +297,7 @@ test.describe("the template file", () => {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load((await response.body()) as unknown as ArrayBuffer);
     const headers = (workbook.worksheets[0].getRow(1).values as string[]).filter(Boolean).map((h) => h.match(/\(([^()]*)\)$/)?.[1]);
-    expect(headers).toEqual(["SKU", "Barcode", "Name TH", "Name JA", "Category", "Price", "Tax rate", "Sold by weight", "Low stock alert", "Type", "Quantity", "Note"]);
+    expect(headers).toEqual(["SKU", "Barcode", "Name TH", "Name JA", "Category", "Price", "Cost", "Tax rate", "Sold by weight", "Low stock alert", "Type", "Quantity", "Note"]);
     expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(["Products", "Example", "Help"]);
   });
 
@@ -334,7 +334,7 @@ test.describe("who can import", () => {
   });
 });
 
-const HEADER = "SKU,Barcode,Name TH,Name JA,Category,Price,Tax rate,Sold by weight,Low stock alert,Type,Quantity,Note";
+const HEADER = "SKU,Barcode,Name TH,Name JA,Category,Price,Cost,Tax rate,Sold by weight,Low stock alert,Type,Quantity,Note";
 
 test.describe("creating products from a file", () => {
   test("new SKUs are shown as new products in the preview, saved only after Confirm, and appear everywhere", async ({ page }) => {
@@ -347,9 +347,9 @@ test.describe("creating products from a file", () => {
       "products.csv",
       [
         HEADER,
-        "NEW-1,4901111111111,ข้าวหอม,香り米,米,1980,8,no,5,in,24,First delivery",
-        "NEW-2,,เบียร์,ビール,,350,10,,,,12,",
-        "OLD-1,,,,,,,,,in,3,Delivery",
+        "NEW-1,4901111111111,ข้าวหอม,香り米,米,1980,50,8,no,5,in,24,First delivery",
+        "NEW-2,,เบียร์,ビール,,350,50,10,,,,12,",
+        "OLD-1,,,,,,,,,,in,3,Delivery",
       ].join("\n"),
     );
     await check(page);
@@ -392,8 +392,8 @@ test.describe("creating products from a file", () => {
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet("Products");
     sheet.addRow(HEADER.split(","));
-    sheet.addRow(["MEAT-1", "", "หมูสไลซ์", "豚肉スライス", "", 1200, 8, "yes", "", "in", 10.5, "Opening"]);
-    sheet.addRow(["BAG-1", "", "ถุงผ้า", "エコバッグ", "", 110, 10, "no", 3, "in", 40, ""]);
+    sheet.addRow(["MEAT-1", "", "หมูสไลซ์", "豚肉スライス", "", 1200, 800, 8, "yes", "", "in", 10.5, "Opening"]);
+    sheet.addRow(["BAG-1", "", "ถุงผ้า", "エコバッグ", "", 110, 60, 10, "no", 3, "in", 40, ""]);
     await openImport(page);
     await choose(page, "p.xlsx", Buffer.from(await workbook.xlsx.writeBuffer()), "application/octet-stream");
     await check(page);
@@ -416,16 +416,16 @@ test.describe("creating products from a file", () => {
       "bad.csv",
       [
         HEADER,
-        "GOOD-1,,ดี,良い,,100,8,,,in,1,",
-        "BAD-NAME,,,,,100,8,,,in,1,",
-        "BAD-PRICE,,ก,あ,,0,8,,,in,1,",
-        "BAD-TAX,,ก,あ,,100,5,,,in,1,",
-        "BAD-CAT,,ก,あ,Drinks,100,8,,,in,1,",
-        "BAD-WEIGHT,,ก,あ,,100,8,maybe,,in,1,",
-        "BAD-BARCODE,4902222222222,ก,あ,,100,8,,,in,1,",
-        "BAD DECIMAL,,ก,あ,,100,8,,,in,1.5,",
-        "ZZ-UNKNOWN,,,,,,,,,in,1,",
-        "TAKEN,,ผักกาดขาว,白菜,,1122,8,yes,4,count,37,Counted on the shelf",
+        "GOOD-1,,ดี,良い,,100,50,8,,,in,1,",
+        "BAD-NAME,,,,,100,50,8,,,in,1,",
+        "BAD-PRICE,,ก,あ,,0,50,8,,,in,1,",
+        "BAD-TAX,,ก,あ,,100,50,5,,,in,1,",
+        "BAD-CAT,,ก,あ,Drinks,100,50,8,,,in,1,",
+        "BAD-WEIGHT,,ก,あ,,100,50,8,maybe,,in,1,",
+        "BAD-BARCODE,4902222222222,ก,あ,,100,50,8,,,in,1,",
+        "BAD DECIMAL,,ก,あ,,100,50,8,,,in,1.5,",
+        "ZZ-UNKNOWN,,,,,,,,,,in,1,",
+        "TAKEN,,ผักกาดขาว,白菜,,1122,50,8,yes,4,count,37,Counted on the shelf",
       ].join("\n"),
     );
     await check(page);
@@ -450,7 +450,7 @@ test.describe("creating products from a file", () => {
     await addProduct({ sku: "OLD-1", stock: 5 });
     await loginAs(page, "admin");
     await openImport(page);
-    await choose(page, "mixed.csv", [HEADER, "NEW-1,,ก,あ,,100,8,,,in,1,", "OLD-1,,,,,,,,,in,2,"].join("\n"));
+    await choose(page, "mixed.csv", [HEADER, "NEW-1,,ก,あ,,100,50,8,,,in,1,", "OLD-1,,,,,,,,,,in,2,"].join("\n"));
     await check(page);
     await expect(page.getByRole("row", { name: /NEW-1/ })).toContainText("You don't have permission");
     await expect(button(page, "Confirm import")).toHaveCount(0);
@@ -466,7 +466,7 @@ test.describe("creating products from a file", () => {
   test("a file that is confirmed twice does not create the product twice", async ({ page }) => {
     await loginAs(page, "admin");
     await openImport(page);
-    const file = [HEADER, "ONCE-1,,ก,あ,,100,8,,,in,5,"].join("\n");
+    const file = [HEADER, "ONCE-1,,ก,あ,,100,50,8,,,in,5,"].join("\n");
     await choose(page, "once.csv", file);
     await check(page);
     await button(page, "Confirm import").click();

@@ -28,7 +28,7 @@ async function input(patch: Partial<ProductInput> = {}): Promise<ProductInput> {
     categoryId: null,
     taxRateId: await taxRateId(8),
     standardPrice: 200,
-    costPrice: null,
+    costPrice: 100,
     lowStockThreshold: 0,
     soldByWeight: false,
     isActive: true,
@@ -127,11 +127,6 @@ describe("updateProduct", () => {
     const { id } = await seeded();
     const result = await update(id, { costPrice: 1, standardPrice: 210 }, { canEditCost: false });
     expect(result).toMatchObject({ ok: true, after: { costPrice: 120, standardPrice: 210 } });
-  });
-
-  it("can clear the cost price (not set) when allowed", async () => {
-    const { id } = await seeded();
-    expect(await update(id, { costPrice: null })).toMatchObject({ ok: true, after: { costPrice: null } });
   });
 
   it("reports a missing product, a duplicate SKU, and refuses to switch to an inactive tax rate", async () => {

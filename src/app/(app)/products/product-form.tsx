@@ -60,7 +60,7 @@ const text = {
     weightNote: "สินค้าชั่งขาย (ผัก เนื้อ ฯลฯ): ราคาด้านบนคือราคาต่อกก. พนักงานขายจะชั่งแล้วใส่น้ำหนักเป็นกก. ที่หน้าขาย และสต็อกนับเป็นกก. (Weighed product, e.g. vegetables: the price above is per kg; the cashier types the weight in kg at the register, and stock is in kg)",
     pieceNote: "ขายเป็นชิ้น: ราคาด้านบนคือราคาต่อชิ้น เปิดสวิตช์ถ้าสินค้านี้ขายตามน้ำหนัก เช่น ผักสด (Sold by the piece: the price above is per piece. Turn the switch on if this product is sold by weight, such as fresh vegetables)",
     cost: "ราคาทุน รวมภาษี (Cost price, tax included)",
-    infoCost: "ใช้คำนวณกำไรในรายงานการขายเท่านั้น เว้นว่างได้ (ยังไม่ระบุ) เห็นเฉพาะผู้ที่มีสิทธิ์ดูราคาทุน และไม่แสดงบนใบเสร็จหรือหน้าขาย (Used only for the profit report. Optional; empty means not set. Only visible to users allowed to see cost prices; never on receipts or at the register)",
+    infoCost: "ต้องกรอก ราคาทุนต่อหน่วย (ต่อกก. สำหรับสินค้าชั่งขาย) รวมภาษี รายงานกำไรของเจ้าของคำนวณจากราคานี้ ใส่ 0 ได้ถ้าเป็นของแถม เห็นเฉพาะผู้ที่มีสิทธิ์ดูราคาทุน และไม่แสดงบนใบเสร็จหรือหน้าขาย (Required: the cost per unit, per kg for weighed products, tax included. The Owner's profit report is worked out from it; 0 is fine for gifts. Only visible to users allowed to see costs; never on receipts or at the register)",
     lowStock: "แจ้งเตือนสต็อกต่ำเมื่อเหลือ (Low-stock alert at)",
     quantity: "จำนวนเริ่มต้น (Opening quantity)",
     quantityKg: "จำนวนเริ่มต้น เป็นกก. (Opening quantity, kg)",
@@ -109,7 +109,7 @@ const text = {
     weightNote: "量り売り商品（野菜・肉など）：上の価格は1kgあたりです。レジで店員が重さをkgで入力し、在庫もkgで管理します (Weighed product, e.g. vegetables: the price above is per kg; the cashier types the weight in kg at the register, and stock is in kg)",
     pieceNote: "個数売り：上の価格は1個あたりです。生鮮野菜など量り売りの商品はスイッチをオンにしてください (Sold by the piece: the price above is per piece. Turn the switch on if this product is sold by weight, such as fresh vegetables)",
     cost: "仕入原価・税込 (Cost price, tax included)",
-    infoCost: "売上の利益レポートにのみ使用します。任意（空欄は未設定）。仕入原価を閲覧できる権限のあるユーザーだけに表示され、レシートやレジには表示されません (Used only for the profit report. Optional; empty means not set. Only visible to users allowed to see cost prices; never on receipts or at the register)",
+    infoCost: "必須です。1個あたり（計り売りは1kgあたり）の仕入原価・税込。オーナーの利益レポートはこの金額で計算されます。景品などは0で構いません。仕入原価を閲覧できる権限のあるユーザーだけに表示され、レシートやレジには表示されません (Required: the cost per unit, per kg for weighed products, tax included. The Owner's profit report is worked out from it; 0 is fine for gifts. Only visible to users allowed to see costs; never on receipts or at the register)",
     lowStock: "在庫僅少の通知数量 (Low-stock alert at)",
     quantity: "初期数量 (Opening quantity)",
     quantityKg: "初期数量 kg (Opening quantity, kg)",
@@ -321,9 +321,9 @@ export function ProductForm({
               name="costPrice"
               label={t.cost}
               info={t.infoCost}
+              required
               prefix="¥"
               inputMode="numeric"
-              placeholder="—"
               defaultValue={v(
                 "costPrice",
                 product?.costPrice != null ? String(product.costPrice) : "",

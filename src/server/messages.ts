@@ -202,9 +202,9 @@ export const MESSAGES = {
     en: "The selected customer group is not valid",
   },
   invalid_cost: {
-    th: "ราคาทุนต้องเป็นเลขจำนวนเต็มตั้งแต่ 0 ขึ้นไป หรือเว้นว่าง",
-    ja: "仕入原価は0以上の整数で入力してください（空欄可）",
-    en: "Cost price must be a whole number, 0 or more (or leave empty)",
+    th: "ราคาทุนต้องเป็นเลขจำนวนเต็มตั้งแต่ 0 ขึ้นไป",
+    ja: "仕入原価は0以上の整数で入力してください",
+    en: "Cost price must be a whole number, 0 or more",
   },
   invalid_stock_quantity: {
     th: "จำนวนต้องเป็นเลขจำนวนเต็ม 1 ขึ้นไป",
@@ -310,6 +310,11 @@ export const MESSAGES = {
     th: "SKU นี้เป็นของสินค้าอื่นอยู่แล้ว (ชื่อหรือราคาในไฟล์ไม่ตรงกับสินค้านั้น) ไฟล์นี้ไม่แก้ไขสินค้าเดิม ถ้าต้องการสร้างสินค้าใหม่ให้ใช้ SKU ใหม่ ถ้าต้องการเปลี่ยนเฉพาะสต็อกให้เว้นชื่อและราคาว่าง",
     ja: "このSKUはすでに別の商品に使われています（ファイルの商品名または価格が一致しません）。このファイルは既存商品を変更しません。新規作成は新しいSKUで、在庫のみ変更する場合は商品名と価格を空欄にしてください",
     en: "This SKU already belongs to a different product (the name or price in the file doesn't match it). This file never changes an existing product: use a new SKU to create a new product, or leave the name and price empty to change only the stock.",
+  },
+  row_cost_required: {
+    th: "สินค้าใหม่ต้องมีราคาทุน (ใส่ 0 ได้ถ้าเป็นของแถม)",
+    ja: "新しい商品には仕入原価が必要です（景品などは0）",
+    en: "A new product needs a cost price (0 is fine for gifts)",
   },
   row_names_required: {
     th: "สินค้าใหม่ต้องมีทั้งชื่อภาษาไทยและภาษาญี่ปุ่น",

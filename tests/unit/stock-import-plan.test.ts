@@ -139,7 +139,7 @@ describe("creating products", () => {
     categories: [{ id: "cat-rice", nameTh: "ข้าว", nameJa: "米" }, { id: "cat-meat", nameTh: "เนื้อ", nameJa: "肉" }],
   };
   const make = (patch: Partial<RawRow>): RawRow =>
-    row({ sku: "NEW-1", nameTh: "สินค้าใหม่", nameJa: "新商品", price: "1980", quantity: "24", ...patch });
+    row({ sku: "NEW-1", nameTh: "สินค้าใหม่", nameJa: "新商品", price: "1980", cost: "1500", quantity: "24", ...patch });
   const create = (...rows: RawRow[]) => planImport(rows, index, context);
   const first = (patch: Partial<RawRow> = {}) => create(make(patch))[0];
 
@@ -148,7 +148,7 @@ describe("creating products", () => {
       status: "ok", product: null, mode: "stock_in", before: 0, after: 24, quantity: 24,
       newProduct: {
         sku: "NEW-1", barcode: null, nameTh: "สินค้าใหม่", nameJa: "新商品", categoryId: null,
-        taxRateId: "tax-8", standardPrice: 1980, soldByWeight: false, lowStockThreshold: 0,
+        taxRateId: "tax-8", standardPrice: 1980, costPrice: 1500, soldByWeight: false, lowStockThreshold: 0,
       },
     });
   });
@@ -202,6 +202,18 @@ describe("creating products", () => {
     expect(create(row({ sku: "pt-2", quantity: "4" }))[0]).toMatchObject({ status: "ok", newProduct: null, product: { id: "id-PT-2" }, before: 0, after: 4 });
     // Two existing products differ only by case: ambiguous, so no new product either.
     expect(first({ sku: "AB-3" })).toMatchObject({ status: "error", message: "row_unknown_product" });
+  });
+
+  it("a new product needs a cost price (0 is fine for gifts); ¥ and commas are tidied", () => {
+    expect(first({ cost: "" })).toMatchObject({ status: "error", message: "row_cost_required", newProduct: null });
+    expect(first({ cost: "   " })).toMatchObject({ status: "error", message: "row_cost_required" });
+    for (const bad of ["abc", "-5", "12.5", "123456789"]) expect(first({ cost: bad }), bad).toMatchObject({ status: "error", message: "invalid_cost" });
+    expect(first({ cost: "0" })).toMatchObject({ status: "ok", newProduct: { costPrice: 0 } });
+    expect(first({ cost: "¥1,500" })).toMatchObject({ status: "ok", newProduct: { costPrice: 1500 } });
+    // A file with no cost column at all can't create products.
+    const withoutCost: Partial<RawRow> = make({});
+    delete withoutCost.cost;
+    expect(create(withoutCost as RawRow)[0]).toMatchObject({ status: "error", message: "row_cost_required" });
   });
 
   it("a SKU the shop has, with empty names and price (or the very same ones), only changes the stock", () => {

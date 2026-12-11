@@ -15,7 +15,7 @@ const valid = {
   categoryId: "",
   taxRateId: TAX_ID,
   standardPrice: "200",
-  costPrice: "",
+  costPrice: "120",
   lowStockThreshold: "5",
   isActive: true,
 };
@@ -36,7 +36,7 @@ describe("productSchema", () => {
       expect(result.data.lowStockThreshold).toBe(5);
       expect(result.data.barcode).toBeNull();
       expect(result.data.categoryId).toBeNull();
-      expect(result.data.costPrice).toBeNull();
+      expect(result.data.costPrice).toBe(120);
     }
   });
 
@@ -70,9 +70,10 @@ describe("productSchema", () => {
   });
 
   describe("cost price", () => {
-    it("is optional: empty means not set", () => {
-      const result = parse({ costPrice: "  " });
-      expect(result.success && result.data.costPrice).toBeNull();
+    it("is required: empty or blank is refused (the Owner's profit report needs it)", () => {
+      expect(firstMessage({ costPrice: "" })).toBe("required");
+      expect(firstMessage({ costPrice: "   " })).toBe("required");
+      expect(parse({ costPrice: undefined }).success).toBe(false);
     });
     it("accepts 0 and whole yen", () => {
       const zero = parse({ costPrice: "0" });

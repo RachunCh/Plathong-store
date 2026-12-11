@@ -97,7 +97,7 @@ export default async function ProductsPage({
 
   const t = text[lang];
   const canEdit = hasPermission(user, "product.manage");
-  const canAdd = canEdit && hasPermission(user, "product.price.edit");
+  const canAdd = canEdit && hasPermission(user, "product.price.edit") && hasPermission(user, "product.cost.edit");
   const canImport = hasPermission(user, "inventory.adjust");
   const [{ rows, total }, categories] = await Promise.all([
     listProducts(filter),

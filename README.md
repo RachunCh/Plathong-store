@@ -76,9 +76,11 @@ Catalog tables: `tax_rates`, `categories`, `products`, `customer_groups`,
 `customers`, `product_group_prices` (special price per product per group) and
 `stock_movements` (append-only stock history). All prices are tax-included
 whole yen and a price is never zero (free items use an explicit free sale mode).
-Products also have an optional tax-included `cost_price` for the profit report; it
-is only visible with `product.cost.view` and only editable with `product.cost.edit`
-(Owner and Admin by default).
+Products also have a **required** tax-included `cost_price` (0 is fine for gifts) for the profit
+report; it is only visible with `product.cost.view` and only editable with `product.cost.edit`
+(Owner and Admin by default). Adding a product therefore needs `product.cost.edit` too. Products
+that existed before the field became required may still have none; give them one the next time
+they are saved.
 
 A new product starts with the store's default tax rate: the "Default" radio on the
 Tax Rates screen (the reduced 8% food/drink rate is the default out of the box).
@@ -175,6 +177,7 @@ it reaches 0 stock, so set the level on every product you want warnings for.
 Products → **Import products** (needs `inventory.adjust`) creates products and changes
 stock from an Excel (.xlsx) or CSV file (UTF-8 or Shift-JIS). Download the template there (its Products sheet is empty; the Example sheet shows sample rows to copy, so nothing is imported by accident);
 the file follows its columns: SKU, Barcode, Name TH, Name JA, Category, Price (tax-included),
+Cost (tax-included),
 Tax rate, Sold by weight, Low stock alert, Type, Quantity, Note. Headers may be Thai,
 Japanese or English (the English name in brackets is what is read).
 
@@ -183,11 +186,11 @@ Japanese or English (the English name in brackets is what is read).
   a SKU the names and price must be **empty** (or exactly the same); if they differ the row is
   refused ("this SKU already belongs to a different product"), so a SKU clash can never change
   the stock of a product you did not mean. The old five-column files still work.
-- A SKU the shop **doesn't have**, with both names and a price, **creates a product**: category
+- A SKU the shop **doesn't have**, with both names, a price and a **cost**, **creates a product**: category
   (Thai or Japanese name, optional), tax rate (an active rate; empty = the default rate),
   sold by weight (yes / no), low-stock alert, and the Quantity becomes its opening stock.
   The same rules as the Add product form apply, and creating needs `product.manage` and
-  `product.price.edit` as well (without them those rows are refused; stock rows still work).
+  `product.price.edit` and `product.cost.edit` as well (without them those rows are refused; stock rows still work).
   A new product needs a SKU; a barcode alone only finds an existing product.
 
 **Check file** shows a preview (new products are marked, with their price) and saves nothing;

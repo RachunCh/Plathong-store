@@ -163,6 +163,9 @@ form never shows old values.
   the Profit report is Owner only (`report.profit` in `OWNER_ONLY_PERMISSIONS`, plus an explicit Owner-role check in
   the page). `sale_items.unit_cost` (the cost at the time of sale) is SENSITIVE: never select it outside
   `reports/profit.ts`, never put it on a receipt, list, quote, export or audit entry. Cancelled sales are excluded.
+  A product's cost price is **required** (0 allowed) in the product form, schema and import; creating a product
+  (form or import) needs `product.cost.edit` as well as `product.price.edit`, and import logs a separate
+  `product.cost_update` audit entry per created product (cost never in `product.create`).
 - **Sales list** (`/sales`, `src/server/sales/list.ts`): `sale.view` to look, `sale.create` to
   change shipping. Filters go through `parseSaleFilter`; the search suggests via
   `/api/sales/suggest`. Only list fields are returned (no phone or address).

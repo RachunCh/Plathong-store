@@ -10,7 +10,7 @@ export default async function NewProductPage() {
   const user = await requireUser();
   const lang = user.preferredLanguage;
   // A new product needs a price, so it needs both permissions.
-  if (!hasPermission(user, "product.manage") || !hasPermission(user, "product.price.edit")) {
+  if (!hasPermission(user, "product.manage") || !hasPermission(user, "product.price.edit") || !hasPermission(user, "product.cost.edit")) {
     return <NoAccess lang={lang} />;
   }
 

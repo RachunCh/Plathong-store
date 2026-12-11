@@ -18,6 +18,7 @@ export type RawRow = {
   nameJa?: string;
   category?: string;
   price?: string;
+  cost?: string;
   taxRate?: string;
   soldByWeight?: string;
   lowStock?: string;
@@ -34,10 +35,10 @@ export type ParseResult = { ok: true; rows: RawRow[] } | { ok: false; error: Fil
 
 type Column =
   | "sku" | "barcode" | "type" | "quantity" | "note"
-  | "nameTh" | "nameJa" | "category" | "price" | "taxRate" | "soldByWeight" | "lowStock";
+  | "nameTh" | "nameJa" | "category" | "price" | "cost" | "taxRate" | "soldByWeight" | "lowStock";
 
 // The product columns, optional: a file without them only changes stock.
-const PRODUCT_COLUMNS = ["nameTh", "nameJa", "category", "price", "taxRate", "soldByWeight", "lowStock"] as const;
+const PRODUCT_COLUMNS = ["nameTh", "nameJa", "category", "price", "cost", "taxRate", "soldByWeight", "lowStock"] as const;
 
 // Header names accepted in Thai, Japanese and English (compared in lower case).
 const ALIAS_LIST: Record<string, Column> = {
@@ -89,6 +90,13 @@ const ALIAS_LIST: Record<string, Column> = {
   "ราคา": "price",
   "価格": "price",
   "販売価格": "price",
+  cost: "cost",
+  "cost price": "cost",
+  "purchase cost": "cost",
+  "ราคาทุน": "cost",
+  "ต้นทุน": "cost",
+  "原価": "cost",
+  "仕入原価": "cost",
   "tax rate": "taxRate",
   tax: "taxRate",
   "tax %": "taxRate",

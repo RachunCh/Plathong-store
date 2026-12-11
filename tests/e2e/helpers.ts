@@ -66,7 +66,7 @@ export async function addProduct(options: {
      values ($1,$2,$3,$4,(select id from tax_rates where rate_percentage = $5),$6,$7,$8,$9,$10,$11,$12) returning id`,
     [
       options.sku, options.barcode ?? null, options.nameTh ?? `สินค้า ${options.sku}`, options.nameJa ?? `商品 ${options.sku}`,
-      options.taxPercentage ?? 8, options.categoryId ?? null, options.price ?? 100, options.cost ?? null,
+      options.taxPercentage ?? 8, options.categoryId ?? null, options.price ?? 100, options.cost === undefined ? 50 : options.cost, // a product made by hand has a cost, as the form requires; pass null for an old one without
       options.stock ?? 0, options.threshold ?? 0, options.active ?? true, options.soldByWeight ?? false,
     ],
   );
