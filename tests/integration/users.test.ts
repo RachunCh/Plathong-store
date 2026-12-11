@@ -40,6 +40,7 @@ import {
   createUser,
   getUser,
   listAssignableRoles,
+  canSeeUser,
   listUsers,
   updateUser,
 } from "@/server/users/service";
@@ -296,6 +297,32 @@ describe("listUsers / getUser", () => {
     expect(Object.keys(list[0]).sort()).toEqual([
       "displayName", "email", "id", "isActive", "preferredLanguage", "roleCode", "roleId", "roleNameJa", "roleNameTh",
     ]);
+  });
+
+  it("hides Owner accounts from anyone who is not an Owner, and shows everyone to an Owner", async () => {
+    const owner = await addUser({ name: "Boss", email: "boss@test.local", role: "owner" });
+    const admin = await addUser({ name: "Admin A", email: "a@test.local", role: "admin" });
+    await addUser({ name: "Admin B", email: "b@test.local", role: "admin" });
+    await addUser({ name: "Staff S", email: "s@test.local", role: "staff" });
+    await addUser({ name: "Gone", email: "gone@test.local", role: "owner", active: false });
+
+    const seenByAdmin = await listUsers({ id: admin.id, roleCode: "admin" });
+    expect(seenByAdmin.map((u) => u.displayName).sort()).toEqual(["Admin A", "Admin B", "Staff S"]);
+    expect(JSON.stringify(seenByAdmin)).not.toContain("boss@test.local"); // not even the email
+    expect((await listUsers({ id: randomUUID(), roleCode: "staff" })).some((u) => u.roleCode === "owner")).toBe(false);
+
+    const seenByOwner = await listUsers({ id: owner.id, roleCode: "owner" });
+    expect(seenByOwner).toHaveLength(5);
+    expect((await listUsers()).length).toBe(5); // the plain call is unchanged
+  });
+
+  it("canSeeUser: only an Owner sees an Owner; everyone sees Admins and Staff", () => {
+    expect(canSeeUser({ id: "x", roleCode: "owner" }, "owner")).toBe(true);
+    expect(canSeeUser({ id: "x", roleCode: "admin" }, "owner")).toBe(false);
+    expect(canSeeUser({ id: "x", roleCode: "staff" }, "owner")).toBe(false);
+    for (const role of ["admin", "staff"]) {
+      expect(canSeeUser({ id: "x", roleCode: "admin" }, role)).toBe(true);
+    }
   });
 
   it("getUser returns null for an unknown id", async () => {

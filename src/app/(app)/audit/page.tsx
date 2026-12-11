@@ -43,6 +43,7 @@ const text = {
       category: "หมวดหมู่ (Categories)",
       tax_rate: "อัตราภาษี (Tax rates)",
       user: "ผู้ใช้ (Users)",
+      role: "บทบาทและสิทธิ์ (Roles)",
     },
   },
   ja: {
@@ -75,6 +76,7 @@ const text = {
       category: "カテゴリ (Categories)",
       tax_rate: "税率 (Tax rates)",
       user: "ユーザー (Users)",
+      role: "ロールと権限 (Roles)",
     },
   },
 } as const;

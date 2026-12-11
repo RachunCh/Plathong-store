@@ -11,6 +11,7 @@ export const AREAS = {
   category: "category.",
   tax_rate: "tax_rate.",
   user: "user.",
+  role: "role.",
 } as const;
 
 // Successful sign-ins and sign-outs are no longer recorded. Entries written before that

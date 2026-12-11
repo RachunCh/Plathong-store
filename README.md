@@ -60,7 +60,9 @@ npm run db:generate  # create a migration after changing src/db/schema
 
 Re-running `db:seed` is safe: permissions removed from the code are deleted,
 new permissions are granted to the default roles, and anything an Owner changed
-afterwards is kept.
+afterwards is kept. You normally don't need it for permissions any more: the server
+syncs them itself when it starts (see **Roles and permissions** below). It is still the
+way to add the default tax rates on a brand-new database.
 
 Schema lives in `src/db/schema`. Users sign in with Supabase Auth;
 `user_profiles` links each auth user to one role. Roles map to permissions
@@ -245,8 +247,8 @@ reprint one for a customer.
 the owner's confirmed values, so nothing needs seeding. Receipts read them from the database;
 an empty T-number leaves that line off the paper. Changes are audited (before and after).
 
-**Sales list** (`/sales`, needs `sale.view`: Owner, Admin and Staff; **run `npm run db:seed`
-once on a live database** so the permission exists and the menu entry appears): every sale,
+**Sales list** (`/sales`, needs `sale.view`: Owner, Admin and Staff; the permission is added by itself
+when the server starts after a deploy): every sale,
 newest first with infinite scroll. The search box suggests while typing (receipt number,
 customer or recipient name, tracking number); filter by day (Japan time), payment, pickup /
 delivery / delivery status and completed / cancelled. **Open** shows the receipt; for a
@@ -256,7 +258,7 @@ and a wrong click can be corrected backwards. Each change is audited (`sale.ship
 Pickups and cancelled sales have no shipping page.
 
 **Cancelling a sale** (`/sales/<id>/cancel`, needs `sale.cancel`: **Owner, Admin and Staff** by default, so a
-cashier can fix a mistake; run `npm run db:seed` once on a live database to add the permission): a button on
+cashier can fix a mistake; the permission is added by itself on the first start after a deploy): a button on
 the receipt page and on the register's "sale complete" screen. The **reason is required**. The sale is never
 deleted: it stays on record marked cancelled with who, when and why (shown on screen, "取消済み" on the
 printed paper), and every line goes back into stock as a normal **Return** stock movement ("Cancelled
@@ -301,7 +303,9 @@ npm run db:reset-test-data -- --products=zero --delete-other-users=rachun.chom@g
 
 ## Audit log
 
-The **Audit Log** screen (`/audit`, needs `audit.view`: Owner and Admin) is a read-only
+The **Audit Log** screen (`/audit`, needs `audit.view`: **Owner only** by default; Admins had it
+until migration 0017 took it away, because it shows the Owner's name next to what the Owner did; the
+Owner can give it back on the Roles screen) is a read-only
 list of everything recorded by `writeAuditLog`: failed sign-ins, product,
 price, cost, stock, customer, category, tax rate and user changes. Newest first with
 infinite scroll; filter by area, person, date (Japan days) and search text (SKU, email,
@@ -318,15 +322,35 @@ ignores case, spaces, hyphens, and full-width digits). Each customer belongs to
 one customer group, which decides the special prices they get. Phone is optional
 and unique, stored without spaces or hyphens. Customers are deactivated, never
 deleted. Editing needs `customer.manage` (Owner, Admin and Staff); adding a new customer needs
-`customer.create` (Owner and Admin only; run `npm run db:seed` on a live database to add it);
+`customer.create` (Owner and Admin only; added by itself on the first start after a deploy);
 viewing needs `customer.view`. Creating, editing, and changing a customer's group are written to
 the audit log (a group change as its own `customer.group_change` entry).
+
+## Roles and permissions
+
+**Roles & Permissions** (`/roles`, Owner only, `role.manage`) is a table of checkboxes: one row per
+permission, grouped by area, one column per role. Tick what Admin and Staff may do and press **Save**;
+it applies at once (permissions are read on every page), and each change is audited
+(`role.permissions_update`, with what was given and taken away). The Owner column is locked: the Owner
+always has every permission. `role.manage` itself is Owner-only and can't be given to another role, so
+nobody can hand themselves everything. Permissions marked "not used yet" belong to planned features.
+
+**A new feature or page gets its permission automatically.** A permission is one line in
+`src/db/seed/access-data.ts` (`PERMISSIONS`, with its Thai, Japanese and English name; the type won't
+compile without them) plus, if Admin or Staff should have it by default, its code in `ROLES`. When the
+server starts (`src/instrumentation.ts` → `syncAccessAtStartup`) the database is brought up to date:
+the permission is created, given to the roles that have it by default (once, so what the Owner changed
+is never reset), and always given to the Owner, who also holds every code-defined permission even before
+that sync has run. It then shows up on the Roles screen by itself. No command to run, no migration.
 
 ## Users
 
 `/users` (permission `user.manage`) creates and manages staff accounts. Owners
 manage everyone; Admins manage Staff accounts only, so an Admin can't promote
-themselves or touch an Owner. You can't change your own role or deactivate
+themselves or touch an Owner. **Owner accounts are invisible to Admins** (the owner's decision): they
+are left out of an Admin's list, name and email included, and an Owner's edit page is "not found" for
+them (`canSeeUser`, `listUsers(actor)`). The owner's display name can still appear in the Audit Log
+as the person who did something. You can't change your own role or deactivate
 yourself, and there is always at least one active Owner. Users are deactivated,
 never deleted: deactivating blocks access at once and bans the login.
 

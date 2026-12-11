@@ -197,6 +197,37 @@ test.describe("who can manage users", () => {
     }
   });
 
+  test("an Admin never sees an Owner: not in the list (name, email or count), and the Owner's page is simply not found", async ({ page }) => {
+    const owner = await addUser({ email: "boss@x.test", name: "Big Boss", role: "owner" });
+    await addUser({ email: "other-admin@x.test", name: "Other Admin", role: "admin" });
+    await addUser({ email: "cashier@x.test", name: "Cashier", role: "staff" });
+    await loginAs(page, "admin", { name: "Me Admin" });
+
+    await page.goto("/users");
+    await expect(page.getByRole("row", { name: /Me Admin/ })).toContainText("(You)");
+    await expect(page.getByRole("row", { name: /Other Admin/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /Cashier/ })).toBeVisible();
+    await expect(page.getByText("3 users")).toBeVisible();
+    await expect(page.getByText("Big Boss")).toHaveCount(0);
+    await expect(page.getByText("boss@x.test")).toHaveCount(0);
+    await expect(page.getByText("(Owner)", { exact: false }).filter({ hasText: "เจ้าของ" })).toHaveCount(0);
+    expect(await page.content()).not.toContain("boss@x.test");
+
+    await page.goto(`/users/${owner.id}`);
+    await expect(page.locator("body")).toContainText(/could not be found/i);
+    await expect(page.locator('input[name="displayName"]')).toHaveCount(0);
+  });
+
+  test("an Owner sees everyone, including other Owners", async ({ page }) => {
+    await addUser({ email: "boss2@x.test", name: "Second Boss", role: "owner" });
+    await addUser({ email: "admin3@x.test", name: "An Admin", role: "admin" });
+    await loginAs(page, "owner", { name: "The Boss" });
+    await page.goto("/users");
+    await expect(page.getByRole("row", { name: /Second Boss/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /An Admin/ })).toBeVisible();
+    await expect(page.getByText("3 users")).toBeVisible();
+  });
+
   test("the list shows the signed-in person as You, with role and status", async ({ page }) => {
     await addUser({ email: "someone@x.test", name: "Someone", role: "staff", active: false });
     await loginAs(page, "owner", { name: "The Boss" });

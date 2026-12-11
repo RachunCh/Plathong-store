@@ -457,7 +457,7 @@ test.describe("weighing fresh products", () => {
 
   test("the weight is audited with the sale, and the admin form says the price is per kg", async ({ page }) => {
     await addProduct({ sku: "VEG", price: 200, stock: 20, soldByWeight: true });
-    await loginAs(page, "admin");
+    await loginAs(page, "owner");
     await openPos(page);
     await scan(page, "VEG");
     await expect(weight(page, "VEG")).toBeFocused();

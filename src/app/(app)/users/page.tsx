@@ -58,7 +58,7 @@ export default async function UsersPage({
 
   const t = text[lang];
   const actor = { id: current.id, roleCode: current.role.code };
-  const users = await listUsers();
+  const users = await listUsers(actor);
   const savedParam = (await searchParams).saved;
   const saved = Array.isArray(savedParam) ? savedParam[0] : savedParam;
 

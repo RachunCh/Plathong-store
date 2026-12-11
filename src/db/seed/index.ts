@@ -1,9 +1,9 @@
 import { drizzle } from "drizzle-orm/postgres-js";
-import { notInArray, sql } from "drizzle-orm";
 import postgres from "postgres";
-import { permissions, rolePermissions, roles, taxRates } from "../schema";
+import { taxRates } from "../schema";
 import { PERMISSIONS, ROLES } from "./access-data";
 import { DEFAULT_TAX_RATES } from "./catalog-data";
+import { syncAccessData } from "./sync-access";
 
 async function main() {
   const url = process.env.DATABASE_URL;
@@ -16,78 +16,8 @@ async function main() {
 
   try {
     await db.transaction(async (tx) => {
-      const knownRows = await tx
-        .select({ code: permissions.code })
-        .from(permissions);
-      const knownCodes = new Set(knownRows.map((row) => row.code));
-      const newCodes = new Set(
-        PERMISSIONS.map((permission) => permission.code).filter(
-          (code) => !knownCodes.has(code),
-        ),
-      );
-
-      await tx
-        .insert(permissions)
-        .values(PERMISSIONS.map((permission) => ({ ...permission })))
-        .onConflictDoUpdate({
-          target: permissions.code,
-          set: {
-            module: sql`excluded.module`,
-            nameTh: sql`excluded.name_th`,
-            nameJa: sql`excluded.name_ja`,
-          },
-        });
-
-      // Permissions that are no longer defined are removed; their role grants
-      // are removed with them (cascade).
-      await tx.delete(permissions).where(
-        notInArray(
-          permissions.code,
-          PERMISSIONS.map((permission) => permission.code),
-        ),
-      );
-
-      const permissionRows = await tx
-        .select({ id: permissions.id, code: permissions.code })
-        .from(permissions);
-      const permissionIdByCode = new Map(
-        permissionRows.map((row) => [row.code, row.id]),
-      );
-
-      for (const role of ROLES) {
-        const [roleRow] = await tx
-          .insert(roles)
-          .values({
-            code: role.code,
-            nameTh: role.nameTh,
-            nameJa: role.nameJa,
-            description: role.description,
-            isSystem: true,
-          })
-          .onConflictDoUpdate({
-            target: roles.code,
-            set: {
-              nameTh: role.nameTh,
-              nameJa: role.nameJa,
-              description: role.description,
-              isSystem: true,
-            },
-          })
-          .returning({ id: roles.id });
-
-        // Default grants are applied only for permissions that are new to this
-        // database, so changes an Owner makes later are not reset by re-seeding.
-        const grants = role.permissions
-          .filter((code) => newCodes.has(code))
-          .map((code) => {
-            const permissionId = permissionIdByCode.get(code);
-            if (!permissionId) throw new Error(`Unknown permission: ${code}`);
-            return { roleId: roleRow.id, permissionId };
-          });
-        if (grants.length > 0) {
-          await tx.insert(rolePermissions).values(grants).onConflictDoNothing();
-        }
-      }
+      // Permissions, roles and the default grants (shared with the app's start-up sync).
+      await syncAccessData(tx);
 
       await tx
         .insert(taxRates)

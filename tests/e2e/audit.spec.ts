@@ -26,7 +26,7 @@ test.describe("what the log records", () => {
     await stranger.getByRole("button", { name: /Log in/ }).click();
     await expect(stranger.getByText(/Incorrect email or password/)).toBeVisible();
 
-    await loginAs(page, "admin", { name: "Somchai Admin" });
+    await loginAs(page, "owner", { name: "Somchai Admin" });
     await page.goto("/products/new");
     await page.locator('input[name="sku"]:visible').fill("AUD-1");
     await page.locator('input[name="nameTh"]:visible').fill("ทดสอบ");
@@ -51,7 +51,7 @@ test.describe("what the log records", () => {
   });
 
   test("Details opens the before/after values and the IP address", async ({ page }) => {
-    const admin = await loginAs(page, "admin");
+    const admin = await loginAs(page, "owner");
     await sql(
       `insert into audit_logs (actor_id, action, entity_type, before_data, after_data, ip_address, user_agent)
        values ($1::uuid, 'product.price_update', 'product', '{"sku":"P-9","standardPrice":100}', '{"sku":"P-9","standardPrice":120}', '203.0.113.7', 'TestBrowser/1.0')`,
@@ -70,7 +70,7 @@ test.describe("what the log records", () => {
   });
 
   test("a secret that was ever put in the data is never shown", async ({ page }) => {
-    await loginAs(page, "admin");
+    await loginAs(page, "owner");
     await sql(
       `insert into audit_logs (action, entity_type, after_data) values ('user.update', 'user', '{"displayName":"Ann","password":"leaky-password-777","token":"leaky-token-888"}')`,
     );
@@ -85,7 +85,7 @@ test.describe("what the log records", () => {
 
 test.describe("finding entries", () => {
   async function seed() {
-    const ann = await addUser({ email: "ann@x.test", name: "Ann Admin", role: "admin" });
+    const ann = await addUser({ email: "ann@x.test", name: "Ann Owner", role: "owner" });
     const bob = await addUser({ email: "bob@x.test", name: "Bob Staff", role: "staff" });
     await sql(
       `insert into audit_logs (actor_id, action, entity_type, after_data, created_at) values
@@ -135,7 +135,7 @@ test.describe("finding entries", () => {
   });
 
   test("shows a message when nothing matches, and odd filter values don't break the page", async ({ page }) => {
-    await loginAs(page, "admin");
+    await loginAs(page, "owner");
     await page.goto("/audit?q=zzzzzz-not-there");
     await expect(page.getByText("(No entries found)")).toBeVisible();
     for (const query of ["?area=nope", "?actor=%27%3B--", "?from=2026-99-99", "?q=%25", "?to=garbage&from=x"]) {
@@ -148,7 +148,7 @@ test.describe("finding entries", () => {
 
 test.describe("a long log", () => {
   test("loads more while scrolling, newest first, nothing repeated", async ({ page }) => {
-    await loginAs(page, "admin");
+    await loginAs(page, "owner");
     await sql(
       `insert into audit_logs (action, entity_type, after_data, created_at)
        select 'product.update', 'product', jsonb_build_object('sku', 'LONG-' || lpad(g::text, 3, '0')), now() - make_interval(mins => g)
@@ -166,8 +166,34 @@ test.describe("a long log", () => {
 });
 
 test.describe("who can see it", () => {
-  test("Owner and Admin have the menu item and the page", async ({ page }) => {
+  test("Admins don't get the audit log by default, and the Owner can give it back on the Roles screen", async ({ page }) => {
     await loginAs(page, "admin");
+    const nav = page.getByRole("navigation", { name: "Main" });
+    await expect(nav.getByRole("link", { name: /Audit Log/ })).toHaveCount(0);
+    await page.goto("/audit");
+    await expect(page.getByText("You don't have access to this page")).toBeVisible();
+    await expect(page.locator("#area")).toHaveCount(0);
+    expect(await page.content()).not.toContain("Failed sign-in");
+
+    // The Owner decides: tick it for Admin on the Roles screen.
+    await page.context().clearCookies();
+    await loginAs(page, "owner");
+    await page.goto("/roles");
+    const adminBox = page.getByRole("checkbox", { name: "Admin: View the audit log" });
+    await expect(adminBox).not.toBeChecked();
+    await adminBox.check();
+    await page.getByRole("button", { name: /\(Save\)/ }).click();
+    await expect(page).toHaveURL(/saved=updated/);
+
+    await page.context().clearCookies();
+    await loginAs(page, "admin", { email: "second-admin@x.test" });
+    await expect(nav.getByRole("link", { name: /\(Audit Log\)/ })).toBeVisible();
+    await page.goto("/audit");
+    await expect(page.locator("#area")).toBeVisible();
+  });
+
+  test("the Owner has the menu item and the page", async ({ page }) => {
+    await loginAs(page, "owner");
     const nav = page.getByRole("navigation", { name: "Main" });
     await expect(nav.getByRole("link", { name: /\(Audit Log\)/ })).toBeVisible();
     await expect(nav.getByText("Soon")).toHaveCount(0);

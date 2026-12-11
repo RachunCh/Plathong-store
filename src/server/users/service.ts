@@ -33,6 +33,11 @@ export type RoleOption = {
   nameJa: string;
 };
 
+// Owner accounts are visible to Owners only: an Admin never sees them in the list or opens them.
+export function canSeeUser(actor: Actor, targetRole: string) {
+  return actor.roleCode === "owner" || targetRole !== "owner";
+}
+
 // Owners manage everyone. Admins manage Staff accounts only, so an Admin can't
 // promote themselves or touch an Owner. Anyone may edit their own name/language.
 export function canManageUser(actor: Actor, targetId: string, targetRole: string) {
@@ -67,11 +72,14 @@ const detailSelect = {
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-export async function listUsers(): Promise<UserDetail[]> {
+// `actor`: who is looking. Without them being an Owner, Owner accounts are left out.
+export async function listUsers(actor?: Actor): Promise<UserDetail[]> {
+  const hideOwners = actor !== undefined && actor.roleCode !== "owner";
   return db
     .select(detailSelect)
     .from(userProfiles)
     .innerJoin(roles, eq(roles.id, userProfiles.roleId))
+    .where(hideOwners ? ne(roles.code, "owner") : undefined)
     .orderBy(
       sql`${userProfiles.isActive} desc`,
       asc(sql`lower(${userProfiles.displayName})`),

@@ -153,6 +153,12 @@ form never shows old values.
 - **Test-data clean-up** (`src/db/maintenance/reset-test-data*.ts`, `npm run db:reset-test-data`): the only code
   allowed to lift the append-only protections (sales, stock history, audit log). Dry run by default,
   `--confirm=<host>` to run, one transaction with a safety check, never exposed in the app. Keep it that way.
+- **Permissions** (`src/db/seed/access-data.ts`): a new page, feature or button gets a permission by adding ONE line to
+  `PERMISSIONS` (code `module.action`, Thai/Japanese/English names, module heading in `MODULE_LABELS`) and listing it in
+  `ROLES` for the roles that should have it by default. Nothing else: the server syncs it at start-up
+  (`syncAccessAtStartup`), the Owner always has it, and the Roles screen shows it. Check it on the server in the page
+  (`hasPermission`) and the action (`guard`), and in `nav.ts` for the menu. Owner-only ones go in `OWNER_ONLY_PERMISSIONS`.
+  Don't add a migration or ask the user to run `db:seed` for a permission.
 - **Sales list** (`/sales`, `src/server/sales/list.ts`): `sale.view` to look, `sale.create` to
   change shipping. Filters go through `parseSaleFilter`; the search suggests via
   `/api/sales/suggest`. Only list fields are returned (no phone or address).

@@ -5,6 +5,7 @@ import { NoAccess } from "@/components/page-chrome";
 import { hasPermission, requireUser } from "@/server/auth/session";
 import {
   canManageUser,
+  canSeeUser,
   getUser,
   listAssignableRoles,
 } from "@/server/users/service";
@@ -26,7 +27,8 @@ export default async function EditUserPage({
 
   const actor = { id: current.id, roleCode: current.role.code };
   const target = await getUser(id);
-  if (!target) notFound();
+  // An Owner account doesn't exist as far as an Admin can tell.
+  if (!target || !canSeeUser(actor, target.roleCode)) notFound();
   if (!canManageUser(actor, id, target.roleCode)) return <NoAccess lang={lang} />;
 
   const roles = await listAssignableRoles(actor);

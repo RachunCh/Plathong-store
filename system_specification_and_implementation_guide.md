@@ -87,6 +87,12 @@ Confirmed by the store owner (from its delivery note and company profile). These
 - Registered Invoice Issuer Number (T-number): **T9040001055774** (confirmed by the owner)
 - Built: the **Store Details** screen (`/settings`, Owner only) edits these; the migration writes the values above. Receipts (80 mm) and the A4 delivery note (納品書) print them, in Japanese, at `/sales/<id>`; anyone who can sell (`sale.create`) or has `sale.view` opens any sale. An empty T-number leaves its line off.
 
+- **Owner accounts are hidden from Admins:** on the Users screen an Admin never sees an Owner (no row, name or email, and the Owner's edit page is not found). Owners see everyone; Admins manage Staff only.
+
+### Roles & Permissions screen (built)
+- Owner only (`role.manage`): a table of checkboxes (permissions grouped by area × Owner / Admin / Staff). The Owner always has every permission; `role.manage` can't be given to another role. Changes apply at once and are audited with what was given and taken away.
+- New features/pages add their own permission automatically: permissions are defined in code, synced to the database when the server starts (default grants to Admin/Staff once, never overriding the Owner's later choices), always given to the Owner, and listed on the screen without any manual step.
+
 ### D. Online Social Order Entry (Admin-Assisted for Facebook / Line / IG)
 - **Lead & Customer Profiling:** Capture social channel tags (Facebook, Line, IG), customer name, Japanese postal code (7 digits `〒 XXX-XXXX` with auto-filling Prefecture/City/Town), and detailed shipping address.
 - **Order Creation & Pricing:** Admins build carts, apply special social promotional pricing, and calculate shipping fees.
@@ -120,5 +126,5 @@ Confirmed by the store owner (from its delivery note and company profile). These
 1. **Zero Client-Side Business Logic:** All pricing rules, tax computations, and inventory validations are processed on the Node.js backend. Frontend only renders UI views.
 2. **Code Obfuscation:** If any client-side build is deployed, apply advanced obfuscation (e.g., Jscrambler) to protect source code from reverse engineering.
 3. **Session Security & RBAC:** Enforce strict Role-Based Access Control (Owner, Admin, Staff) with short-lived JWT tokens in HttpOnly Cookies and automatic idle timeout.
-4. **Audit Logging:** Record immutable logs for sensitive actions (price overrides, inventory adjustments, order deletions, failed logins; successful logins and logouts are deliberately not recorded) to prevent internal fraud. The Audit Log screen (Owner and Admin, `audit.view`) shows them read-only, newest first, with filters and the values before and after each change; secrets are never shown and the cost price only to users who may see costs.
+4. **Audit Logging:** Record immutable logs for sensitive actions (price overrides, inventory adjustments, order deletions, failed logins; successful logins and logouts are deliberately not recorded) to prevent internal fraud. The Audit Log screen (`audit.view`: Owner only by default, so Admins can't see it; the Owner may grant it on the Roles screen) shows them read-only, newest first, with filters and the values before and after each change; secrets are never shown and the cost price only to users who may see costs.
 5. **Database Hardening:** PostgreSQL RLS policies combined with Cloudflare WAF protection against automated scrapers and SQL injection.

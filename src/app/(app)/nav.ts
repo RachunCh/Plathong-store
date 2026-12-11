@@ -129,9 +129,9 @@ const NAV: NavDefinition[] = [
     permission: "user.manage",
     available: true,
     info: {
-      th: "สร้างบัญชีพนักงานและกำหนดบทบาท (เจ้าของ ผู้ดูแล พนักงาน) เจ้าของจัดการได้ทุกบัญชี ผู้ดูแลจัดการได้เฉพาะพนักงาน ปิดใช้งานแทนการลบ และต้องมีเจ้าของที่ใช้งานอยู่อย่างน้อย 1 คน",
-      ja: "スタッフのアカウントを作成し、役割（オーナー・管理者・スタッフ）を設定します。オーナーはすべて、管理者はスタッフのみ管理できます。削除ではなく無効にします。有効なオーナーが最低1人必要です。",
-      en: "Create staff accounts and set roles (Owner, Admin, Staff). Owners manage everyone; Admins manage Staff only. Deactivate instead of deleting. There must always be one active Owner.",
+      th: "สร้างบัญชีพนักงานและกำหนดบทบาท (เจ้าของ ผู้ดูแล พนักงาน) เจ้าของจัดการได้ทุกบัญชี ผู้ดูแลจัดการได้เฉพาะพนักงาน และมองไม่เห็นบัญชีเจ้าของ ปิดใช้งานแทนการลบ และต้องมีเจ้าของที่ใช้งานอยู่อย่างน้อย 1 คน",
+      ja: "スタッフのアカウントを作成し、役割（オーナー・管理者・スタッフ）を設定します。オーナーはすべて、管理者はスタッフのみ管理でき、オーナーのアカウントは管理者には表示されません。削除ではなく無効にします。有効なオーナーが最低1人必要です。",
+      en: "Create staff accounts and set roles (Owner, Admin, Staff). Owners manage everyone; Admins manage Staff only and can't see Owner accounts. Deactivate instead of deleting. There must always be one active Owner.",
     },
   },
   {
@@ -145,6 +145,19 @@ const NAV: NavDefinition[] = [
       th: "ชื่อบริษัท ที่อยู่ เบอร์โทร และเลขทะเบียนผู้ออกใบกำกับภาษี (T-number) ที่พิมพ์บนใบเสร็จและใบส่งของ เฉพาะเจ้าของแก้ไขได้ ถ้ายังไม่มี T-number ให้เว้นว่าง ใบเสร็จจะไม่แสดงบรรทัดนี้",
       ja: "レシートや納品書に印字される会社名・住所・電話番号・適格請求書発行事業者の登録番号（T番号）です。オーナーのみ編集できます。T番号がない場合は空欄にすると、その行は印字されません。",
       en: "The company name, address, phone and Registered Invoice Issuer Number (T-number) printed on receipts and delivery notes. Owner only. With no T-number, leave it empty and receipts leave that line out.",
+    },
+  },
+  {
+    href: "/roles",
+    th: "บทบาทและสิทธิ์",
+    ja: "ロールと権限",
+    en: "Roles & Permissions",
+    permission: "role.manage",
+    available: true,
+    info: {
+      th: "ติ๊กเลือกว่าผู้ดูแลและพนักงานทำอะไรได้บ้าง มีผลทันทีที่บันทึก เจ้าของมีทุกสิทธิ์เสมอ ฟีเจอร์หรือหน้าใหม่ที่เพิ่มเข้ามาจะเพิ่มสิทธิ์ของตัวเองที่นี่โดยอัตโนมัติ พร้อมค่าเริ่มต้น และสิทธิ์จัดการบทบาทให้ได้เฉพาะเจ้าของ",
+      ja: "管理者とスタッフにできることをチェックで設定します。保存するとすぐに反映されます。オーナーは常にすべての権限を持ちます。新しい機能やページの権限は初期値つきでここに自動的に追加されます。ロール管理の権限はオーナーのみです。",
+      en: "Tick what Admin and Staff may do; it applies as soon as you save. The Owner always has everything. A new feature or page adds its own permission here automatically with a default, and managing roles stays Owner-only.",
     },
   },
   {

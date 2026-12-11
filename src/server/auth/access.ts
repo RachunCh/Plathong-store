@@ -3,6 +3,7 @@ import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { permissions, rolePermissions, roles, userProfiles } from "@/db/schema";
+import { PERMISSIONS } from "@/db/seed/access-data";
 
 export type CurrentUser = {
   id: string;
@@ -50,7 +51,12 @@ export async function loadUserAccess(
       nameTh: profile.roleNameTh,
       nameJa: profile.roleNameJa,
     },
-    permissions: new Set(grants.map((grant) => grant.code)),
+    // The Owner is "everything": every permission the code defines, even one added by a feature
+    // that has not been synced to the database yet (see `syncAccessAtStartup`).
+    permissions: new Set([
+      ...grants.map((grant) => grant.code),
+      ...(profile.roleCode === "owner" ? PERMISSIONS.map((permission) => permission.code) : []),
+    ]),
   };
 }
 

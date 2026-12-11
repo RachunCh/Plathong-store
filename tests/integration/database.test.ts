@@ -123,6 +123,24 @@ describe("migrations", () => {
     });
   });
 
+  it("0017 takes the audit log from the Admin role on an existing database, and nothing else from anyone", async () => {
+    await withFreshDatabase(async (db) => {
+      const file = migrationFiles().find((f) => f.startsWith("0017"))!;
+      await applyMigrations(db, { before: file });
+      await db.exec(`
+        insert into roles (code,name_th,name_ja) values ('owner','a','b'), ('admin','a','b'), ('staff','a','b');
+        insert into permissions (code,module,name_th,name_ja) values ('audit.view','audit','x','y'), ('sale.view','sale','x','y');
+        insert into role_permissions (role_id, permission_id)
+          select r.id, p.id from roles r cross join permissions p;`);
+      await applyMigrationFile(db, file);
+      const grantsOf = async (role: string) =>
+        (await db.query(`select p.code from role_permissions rp join roles r on r.id = rp.role_id join permissions p on p.id = rp.permission_id where r.code = '${role}' order by 1`)).map((row) => row.code);
+      expect(await grantsOf("admin")).toEqual(["sale.view"]);
+      expect(await grantsOf("owner")).toEqual(["audit.view", "sale.view"]);
+      expect(await grantsOf("staff")).toEqual(["audit.view", "sale.view"]); // an Owner's own choice for Staff is left alone
+    });
+  });
+
   it("0006 gives Staff the customer.manage permission on an existing database", async () => {
     await withFreshDatabase(async (db) => {
       const file = migrationFiles().find((f) => f.startsWith("0006"))!;
@@ -149,10 +167,10 @@ describe("seed data", () => {
       )
     ).map((r) => r.code);
 
-  it("the Owner has every permission; the Admin lacks only role and settings management", async () => {
+  it("the Owner has every permission; the Admin lacks only role management, store settings and the audit log", async () => {
     const all = (await rows<{ code: string }>("select code from permissions order by 1")).map((r) => r.code);
     expect(await grants("owner")).toEqual(all);
-    expect(await grants("admin")).toEqual(all.filter((c) => c !== "role.manage" && c !== "settings.manage"));
+    expect(await grants("admin")).toEqual(all.filter((c) => c !== "role.manage" && c !== "settings.manage" && c !== "audit.view"));
   });
 
   it("Staff can sell and manage customers but never see or change prices, costs or settings", async () => {
