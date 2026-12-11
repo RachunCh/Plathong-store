@@ -18,6 +18,7 @@ export function SearchCombobox<T extends { id: string }>({
   onEnter,
   clearOnSelect = false,
   autoFocus = false,
+  hideLabel = false,
 }: {
   endpoint: string;
   // When set, Enter without a highlighted suggestion submits the surrounding form.
@@ -37,6 +38,8 @@ export function SearchCombobox<T extends { id: string }>({
   // Empty the box after a suggestion is chosen, ready for the next search.
   clearOnSelect?: boolean;
   autoFocus?: boolean;
+  // Keep the label for screen readers only (the surrounding panel already shows it as a title).
+  hideLabel?: boolean;
 }) {
   const listId = useId();
   const [query, setQuery] = useState(defaultValue);
@@ -189,7 +192,7 @@ export function SearchCombobox<T extends { id: string }>({
 
   return (
     <div ref={wrapperRef} className="relative">
-      <label htmlFor={`${listId}-input`} className="block text-sm font-semibold">
+      <label htmlFor={`${listId}-input`} className={hideLabel ? "sr-only" : "block text-sm font-semibold"}>
         {label}
       </label>
       <input

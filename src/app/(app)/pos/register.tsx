@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { InfoTip } from "@/components/info-tip";
 import { buttonClasses } from "@/components/pill-button";
 import { Highlight, SearchCombobox } from "@/components/search-combobox";
+import { Icon, Panel, SubGroup } from "./pos-ui";
 import type { Lang } from "@/lib/language";
 import { isWeightSum, parseQuantity, parseWeight } from "@/lib/quantity";
 import { REDUCED_TAX_RATE } from "@/server/sales/calc";
@@ -74,6 +75,7 @@ const text = {
     discountLine: "ส่วนลด (Discount)",
     taxBase: "ยอดก่อนภาษี (Before tax)",
     tax: "ภาษี (Tax)",
+    summary: "สรุปยอด (Summary)",
     total: "ยอดที่ต้องชำระ (Total)",
     payment: "การชำระเงิน (Payment)",
     cash: "เงินสด (Cash)",
@@ -185,6 +187,7 @@ const text = {
     discountLine: "割引 (Discount)",
     taxBase: "税抜金額 (Before tax)",
     tax: "消費税 (Tax)",
+    summary: "お会計 (Summary)",
     total: "お支払い合計 (Total)",
     payment: "支払方法 (Payment)",
     cash: "現金 (Cash)",
@@ -277,6 +280,10 @@ const parseWhole = (value: string): number | null => {
 };
 
 type DiscountKind = "none" | "amount" | "percent";
+
+const segmentGroup = "flex w-full gap-1 rounded-xl bg-slate-100 p-1";
+const segmentButton = (active: boolean) =>
+  `flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-center text-sm font-semibold leading-tight transition ${active ? "bg-white text-indigo-700 shadow ring-1 ring-indigo-200" : "text-slate-500 hover:text-ink"}`;
 
 export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; canPickCustomer: boolean; canCancel: boolean }) {
   const t = text[lang];
@@ -611,8 +618,9 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_24rem]">
       <div className="space-y-4">
-        <div ref={searchArea} className="rounded-2xl border border-slate-200 bg-white p-5">
-          <div className="flex items-end gap-2">
+        <div ref={searchArea}>
+          <Panel icon="scan" title={t.searchLabel} tone="indigo" badge={<InfoTip text={t.searchInfo} />}>
+          <div className="p-4">
             <div className="min-w-0 flex-1">
               <SearchCombobox<Suggestion>
                 endpoint="/api/products/suggest"
@@ -620,6 +628,7 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
                 placeholder={t.searchPlaceholder}
                 emptyText={t.empty}
                 loadingText={t.searching}
+                hideLabel
                 autoFocus
                 clearOnSelect
                 onSelect={addProduct}
@@ -648,19 +657,27 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
                 }}
               />
             </div>
-            <InfoTip text={t.searchInfo} className="mb-2.5" />
-          </div>
           {notice ? (
             <p role="status" className="mt-2 rounded-lg bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-800">
               {notice}
             </p>
           ) : null}
+          </div>
+          </Panel>
         </div>
 
-        <section className="rounded-2xl border border-slate-200 bg-white" aria-label={t.cart}>
-          <h2 className="px-5 pt-4 font-bold">{t.cart}</h2>
+        <Panel
+          icon="cart"
+          title={t.cart}
+          tone="sky"
+          label={t.cart}
+          badge={lines.length > 0 ? <span className="rounded-full bg-sky-600 px-2 py-0.5 text-xs font-bold text-white">{lines.length}</span> : null}
+        >
           {lines.length === 0 ? (
-            <p className="p-5 text-sm text-slate-500">{t.cartEmpty}</p>
+            <div className="flex flex-col items-center gap-2 px-5 py-8 text-center text-sm text-slate-500">
+              <span className="grid size-12 place-items-center rounded-full bg-sky-50 text-sky-500"><Icon name="cart" className="size-6" /></span>
+              {t.cartEmpty}
+            </div>
           ) : (
             <ul className="divide-y divide-slate-100">
               {lines.map((line) => {
@@ -766,23 +783,23 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
                       onClick={() => removeLine(line.productId)}
                       className="grid size-9 cursor-pointer place-items-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
                     >
-                      ✕
+                      <Icon name="close" />
                     </button>
                   </li>
                 );
               })}
             </ul>
           )}
-        </section>
+        </Panel>
       </div>
 
       <aside className="space-y-4">
         {canPickCustomer ? (
-          <section className="rounded-2xl border border-slate-200 bg-white p-5">
+          <Panel icon="user" title={t.customer} tone="amber">
+            <div className="p-4">
             {customer ? (
               <div>
-                <p className="text-sm font-semibold">{t.customer}</p>
-                <div className="mt-1 flex items-center gap-2">
+                <div className="flex items-center gap-2">
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold" data-testid="customer-name">{customer.name}</p>
                     <p className="text-xs text-slate-500">{customer.groupName}{customer.phone ? ` · ${customer.phone}` : ""}</p>
@@ -803,6 +820,7 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
                   placeholder={t.customerPlaceholder}
                   emptyText={t.customerEmpty}
                   loadingText={t.searching}
+                  hideLabel
                   clearOnSelect
                   onSelect={(item) => {
                     setCustomer(item);
@@ -819,29 +837,31 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
                 <p className="mt-1 text-xs text-slate-500">{t.guest}</p>
               </div>
             )}
-          </section>
+            </div>
+          </Panel>
         ) : null}
 
-        <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
-          <p className="text-sm font-semibold">{t.fulfillment}</p>
-          <div role="radiogroup" aria-label={t.fulfillment} className="inline-flex rounded-xl bg-slate-100 p-1">
-            {([["pickup", t.pickup], ["delivery", t.delivery]] as const).map(([value, label]) => (
+        <Panel icon="truck" title={t.fulfillment} tone="indigo">
+          <div className="space-y-3 p-4">
+          <div role="radiogroup" aria-label={t.fulfillment} className={segmentGroup}>
+            {([["pickup", t.pickup, "store"], ["delivery", t.delivery, "truck"]] as const).map(([value, label, icon]) => (
               <button
                 key={value}
                 type="button"
                 role="radio"
                 aria-checked={fulfillment === value}
                 onClick={() => chooseFulfillment(value)}
-                className={`cursor-pointer rounded-lg px-3 py-1.5 text-sm font-semibold transition ${fulfillment === value ? "bg-white shadow" : "text-slate-500 hover:text-ink"}`}
+                className={segmentButton(fulfillment === value)}
               >
+                <Icon name={icon} />
                 {label}
               </button>
             ))}
           </div>
 
           {delivery ? (
-            <div className="space-y-2" data-testid="delivery-form">
-              <p className="text-sm font-semibold">{t.deliveryTitle}</p>
+            <div className="space-y-3" data-testid="delivery-form">
+            <SubGroup icon="pin" title={t.deliveryTitle}>
               {([
                 ["name", t.recipientName, "text", 100],
                 ["phone", t.recipientPhone, "tel", 40],
@@ -876,8 +896,8 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
                 </select>
               </label>
               {!recipientOk ? <p className="text-xs text-slate-500">{t.deliveryIncomplete}</p> : null}
-
-              <p className="pt-1 text-xs font-semibold">{t.fees}</p>
+            </SubGroup>
+            <SubGroup icon="receipt" title={t.fees}>
               {activeFeeCodes.map((code) => {
                 const typed = feeTexts[code].trim();
                 const value = parseWhole(typed);
@@ -897,22 +917,25 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
                   </label>
                 );
               })}
+            </SubGroup>
             </div>
           ) : null}
-        </section>
+          </div>
+        </Panel>
 
-        <section className="space-y-2 rounded-2xl border border-slate-200 bg-white p-5">
-          <p className="text-sm font-semibold">{t.discount}</p>
-          <div role="radiogroup" aria-label={t.discount} className="inline-flex rounded-xl bg-slate-100 p-1">
-            {([["none", t.discountNone], ["amount", t.discountAmount], ["percent", t.discountPercent]] as const).map(([value, label]) => (
+        <Panel icon="tag" title={t.discount} tone="amber">
+          <div className="space-y-2 p-4">
+          <div role="radiogroup" aria-label={t.discount} className={segmentGroup}>
+            {([["none", t.discountNone, "ban"], ["amount", t.discountAmount, "yen"], ["percent", t.discountPercent, "percent"]] as const).map(([value, label, icon]) => (
               <button
                 key={value}
                 type="button"
                 role="radio"
                 aria-checked={discountKind === value}
                 onClick={() => { setDiscountKind(value); setFailure(null); if (value === "none") setDiscountText(""); }}
-                className={`cursor-pointer rounded-lg px-3 py-1.5 text-sm font-semibold transition ${discountKind === value ? "bg-white shadow" : "text-slate-500 hover:text-ink"}`}
+                className={segmentButton(discountKind === value)}
               >
+                <Icon name={icon} />
                 {label}
               </button>
             ))}
@@ -930,9 +953,11 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
               {quote?.discountProblem ? <p role="alert" className="mt-1 text-xs font-semibold text-red-600">{t.discountProblems[quote.discountProblem]}</p> : null}
             </div>
           ) : null}
-        </section>
+          </div>
+        </Panel>
 
-        <section className="space-y-2 rounded-2xl border border-slate-200 bg-white p-5" aria-label={t.total}>
+        <Panel icon="receipt" title={t.summary} tone="slate" label={t.total}>
+          <div className="space-y-2 p-4">
           <dl className={`space-y-1 text-sm ${updating ? "opacity-50" : ""}`}>
             <div className="flex justify-between"><dt>{t.subtotal}</dt><dd data-testid="subtotal">{quote?.subtotal != null ? yen(quote.subtotal) : "—"}</dd></div>
             {quote?.discountAmount ? (
@@ -944,27 +969,29 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
                 <div className="flex justify-between"><span>{taxLine.ratePercentage}% {t.tax}</span><span>{yen(taxLine.taxAmount)}</span></div>
               </div>
             ))}
-            <div className="flex items-baseline justify-between border-t border-slate-200 pt-2 text-lg font-bold">
+            <div className="mt-1 flex items-baseline justify-between rounded-xl bg-indigo-50 px-3 py-2 text-xl font-bold text-indigo-950">
               <dt>{t.total}</dt><dd data-testid="total">{quote?.total != null ? yen(quote.total) : "—"}</dd>
             </div>
           </dl>
           {(quote?.taxLines ?? []).some((taxLine) => taxLine.ratePercentage === REDUCED_TAX_RATE) ? (
             <p className="text-[11px] text-slate-500">{t.reducedNote}</p>
           ) : null}
-        </section>
+          </div>
+        </Panel>
 
-        <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
-          <p className="text-sm font-semibold">{t.payment}</p>
-          <div role="radiogroup" aria-label={t.payment} className="inline-flex rounded-xl bg-slate-100 p-1">
-            {([["cash", t.cash], ["bank_transfer", t.transfer], ...(delivery ? ([["cod", t.codTransfer]] as const) : [])] as const).map(([value, label]) => (
+        <Panel icon="wallet" title={t.payment} tone="emerald">
+          <div className="space-y-3 p-4">
+          <div role="radiogroup" aria-label={t.payment} className={segmentGroup}>
+            {([["cash", t.cash, "cash"], ["bank_transfer", t.transfer, "bank"], ...(delivery ? ([["cod", t.codTransfer, "box"]] as const) : [])] as const).map(([value, label, icon]) => (
               <button
                 key={value}
                 type="button"
                 role="radio"
                 aria-checked={method === value}
                 onClick={() => { setMethod(value); setFailure(null); }}
-                className={`cursor-pointer rounded-lg px-3 py-1.5 text-sm font-semibold transition ${method === value ? "bg-white shadow" : "text-slate-500 hover:text-ink"}`}
+                className={segmentButton(method === value)}
               >
+                <Icon name={icon} />
                 {label}
               </button>
             ))}
@@ -1031,9 +1058,11 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
             onClick={() => void pay()}
             className={`${buttonClasses("primary")} w-full justify-center disabled:cursor-not-allowed disabled:opacity-50`}
           >
+            <Icon name="check" className="size-5" />
             {paying ? t.paying : updating ? t.updating : t.pay}
           </button>
-        </section>
+          </div>
+        </Panel>
       </aside>
     </div>
   );
