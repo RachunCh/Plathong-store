@@ -12,6 +12,7 @@
     "db:seed": "tsx --env-file=.env.local src/db/seed/index.ts",
     "db:create-owner": "tsx --env-file=.env.local src/db/seed/owner.ts",
     "db:setup-storage": "tsx --env-file=.env.local src/db/seed/storage.ts",
+    "db:reset-test-data": "tsx --env-file=.env.local src/db/maintenance/reset-test-data-cli.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",

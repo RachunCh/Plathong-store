@@ -150,6 +150,9 @@ form never shows old values.
 - **Cancelling a sale** (`src/server/sales/cancel.ts`, `sale.cancel`, Staff included): a reason is required, the sale
   row is locked first, lines return to stock as `return` movements in the same transaction, a sale is cancelled
   once, shipped/delivered deliveries must go back to `preparing` first. Never delete a sale.
+- **Test-data clean-up** (`src/db/maintenance/reset-test-data*.ts`, `npm run db:reset-test-data`): the only code
+  allowed to lift the append-only protections (sales, stock history, audit log). Dry run by default,
+  `--confirm=<host>` to run, one transaction with a safety check, never exposed in the app. Keep it that way.
 - **Sales list** (`/sales`, `src/server/sales/list.ts`): `sale.view` to look, `sale.create` to
   change shipping. Filters go through `parseSaleFilter`; the search suggests via
   `/api/sales/suggest`. Only list fields are returned (no phone or address).

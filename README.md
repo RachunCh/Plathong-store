@@ -267,6 +267,34 @@ back to the shop). Logic in `src/server/sales/cancel.ts`.
 
 Still to build: a profit / sales report, and hardening before go-live.
 
+## Cleaning test data before real use
+
+Sales, stock history and the audit log are protected by the database (nothing can delete or
+edit them, not even the app), so test data is removed with a one-time command run by hand,
+never from the app. **Back up the database first** (Supabase dashboard → Database → Backups),
+because this cannot be undone.
+
+```bash
+npm run db:reset-test-data -- --products=zero            # a dry run: lists what would happen
+npm run db:reset-test-data -- --products=zero --confirm=<the host the dry run printed>
+```
+
+- `--products=` is required: `keep` (keep products and their stock; the stock history restarts with
+  an "Opening stock after data reset" entry made by the Owner), `zero` (keep products, set every stock
+  to 0, then load the real counts with Import products using `count` rows) or `delete` (delete the
+  products and their special prices too; their photos stay in Supabase Storage).
+- Customers are deleted unless you add `--keep-customers`.
+- Always deleted: every sale (lines, tax lines, delivery charges), the receipt counter (the first real
+  receipt is `2026-000001` again), all stock history and the **whole audit log, with no trace** (the
+  clean-up itself is not recorded; this was the owner's choice).
+- Never touched: users and their logins, roles and permissions, tax rates, customer groups,
+  categories and the store details (T-number).
+- Without `--confirm` it only prints the database name and host and the row counts; it executes only
+  when `--confirm` equals that host, so it can't run against the wrong database by accident
+  (`.env.local` decides which database it is). It runs in one transaction, checks the result before
+  saving, rolls back on any doubt and turns the protections back on. The password is never printed.
+  Code: `src/db/maintenance/`.
+
 ## Audit log
 
 The **Audit Log** screen (`/audit`, needs `audit.view`: Owner and Admin) is a read-only
