@@ -21,8 +21,10 @@ async function withDatabase(body: (url: string, client: Client) => Promise<void>
       await applyMigrations(db);
       await seedBase(db);
       await db.exec(`
-        insert into auth.users (id, email) values ('00000000-0000-4000-8000-000000000001', 'o@x.test');
-        insert into user_profiles (id, display_name, preferred_language, role_id) values ('00000000-0000-4000-8000-000000000001', 'Owner', 'th', (select id from roles where code = 'owner'));
+        insert into auth.users (id, email) values ('00000000-0000-4000-8000-000000000001', 'o@x.test'), ('00000000-0000-4000-8000-000000000002', 'staff@x.test');
+        insert into user_profiles (id, display_name, preferred_language, role_id) values
+          ('00000000-0000-4000-8000-000000000001', 'Owner', 'th', (select id from roles where code = 'owner')),
+          ('00000000-0000-4000-8000-000000000002', 'Staff One', 'th', (select id from roles where code = 'staff'));
         insert into sales (receipt_number, subtotal, total, payment_method, created_by) values ('2026-000001', 100, 100, 'bank_transfer', '00000000-0000-4000-8000-000000000001');
         insert into audit_logs (action, entity_type) values ('sale.create', 'sale');
         insert into customer_groups (name) values ('G');
@@ -81,9 +83,44 @@ describe("the db:reset-test-data command", () => {
       expect(await count(client, "sales")).toBe(0);
       expect(await count(client, "audit_logs")).toBe(0);
       expect(await count(client, "customers")).toBe(1);
-      expect(await count(client, "user_profiles")).toBe(1);
+      expect(await count(client, "user_profiles")).toBe(2); // users are only deleted when asked
       await client.query("insert into audit_logs (action, entity_type) values ('x', 'y')");
       await expect(client.query("delete from audit_logs")).rejects.toThrow(); // protected again
+    });
+  });
+
+  it("--delete-other-users: the dry run lists exactly who would be deleted for good, and nothing happens without the right host", async () => {
+    await withDatabase(async (url, client) => {
+      const result = cli(url, "--products=zero", "--delete-other-users=o@x.test");
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toContain("DELETED FOR GOOD (1)");
+      expect(result.stdout).toContain("staff@x.test");
+      expect(result.stdout).toContain("Staff One (staff)");
+      expect(result.stdout).toContain("The one user kept: o@x.test");
+      expect(await count(client, "user_profiles")).toBe(2);
+      expect(await count(client, "auth.users")).toBe(2);
+    });
+  });
+
+  it("--delete-other-users needs an Owner's email; a wrong one, or none, stops before anything is changed", async () => {
+    await withDatabase(async (url, client) => {
+      for (const args of [["--delete-other-users"], ["--delete-other-users="], ["--delete-other-users=staff@x.test", "--confirm=127.0.0.1"], ["--delete-other-users=nobody@x.test", "--confirm=127.0.0.1"]]) {
+        const result = cli(url, "--products=zero", ...args);
+        expect(result.status, args.join(" ")).toBe(1);
+        expect(await count(client, "user_profiles")).toBe(2);
+        expect(await count(client, "sales")).toBe(1);
+      }
+    });
+  });
+
+  it("with the right host it deletes the other users and their logins, and keeps the Owner", async () => {
+    await withDatabase(async (url, client) => {
+      const result = cli(url, "--products=zero", "--delete-other-users=o@x.test", "--confirm=127.0.0.1");
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toContain("Done.");
+      expect((await client.query("select u.email from user_profiles up join auth.users u on u.id = up.id")).rows).toEqual([{ email: "o@x.test" }]);
+      expect(await count(client, "auth.users")).toBe(1);
+      expect(await count(client, "sales")).toBe(0);
     });
   });
 });

@@ -1,8 +1,8 @@
 // Usage (see the README, "Cleaning test data before real use"):
-//   npm run db:reset-test-data -- --products=zero            (dry run: shows what would happen)
+//   npm run db:reset-test-data -- --products=zero [--delete-other-users=<owner email>]   (dry run)
 //   npm run db:reset-test-data -- --products=zero --confirm=<database host shown by the dry run>
 import postgres from "postgres";
-import { type ProductsMode, type Row, describeData, resetTestData } from "./reset-test-data";
+import { type ProductsMode, type Row, describeData, findKeeper, listUsers, resetTestData } from "./reset-test-data";
 
 function arg(name: string): string | undefined {
   const prefix = `--${name}=`;
@@ -28,6 +28,10 @@ async function main() {
     );
   }
   const customers = process.argv.includes("--keep-customers") ? "keep" : "delete";
+  const keepUser = arg("delete-other-users");
+  if (process.argv.includes("--delete-other-users") || keepUser === "") {
+    fail("--delete-other-users needs the email of the Owner to keep, e.g. --delete-other-users=owner@example.com");
+  }
 
   // Only the host and database name are ever printed, never the password.
   const parsed = new URL(url!);
@@ -48,7 +52,16 @@ async function main() {
     else console.log(`Products: kept (${counts.products.products}) with their stock\n`);
     if (customers === "delete") line("Will be DELETED (customers):", counts.customers);
     else console.log(`Customers: kept (${counts.customers.customers})\n`);
-    line("Kept as they are:", counts.kept);
+    if (keepUser) {
+      const keeper = await findKeeper(run, keepUser);
+      const others = (await listUsers(run)).filter((user) => user.id !== keeper.id);
+      console.log(`Users and their logins that will be DELETED FOR GOOD (${others.length}):`);
+      for (const user of others) console.log(`    ${user.email.padEnd(34)} ${user.name} (${user.role}${user.active ? "" : ", deactivated"})`);
+      console.log(`\nThe one user kept: ${keeper.email} (${keeper.name}, owner)\n`);
+      line("Kept as they are:", Object.fromEntries(Object.entries(counts.kept).filter(([name]) => name !== "user_profiles")));
+    } else {
+      line("Kept as they are:", counts.kept);
+    }
 
     if (arg("confirm") !== host) {
       console.log(
@@ -59,7 +72,7 @@ async function main() {
       return;
     }
 
-    const result = await resetTestData(run, { products, customers });
+    const result = await resetTestData(run, { products, customers, deleteUsersExcept: keepUser });
     console.log("\nDone. The clean-up was checked and saved in one go.");
     line("Now:", result.after.cleared);
   } finally {

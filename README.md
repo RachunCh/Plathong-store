@@ -275,8 +275,8 @@ never from the app. **Back up the database first** (Supabase dashboard → Datab
 because this cannot be undone.
 
 ```bash
-npm run db:reset-test-data -- --products=zero            # a dry run: lists what would happen
-npm run db:reset-test-data -- --products=zero --confirm=<the host the dry run printed>
+npm run db:reset-test-data -- --products=zero --delete-other-users=rachun.chom@gmail.com   # a dry run: lists what would happen
+npm run db:reset-test-data -- --products=zero --delete-other-users=rachun.chom@gmail.com --confirm=<the host the dry run printed>
 ```
 
 - `--products=` is required: `keep` (keep products and their stock; the stock history restarts with
@@ -284,10 +284,14 @@ npm run db:reset-test-data -- --products=zero --confirm=<the host the dry run pr
   to 0, then load the real counts with Import products using `count` rows) or `delete` (delete the
   products and their special prices too; their photos stay in Supabase Storage).
 - Customers are deleted unless you add `--keep-customers`.
+- Users: all kept unless you add `--delete-other-users=<email of the Owner to keep>`, which deletes **every
+  other user for good, profile and login** (the dry run lists exactly who). The one to keep must be an
+  active Owner, otherwise it stops. Users can only be deleted together with the history they made, which is
+  why this is part of the clean-up (the app itself only ever deactivates users).
 - Always deleted: every sale (lines, tax lines, delivery charges), the receipt counter (the first real
   receipt is `2026-000001` again), all stock history and the **whole audit log, with no trace** (the
   clean-up itself is not recorded; this was the owner's choice).
-- Never touched: users and their logins, roles and permissions, tax rates, customer groups,
+- Never touched: the users you keep (and their logins), roles and permissions, tax rates, customer groups,
   categories and the store details (T-number).
 - Without `--confirm` it only prints the database name and host and the row counts; it executes only
   when `--confirm` equals that host, so it can't run against the wrong database by accident

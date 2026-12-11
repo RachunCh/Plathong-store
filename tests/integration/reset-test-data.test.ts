@@ -157,4 +157,91 @@ describe("cleaning test data before real use", () => {
       await expect(db.exec("delete from audit_logs")).rejects.toThrow();
     });
   });
+
+  describe("deleting the other users", () => {
+    const keep = (email = "owner@x.test"): ResetOptions => ({ products: "zero", customers: "delete", deleteUsersExcept: email });
+    const users = (db: Db) => db.query("select u.email from user_profiles up join auth.users u on u.id = up.id order by 1");
+    const logins = (db: Db) => db.query("select email from auth.users order by 1");
+
+    it("deletes every other user and login for good, and keeps the Owner with their role", async () => {
+      await withFreshDatabase(async (db) => {
+        await testedShop(db);
+        await db.exec("insert into auth.users (id, email) values ('00000000-0000-4000-8000-000000000003', 'ghost@x.test')"); // a login with no profile
+        await resetTestData(run(db), keep());
+        expect(await users(db)).toEqual([{ email: "owner@x.test" }]);
+        expect(await logins(db)).toEqual([{ email: "owner@x.test" }]);
+        expect((await db.query("select r.code from user_profiles up join roles r on r.id = up.role_id"))[0].code).toBe("owner");
+        // The rest of the clean-up happened too, and roles and permissions stay.
+        expect(await n(db, "sales")).toBe(0);
+        expect(await n(db, "audit_logs")).toBe(0);
+        expect(await n(db, "roles")).toBe(3);
+        expect(await n(db, "permissions")).toBeGreaterThan(10);
+      });
+    });
+
+    it("finds the Owner by email in any letter case", async () => {
+      await withFreshDatabase(async (db) => {
+        await testedShop(db);
+        await resetTestData(run(db), keep("OWNER@x.test"));
+        expect(await users(db)).toEqual([{ email: "owner@x.test" }]);
+      });
+    });
+
+    it("the Opening stock entries (products=keep) are made by the Owner who stays, not by someone who is deleted", async () => {
+      await withFreshDatabase(async (db) => {
+        await testedShop(db);
+        await db.exec(`insert into auth.users (id, email) values ('00000000-0000-4000-8000-000000000009', 'older-owner@x.test');
+          insert into user_profiles (id, display_name, preferred_language, role_id, created_at)
+          values ('00000000-0000-4000-8000-000000000009', 'Older owner', 'th', (select id from roles where code = 'owner'), '2020-01-01')`);
+        await resetTestData(run(db), { products: "keep", customers: "delete", deleteUsersExcept: "owner@x.test" });
+        expect(await db.query("select u.email from stock_movements m join auth.users u on u.id = m.created_by")).toEqual([{ email: "owner@x.test" }]);
+        expect(await users(db)).toEqual([{ email: "owner@x.test" }]);
+      });
+    });
+
+    it.each([
+      ["someone who is not an Owner", "staff@x.test", /not an Owner/],
+      ["an email nobody has", "nobody@x.test", /No user with the email/],
+      ["something that is not a plain email", "x'; drop table sales; --@x.test", /not a plain email/],
+    ])("refuses %s as the user to keep, and changes nothing", async (_name, email, message) => {
+      await withFreshDatabase(async (db) => {
+        await testedShop(db);
+        await expect(resetTestData(run(db), keep(email))).rejects.toThrow(message);
+        expect(await n(db, "sales")).toBe(2);
+        expect(await n(db, "audit_logs")).toBe(2);
+        expect(await n(db, "user_profiles")).toBe(2);
+        await expect(db.exec("delete from audit_logs")).rejects.toThrow();
+      });
+    });
+
+    it("refuses a deactivated Owner as the one to keep", async () => {
+      await withFreshDatabase(async (db) => {
+        await testedShop(db);
+        await db.exec("update user_profiles set is_active = false, deactivated_at = now() where id = '00000000-0000-4000-8000-000000000001'");
+        await expect(resetTestData(run(db), keep())).rejects.toThrow(/deactivated/);
+        expect(await n(db, "user_profiles")).toBe(2);
+      });
+    });
+
+    it("rolls the users back too when something fails afterwards", async () => {
+      await withFreshDatabase(async (db) => {
+        await testedShop(db);
+        await db.exec(`create table customer_notes (id serial primary key, customer_id uuid not null references customers(id));
+          insert into customer_notes (customer_id) select id from customers`);
+        await expect(resetTestData(run(db), keep())).rejects.toThrow();
+        expect(await users(db)).toEqual([{ email: "owner@x.test" }, { email: "staff@x.test" }]);
+        expect(await logins(db)).toHaveLength(2);
+        expect(await n(db, "sales")).toBe(2);
+      });
+    });
+
+    it("without the option every user stays", async () => {
+      await withFreshDatabase(async (db) => {
+        await testedShop(db);
+        await resetTestData(run(db), all);
+        expect(await n(db, "user_profiles")).toBe(2);
+        expect(await logins(db)).toHaveLength(2);
+      });
+    });
+  });
 });

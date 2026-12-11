@@ -15,6 +15,9 @@ export type ResetOptions = {
   // zero: keep products, set every stock to 0; delete: delete the products too.
   products: ProductsMode;
   customers: "keep" | "delete";
+  // The email of the one active Owner to keep: every other user (their profile AND their login)
+  // is deleted for good. Leave out to keep all users.
+  deleteUsersExcept?: string;
 };
 
 // Tables with the protection triggers (append-only / never deleted).
@@ -30,6 +33,32 @@ const count = async (run: Runner, table: string) =>
   Number((await run.query(`select count(*)::int as n from "${table}"`))[0].n);
 
 export type Counts = Record<string, number>;
+
+// Emails go into SQL text (the runner has no parameters), so only plain ones are accepted.
+const SAFE_EMAIL = /^[^\s'";\\]+@[^\s'";\\]+$/;
+const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;
+
+export type UserRow = { id: string; email: string; name: string; role: string; active: boolean };
+
+export async function listUsers(run: Runner): Promise<UserRow[]> {
+  const found = await run.query(
+    `select up.id, u.email, up.display_name as name, r.code as role, up.is_active as active
+     from user_profiles up join auth.users u on u.id = up.id join roles r on r.id = up.role_id
+     order by u.email`,
+  );
+  return found.map((row) => ({ id: String(row.id), email: String(row.email), name: String(row.name), role: String(row.role), active: Boolean(row.active) }));
+}
+
+// The user to keep: it must exist, be an Owner and be active, so the shop is never left
+// without someone who can log in and manage it.
+export async function findKeeper(run: Runner, email: string): Promise<UserRow> {
+  if (!SAFE_EMAIL.test(email)) throw new Error(`"${email}" is not a plain email address`);
+  const keeper = (await listUsers(run)).find((user) => user.email.toLowerCase() === email.toLowerCase());
+  if (!keeper) throw new Error(`No user with the email ${email}`);
+  if (keeper.role !== "owner") throw new Error(`${email} is not an Owner; the user you keep must be an Owner`);
+  if (!keeper.active) throw new Error(`${email} is deactivated; the user you keep must be active`);
+  return keeper;
+}
 
 // How many rows each table has right now (nothing is changed).
 export async function describeData(run: Runner): Promise<{ cleared: Counts; products: Counts; customers: Counts; kept: Counts }> {
@@ -50,12 +79,17 @@ export async function resetTestData(run: Runner, options: ResetOptions): Promise
   const before = await describeData(run);
   await run.query("begin");
   try {
-    if (options.products === "keep") {
+    // Who made the "Opening stock" entries: the Owner kept, else the first Owner.
+    let ownerId: string | null = null;
+    const keeper = options.deleteUsersExcept ? await findKeeper(run, options.deleteUsersExcept) : null;
+    if (keeper) ownerId = keeper.id;
+    else {
       const owners = await run.query(
         `select up.id from user_profiles up join roles r on r.id = up.role_id where r.code = 'owner' order by up.created_at limit 1`,
       );
-      if (owners.length === 0) throw new Error("No Owner account found; the Opening stock entries need one");
+      ownerId = owners.length > 0 ? String(owners[0].id) : null;
     }
+    if (options.products === "keep" && !ownerId) throw new Error("No Owner account found; the Opening stock entries need one");
 
     for (const table of PROTECTED) await run.query(`alter table "${table}" disable trigger user`);
 
@@ -71,12 +105,19 @@ export async function resetTestData(run: Runner, options: ResetOptions): Promise
       await run.query(
         `insert into stock_movements (product_id, quantity_change, quantity_after, reason, note, created_by)
          select p.id, p.stock_quantity, p.stock_quantity, 'stock_in', 'Opening stock after data reset',
-                (select up.id from user_profiles up join roles r on r.id = up.role_id where r.code = 'owner' order by up.created_at limit 1)
+                ${quote(ownerId!)}::uuid
          from products p where p.stock_quantity > 0`,
       );
     }
     if (options.customers === "delete") await run.query(`delete from customers`);
     await run.query(`delete from audit_logs`);
+
+    // Nothing points at the other users any more, so they can go: first their profiles, then
+    // their logins (auth.users).
+    if (keeper) {
+      await run.query(`delete from user_profiles where id <> ${quote(keeper.id)}::uuid`);
+      await run.query(`delete from auth.users where id <> ${quote(keeper.id)}::uuid`);
+    }
 
     for (const table of PROTECTED) await run.query(`alter table "${table}" enable trigger user`);
 
@@ -94,7 +135,13 @@ export async function resetTestData(run: Runner, options: ResetOptions): Promise
     if (options.products === "zero" && Number((await run.query(`select count(*)::int n from products where stock_quantity <> 0`))[0].n) !== 0) problems.push("stock is not 0");
     if (options.customers === "delete" ? after.customers.customers !== 0 : after.customers.customers !== before.customers.customers) problems.push("customers not as expected");
     for (const table of KEPT) {
+      if (table === "user_profiles" && keeper) continue;
       if (after.kept[table] !== before.kept[table]) problems.push(`${table} changed`);
+    }
+    if (keeper) {
+      const left = await listUsers(run);
+      if (left.length !== 1 || left[0].id !== keeper.id) problems.push("the users left are not just the one to keep");
+      if (Number((await run.query(`select count(*)::int n from auth.users`))[0].n) !== 1) problems.push("logins other than the one to keep are left");
     }
     // The protections must be back on: a delete on the audit log has to fail again.
     const disabled = await run.query(
