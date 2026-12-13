@@ -84,6 +84,9 @@ function CancelledBanner() {
 
 const reducedNote = "※印は軽減税率(8%)対象商品です";
 
+// "箱 (10)" or "袋 (0.25 kg)": the pack's name and what is in it.
+const packText = (pack: NonNullable<ReceiptData["items"][number]["pack"]>) => `${pack.nameJa} (${formatQuantity(pack.contents)}${pack.inKg ? " kg" : ""})`;
+
 // The narrow receipt (about 80 mm wide, like a till roll).
 export function ReceiptView({ sale }: { sale: ReceiptData }) {
   const anyReduced = [...sale.items, ...sale.fees].some((line) => isReduced(line.ratePercentage));
@@ -106,7 +109,8 @@ export function ReceiptView({ sale }: { sale: ReceiptData }) {
             <p className="text-xs text-slate-500">{item.nameTh}</p>
             <div className="flex justify-between gap-2 text-xs">
               <span>
-                {formatQuantity(item.quantity)}{item.soldByWeight ? " kg" : ""} × {yen(item.unitPrice)}{item.soldByWeight ? "/kg" : ""}
+                {formatQuantity(item.quantity)}{item.soldByWeight ? " kg" : ""}
+                {item.pack ? ` × ${packText(item.pack)}` : ""} × {yen(item.unitPrice)}{item.soldByWeight ? "/kg" : ""}
               </span>
               <span className="text-sm tabular-nums">{yen(item.lineTotal)}</span>
             </div>
@@ -175,9 +179,10 @@ export function DeliveryNoteView({ sale }: { sale: ReceiptData }) {
               <td className="py-1">
                 {isReduced(item.ratePercentage) ? "※" : ""}{item.nameJa}
                 <span className="block text-xs text-slate-500">{item.nameTh}</span>
+                {item.pack ? <span className="block text-xs text-slate-600">{packText(item.pack)}</span> : null}
               </td>
               <td className="py-1 text-right tabular-nums">{formatQuantity(item.quantity)}{item.soldByWeight ? " kg" : ""}</td>
-              <td className="py-1 text-right tabular-nums">{yen(item.unitPrice)}{item.soldByWeight ? "/kg" : ""}</td>
+              <td className="py-1 text-right tabular-nums">{yen(item.unitPrice)}{item.soldByWeight ? "/kg" : item.pack ? `/${item.pack.nameJa}` : ""}</td>
               <td className="py-1 text-right tabular-nums">{yen(item.lineTotal)}</td>
             </tr>
           ))}

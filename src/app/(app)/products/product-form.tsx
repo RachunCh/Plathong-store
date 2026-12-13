@@ -34,12 +34,20 @@ export type ProductFormProduct = {
   isActive: boolean;
   imageUrl: string | null;
   groupPrices: Record<string, number>;
+  pack: {
+    packNameId: string;
+    contents: number;
+    price: number;
+    barcode: string | null;
+    groupPrices: Record<string, number>;
+  } | null;
 };
 
 export type ProductFormOptions = {
   categories: { id: string; nameTh: string; nameJa: string; isActive: boolean }[];
   taxRates: { id: string; nameTh: string; nameJa: string; ratePercentage: string; isActive: boolean }[];
   groups: { id: string; name: string }[];
+  packNames: { id: string; nameTh: string; nameJa: string; isActive: boolean }[];
   // The tax rate a new product starts with.
   defaultTaxRateId: string;
 };
@@ -61,6 +69,15 @@ const text = {
     pieceNote: "ขายเป็นชิ้น: ราคาด้านบนคือราคาต่อชิ้น เปิดสวิตช์ถ้าสินค้านี้ขายตามน้ำหนัก เช่น ผักสด (Sold by the piece: the price above is per piece. Turn the switch on if this product is sold by weight, such as fresh vegetables)",
     cost: "ราคาทุน รวมภาษี (Cost price, tax included)",
     infoCost: "ต้องกรอก ราคาทุนต่อหน่วย (ต่อกก. สำหรับสินค้าชั่งขาย) รวมภาษี รายงานกำไรของเจ้าของคำนวณจากราคานี้ ใส่ 0 ได้ถ้าเป็นของแถม เห็นเฉพาะผู้ที่มีสิทธิ์ดูราคาทุน และไม่แสดงบนใบเสร็จหรือหน้าขาย (Required: the cost per unit, per kg for weighed products, tax included. The Owner's profit report is worked out from it; 0 is fine for gifts. Only visible to users allowed to see costs; never on receipts or at the register)",
+    packTitle: "ราคาแพ็ค (Pack price)",
+    infoPack: "ขายสินค้านี้เป็นแพ็คที่มีราคาเอง เช่น 1 กล่องมี 10 ถุง ราคา ¥3,000 หรือถุง 0.25 กก. ราคา ¥1,200 ที่หน้าขายพนักงานเลือกราคาปกติหรือแพ็ค ขายแพ็คจะหักสต็อกตามจำนวนในแพ็ค เว้นว่างทั้งหมดถ้าไม่มีแพ็ค ชื่อแพ็คจัดการที่เมนูชื่อแพ็ค (Sell this product as a pack with its own price, e.g. a box of 10 bags at ¥3,000, or a 0.25 kg bag at ¥1,200. At the register staff pick the normal price or the pack; a pack takes its contents out of the stock. Leave everything empty for no pack. Pack names are managed on the Pack Names screen)",
+    packName: "ชื่อแพ็ค (Pack name)",
+    noPack: "— ไม่มีแพ็ค (No pack) —",
+    packContents: "จำนวนในแพ็ค ชิ้น (Contents, pieces)",
+    packContentsKg: "น้ำหนักในแพ็ค กก. (Contents, kg)",
+    packPrice: "ราคาแพ็ค รวมภาษี (Pack price, tax included)",
+    packBarcode: "บาร์โค้ดของแพ็ค (Pack barcode)",
+    packGroupsTitle: "ราคาพิเศษของแพ็คตามกลุ่มลูกค้า (Pack prices by customer group)",
     lowStock: "แจ้งเตือนสต็อกต่ำเมื่อเหลือ (Low-stock alert at)",
     quantity: "จำนวนเริ่มต้น (Opening quantity)",
     quantityKg: "จำนวนเริ่มต้น เป็นกก. (Opening quantity, kg)",
@@ -110,6 +127,15 @@ const text = {
     pieceNote: "個数売り：上の価格は1個あたりです。生鮮野菜など量り売りの商品はスイッチをオンにしてください (Sold by the piece: the price above is per piece. Turn the switch on if this product is sold by weight, such as fresh vegetables)",
     cost: "仕入原価・税込 (Cost price, tax included)",
     infoCost: "必須です。1個あたり（計り売りは1kgあたり）の仕入原価・税込。オーナーの利益レポートはこの金額で計算されます。景品などは0で構いません。仕入原価を閲覧できる権限のあるユーザーだけに表示され、レシートやレジには表示されません (Required: the cost per unit, per kg for weighed products, tax included. The Owner's profit report is worked out from it; 0 is fine for gifts. Only visible to users allowed to see costs; never on receipts or at the register)",
+    packTitle: "パック価格 (Pack price)",
+    infoPack: "この商品を専用価格のパックとしても販売します。例：袋10個入りの箱を¥3,000、0.25kgの袋を¥1,200。レジでは通常価格かパックを選びます。パックを売ると入数分の在庫が減ります。パックがない場合は空のままにします。パック名は「パック名」画面で管理します (Sell this product as a pack with its own price, e.g. a box of 10 bags at ¥3,000, or a 0.25 kg bag at ¥1,200. At the register staff pick the normal price or the pack; a pack takes its contents out of the stock. Leave everything empty for no pack. Pack names are managed on the Pack Names screen)",
+    packName: "パック名 (Pack name)",
+    noPack: "— パックなし (No pack) —",
+    packContents: "入数（個） (Contents, pieces)",
+    packContentsKg: "内容量（kg） (Contents, kg)",
+    packPrice: "パック価格（税込） (Pack price, tax included)",
+    packBarcode: "パックのバーコード (Pack barcode)",
+    packGroupsTitle: "グループ別のパック特別価格 (Pack prices by customer group)",
     lowStock: "在庫僅少の通知数量 (Low-stock alert at)",
     quantity: "初期数量 (Opening quantity)",
     quantityKg: "初期数量 kg (Opening quantity, kg)",
@@ -381,6 +407,76 @@ export function ProductForm({
           </div>
         </div>
       </div>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5" data-testid="pack-section">
+        <div className="mb-3 flex items-center gap-2">
+          <h2 className="font-bold">{t.packTitle}</h2>
+          <InfoTip text={t.infoPack} />
+        </div>
+        <div key={fieldsKey} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <SelectField
+            name="packNameId"
+            label={t.packName}
+            defaultValue={v("packNameId", product?.pack?.packNameId ?? "")}
+            error={state.fieldErrors.packNameId}
+            options={[
+              { value: "", label: t.noPack },
+              ...options.packNames
+                .filter((pack) => pack.isActive || pack.id === product?.pack?.packNameId)
+                .map((pack) => ({ value: pack.id, label: name(pack) + (pack.isActive ? "" : t.inactiveRate) })),
+            ]}
+          />
+          <TextField
+            name="packContents"
+            label={byWeight ? t.packContentsKg : t.packContents}
+            inputMode="decimal"
+            defaultValue={v("packContents", product?.pack ? String(product.pack.contents) : "")}
+            error={state.fieldErrors.packContents}
+            readOnly={!canEditPrices}
+          />
+          <TextField
+            name="packPrice"
+            label={t.packPrice}
+            prefix="¥"
+            inputMode="numeric"
+            defaultValue={v("packPrice", product?.pack ? String(product.pack.price) : "")}
+            error={state.fieldErrors.packPrice}
+            readOnly={!canEditPrices}
+          />
+          <TextField
+            name="packBarcode"
+            label={t.packBarcode}
+            inputMode="numeric"
+            defaultValue={v("packBarcode", product?.pack?.barcode ?? "")}
+            error={state.fieldErrors.packBarcode}
+            maxLength={32}
+            readOnly={!canEditPrices}
+          />
+        </div>
+        {options.groups.length > 0 ? (
+          <div className="mt-4 border-t border-slate-100 pt-4">
+            <p className="mb-2 text-sm font-semibold">{t.packGroupsTitle}</p>
+            <div key={fieldsKey} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {options.groups.map((group) => (
+                <TextField
+                  key={group.id}
+                  name={`packGroupPrice:${group.id}`}
+                  label={group.name}
+                  prefix="¥"
+                  inputMode="numeric"
+                  placeholder={canEditPrices ? "—" : undefined}
+                  defaultValue={v(
+                    `packGroupPrice:${group.id}`,
+                    product?.pack?.groupPrices[group.id] !== undefined ? String(product.pack.groupPrices[group.id]) : "",
+                  )}
+                  error={state.fieldErrors[`packGroupPrice:${group.id}`]}
+                  readOnly={!canEditPrices}
+                />
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5">
         <div className="mb-3 flex items-center gap-2">

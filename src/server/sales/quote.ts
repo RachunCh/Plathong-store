@@ -2,19 +2,26 @@ import "server-only";
 
 import { db } from "@/db";
 import { productImageUrl } from "@/server/storage";
-import { type SaleProduct, loadCustomer, loadFeeRate, loadGroupPrices, loadProducts } from "./cart";
+import { type SalePack, type SaleProduct, loadCustomer, loadFeeRate, loadGroupPrices, loadPackGroupPrices, loadPacks, loadProducts } from "./cart";
+import { type LineRequest, mergeLines, stockMilli } from "./lines";
 import type { FeeCode } from "./delivery";
-import { type Discount, MAX_LINES, calculateSale, toMilli } from "./calc";
+import { type Discount, MAX_LINES, calculateSale } from "./calc";
 
 export type QuoteProblem =
   | "product_not_found"
   | "product_inactive"
+  | "pack_not_found"
   | "invalid_quantity"
   | "whole_quantity_only"
   | "out_of_stock";
 
 export type QuoteLine = {
   productId: string;
+  // Set when the line is a pack (Box of 10); then quantity counts packs.
+  packId: string | null;
+  packNameTh: string | null;
+  packNameJa: string | null;
+  packContents: number | null;
   sku: string;
   nameTh: string;
   nameJa: string;
@@ -47,7 +54,7 @@ export type Quote = {
 };
 
 export type QuoteInput = {
-  lines: { productId: string; quantity: number }[];
+  lines: LineRequest[];
   customerId: string | null;
   discount: Discount;
   fees?: { code: FeeCode; amount: number }[];
@@ -57,20 +64,17 @@ export type QuoteInput = {
 // on the server with the same rules as the checkout. Nothing is locked or saved, and the
 // checkout checks everything again when the sale is paid.
 export async function quoteSale(input: QuoteInput): Promise<Quote> {
-  const wanted = new Map<string, number>();
-  const invalid = new Set<string>();
-  for (const line of input.lines.slice(0, MAX_LINES)) {
-    const milli = toMilli(line.quantity);
-    if (milli === null || milli < 1) invalid.add(line.productId);
-    wanted.set(line.productId, (wanted.get(line.productId) ?? 0) + (milli ?? 0) / 1000);
-  }
-  const ids = [...wanted.keys()];
+  const merged = mergeLines(input.lines.slice(0, MAX_LINES));
+  const ids = [...new Set(merged.map((line) => line.productId))];
+  const packIds = [...new Set(merged.flatMap((line) => (line.packId ? [line.packId] : [])))];
 
   const found = await loadProducts(db, ids, false);
+  const foundPacks = await loadPacks(db, packIds);
 
   let customer: Quote["customer"] = null;
   let customerProblem: Quote["customerProblem"] = null;
   let groupPrices = new Map<string, number>();
+  let packGroupPrices = new Map<string, number>();
   if (input.customerId) {
     const row = await loadCustomer(db, input.customerId);
     if (!row) customerProblem = "customer_not_found";
@@ -78,38 +82,56 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
     else {
       customer = { id: row.id, name: row.name, groupName: row.groupName };
       groupPrices = await loadGroupPrices(db, row.groupId, ids);
+      packGroupPrices = await loadPackGroupPrices(db, row.groupId, packIds);
     }
   }
 
-  const lines: QuoteLine[] = ids.map((productId) => {
+  // A product's loose units and its packs share one stock, so the check adds them up.
+  const usedMilli = new Map<string, number>();
+  for (const line of merged) {
+    const pack = line.packId ? (foundPacks.get(line.packId) ?? null) : null;
+    usedMilli.set(line.productId, (usedMilli.get(line.productId) ?? 0) + stockMilli(line, pack));
+  }
+
+  const lines: QuoteLine[] = merged.map((line) => {
+    const { productId } = line;
     const product: SaleProduct | undefined = found.get(productId);
-    const quantity = wanted.get(productId)!;
+    const quantity = line.milli / 1000;
+    const pack: SalePack | null = line.packId ? (foundPacks.get(line.packId) ?? null) : null;
+    const packFields = {
+      packId: line.packId,
+      packNameTh: pack?.nameTh ?? null,
+      packNameJa: pack?.nameJa ?? null,
+      packContents: pack?.contents ?? null,
+    };
     if (!product) {
       return {
-        productId, sku: "", nameTh: "", nameJa: "", imageUrl: null, quantity, unitPrice: 0,
+        productId, ...packFields, sku: "", nameTh: "", nameJa: "", imageUrl: null, quantity, unitPrice: 0,
         priceSource: "standard", lineTotal: null, ratePercentage: 0, stock: 0, soldByWeight: false,
         problem: "product_not_found",
       };
     }
-    const special = groupPrices.get(productId);
+    const special = pack ? packGroupPrices.get(pack.id) : groupPrices.get(productId);
     let problem: QuoteProblem | null = null;
     if (!product.isActive) problem = "product_inactive";
-    else if (invalid.has(productId) || quantity <= 0) problem = "invalid_quantity";
-    else if (!product.soldByWeight && !Number.isInteger(quantity)) problem = "whole_quantity_only";
-    else if (quantity > product.stock) problem = "out_of_stock";
+    else if (line.packId && pack?.productId !== productId) problem = "pack_not_found";
+    else if (!line.valid || quantity <= 0) problem = "invalid_quantity";
+    else if ((pack || !product.soldByWeight) && !Number.isInteger(quantity)) problem = "whole_quantity_only";
+    else if ((usedMilli.get(productId) ?? 0) / 1000 > product.stock) problem = "out_of_stock";
     return {
       productId,
+      ...packFields,
       sku: product.sku,
       nameTh: product.nameTh,
       nameJa: product.nameJa,
       imageUrl: productImageUrl(product.imagePath),
       quantity,
-      unitPrice: special ?? product.standardPrice,
+      unitPrice: special ?? (pack ? pack.price : product.standardPrice),
       priceSource: special === undefined ? "standard" : "group",
       lineTotal: null,
       ratePercentage: Number(product.ratePercentage),
       stock: product.stock,
-      soldByWeight: product.soldByWeight,
+      soldByWeight: pack ? false : product.soldByWeight,
       problem,
     };
   });

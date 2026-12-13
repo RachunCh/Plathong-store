@@ -1,6 +1,6 @@
 import "server-only";
 
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { products, saleItems, sales, stockMovements } from "@/db/schema";
 import { roundQuantity } from "@/server/stock/schema";
@@ -35,8 +35,9 @@ export async function getCancelDetail(id: string): Promise<CancelDetail | null> 
       sku: saleItems.sku,
       nameTh: saleItems.nameTh,
       nameJa: saleItems.nameJa,
-      quantity: saleItems.quantity,
-      soldByWeight: saleItems.soldByWeight,
+      // What goes back on the shelf: for a pack line, the packs times what is in each.
+      quantity: sql<number>`(${saleItems.quantity} * coalesce(${saleItems.packContents}, 1))::float8`,
+      soldByWeight: sql<boolean>`(${saleItems.soldByWeight} or coalesce(${saleItems.packInKg}, false))`,
     })
     .from(saleItems)
     .where(eq(saleItems.saleId, id))
@@ -91,7 +92,12 @@ export async function cancelSale(args: {
       }
 
       const items = await tx
-        .select({ productId: saleItems.productId, sku: saleItems.sku, quantity: saleItems.quantity })
+        .select({
+          productId: saleItems.productId,
+          sku: saleItems.sku,
+          // A pack line returns the packs times what is in each, in the product's own unit.
+          quantity: sql<number>`(${saleItems.quantity} * coalesce(${saleItems.packContents}, 1))::float8`,
+        })
         .from(saleItems)
         .where(eq(saleItems.saleId, id))
         .orderBy(saleItems.productId);
@@ -105,12 +111,18 @@ export async function cancelSale(args: {
         .for("update");
       const stock = new Map(locked.map((row) => [row.id, row.stock]));
 
+      // A product can be on two lines (loose units and a pack): it gets back what both took, in one movement.
+      const returning = new Map<string, number>();
       for (const item of items) {
-        const after = roundQuantity((stock.get(item.productId) ?? 0) + item.quantity);
-        await tx.update(products).set({ stockQuantity: after }).where(eq(products.id, item.productId));
+        returning.set(item.productId, roundQuantity((returning.get(item.productId) ?? 0) + item.quantity));
+      }
+
+      for (const [productId, quantity] of returning) {
+        const after = roundQuantity((stock.get(productId) ?? 0) + quantity);
+        await tx.update(products).set({ stockQuantity: after }).where(eq(products.id, productId));
         await tx.insert(stockMovements).values({
-          productId: item.productId,
-          quantityChange: item.quantity,
+          productId,
+          quantityChange: quantity,
           quantityAfter: after,
           reason: "return",
           note: `Cancelled ${sale.receiptNumber}`,

@@ -109,3 +109,24 @@ export async function addCustomer(
   );
   return row.id;
 }
+
+// A pack name from the managed list (the base data already has Pack, Box, Bag, Dozen, Case, Set).
+export async function packNameId(nameTh = "กล่อง"): Promise<string> {
+  const [row] = await rows<{ id: string }>("select id from pack_names where name_th = $1", [nameTh]);
+  return row.id;
+}
+
+// A pack (second price) for a product: contents are in the product's own unit (pieces, or kg).
+export async function addPack(options: {
+  productId: string;
+  contents: number;
+  price: number;
+  nameTh?: string;
+  barcode?: string | null;
+}): Promise<string> {
+  const [row] = await rows<{ id: string }>(
+    "insert into product_packs (product_id, pack_name_id, contents, price, barcode) values ($1,$2,$3,$4,$5) returning id",
+    [options.productId, await packNameId(options.nameTh), options.contents, options.price, options.barcode ?? null],
+  );
+  return row.id;
+}

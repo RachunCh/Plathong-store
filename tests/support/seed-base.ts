@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { PERMISSIONS, ROLES } from "../../src/db/seed/access-data";
-import { DEFAULT_TAX_RATES } from "../../src/db/seed/catalog-data";
+import { DEFAULT_PACK_NAMES, DEFAULT_TAX_RATES } from "../../src/db/seed/catalog-data";
 import { DEFAULT_STORE_SETTINGS as STORE } from "../../src/db/seed/settings-data";
 
 // A tiny database interface so the same helpers work against a plain `pg` client
@@ -76,6 +76,10 @@ export async function seedBase(db: Db): Promise<void> {
       "insert into tax_rates (name_th, name_ja, rate_percentage, is_default) values ($1,$2,$3,$4)",
       [rate.nameTh, rate.nameJa, rate.ratePercentage, rate.isDefault],
     );
+  }
+  // The migration writes these on a real database (so a fresh one already has them); the tests' reset empties them.
+  for (const [index, pack] of DEFAULT_PACK_NAMES.entries()) {
+    await db.query("insert into pack_names (name_th, name_ja, sort_order) values ($1,$2,$3) on conflict do nothing", [pack.nameTh, pack.nameJa, index + 1]);
   }
   // The migration writes this row on a real database; the tests' reset empties it.
   await db.query(

@@ -169,6 +169,15 @@ form never shows old values.
 - **Sales list** (`/sales`, `src/server/sales/list.ts`): `sale.view` to look, `sale.create` to
   change shipping. Filters go through `parseSaleFilter`; the search suggests via
   `/api/sales/suggest`. Only list fields are returned (no phone or address).
+- **Packs** (a product's second price: `product_packs`, names in `pack_names` managed at `/pack-names`,
+  `src/server/products/pack.ts`): a cart/sale line is a product plus an optional `packId`
+  (`src/server/sales/lines.ts`: merge by `lineKey`, `stockMilli`); `quantity` counts packs and the
+  stock taken is quantity x contents, summed per product (loose + packs share one stock, one stock
+  movement per product, also when cancelling). Check pack rules BEFORE writing inside a transaction
+  (returning an error does not roll back). Pack barcodes must stay apart from product barcodes (form,
+  import). Pack data on sale lines is a snapshot with no foreign key (sale_items are append-only).
+  Reports and cancel count in the product's own unit (`quantity * coalesce(pack_contents, 1)`).
+  Test data for packs: `addPack` in `tests/support/fixtures.ts` and `tests/e2e/helpers.ts`.
 - **Register (POS):** the browser never decides money. `/pos` sends product ids and
   quantities only; `quoteCart` (display) and `checkoutSale` (pay) both read prices through
   `src/server/sales/cart.ts`. A search box that takes scanner input must empty itself on

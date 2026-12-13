@@ -30,7 +30,18 @@ export type ReceiptData = {
     carrier: Carrier;
     trackingNumber: string | null;
   } | null;
-  items: { id: string; nameJa: string; nameTh: string; quantity: number; soldByWeight: boolean; unitPrice: number; lineTotal: number; ratePercentage: string }[];
+  items: {
+    id: string;
+    nameJa: string;
+    nameTh: string;
+    quantity: number;
+    soldByWeight: boolean;
+    // Set when a pack was sold (Box of 10): quantity then counts packs.
+    pack: { nameJa: string; nameTh: string; contents: number; inKg: boolean } | null;
+    unitPrice: number;
+    lineTotal: number;
+    ratePercentage: string;
+  }[];
   fees: { id: string; nameJa: string; nameTh: string; amount: number; ratePercentage: string }[];
   taxLines: { ratePercentage: string; taxableIncl: number; taxAmount: number }[];
   // Shown on the screen only (never on the printed paper).
@@ -78,6 +89,10 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
         nameTh: saleItems.nameTh,
         quantity: saleItems.quantity,
         soldByWeight: saleItems.soldByWeight,
+        packNameJa: saleItems.packNameJa,
+        packNameTh: saleItems.packNameTh,
+        packContents: saleItems.packContents,
+        packInKg: saleItems.packInKg,
         unitPrice: saleItems.unitPrice,
         lineTotal: saleItems.lineTotal,
         ratePercentage: saleItems.taxRatePercentage,
@@ -132,7 +147,13 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
             trackingNumber: sale.trackingNumber,
           }
         : null,
-    items,
+    items: items.map(({ packNameJa, packNameTh, packContents, packInKg, ...item }) => ({
+      ...item,
+      pack:
+        packNameJa !== null && packNameTh !== null && packContents !== null
+          ? { nameJa: packNameJa, nameTh: packNameTh, contents: packContents, inKg: Boolean(packInKg) }
+          : null,
+    })),
     fees,
     taxLines,
     cancellation:

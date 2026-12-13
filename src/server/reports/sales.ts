@@ -82,7 +82,8 @@ export async function loadSalesReport(range: ReportRange, topProducts = 10): Pro
 
   const productRows = await rowsOf(sql`
     select i.sku, max(i.name_th) as name_th, max(i.name_ja) as name_ja,
-           sum(i.quantity)::float8 as quantity, bool_or(i.sold_by_weight) as by_weight, sum(i.line_total)::int as revenue
+           sum(i.quantity * coalesce(i.pack_contents, 1))::float8 as quantity,
+           bool_or(i.sold_by_weight or coalesce(i.pack_in_kg, false)) as by_weight, sum(i.line_total)::int as revenue
     from sale_items i join sales s on s.id = i.sale_id
     where s.status = 'completed' and ${inRange(range)}
     group by i.sku order by revenue desc, i.sku limit ${topProducts}`);

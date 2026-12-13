@@ -2,7 +2,7 @@ import "server-only";
 
 import { eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
-import { categories, products, stockMovements, taxRates } from "@/db/schema";
+import { categories, productPacks, products, stockMovements, taxRates } from "@/db/schema";
 import { uniqueViolationName } from "@/server/db-errors";
 import { roundQuantity } from "@/server/stock/schema";
 import type { RawRow } from "./parse";
@@ -51,8 +51,9 @@ async function loadProducts(executor: Executor, rows: RawRow[], lock: boolean): 
 }
 
 // The active tax rates and categories a new product may use.
-async function loadContext(executor: Executor, canCreate: boolean): Promise<PlanContext> {
-  const [rates, cats] = await Promise.all([
+async function loadContext(executor: Executor, canCreate: boolean, rows: RawRow[]): Promise<PlanContext> {
+  const fileBarcodes = [...new Set(rows.map((row) => normalize(row.barcode)).filter(Boolean))];
+  const [rates, cats, packs] = await Promise.all([
     executor
       .select({ id: taxRates.id, ratePercentage: taxRates.ratePercentage, isDefault: taxRates.isDefault })
       .from(taxRates)
@@ -61,8 +62,12 @@ async function loadContext(executor: Executor, canCreate: boolean): Promise<Plan
       .select({ id: categories.id, nameTh: categories.nameTh, nameJa: categories.nameJa })
       .from(categories)
       .where(eq(categories.isActive, true)),
+    fileBarcodes.length > 0
+      ? executor.select({ barcode: productPacks.barcode }).from(productPacks).where(inArray(productPacks.barcode, fileBarcodes))
+      : Promise.resolve([] as { barcode: string | null }[]),
   ]);
   return {
+    packBarcodes: new Set(packs.flatMap((pack) => (pack.barcode ? [pack.barcode] : []))),
     canCreate,
     taxRates: rates.map((rate) => ({ ...rate, ratePercentage: Number(rate.ratePercentage) })),
     categories: cats,
@@ -71,7 +76,7 @@ async function loadContext(executor: Executor, canCreate: boolean): Promise<Plan
 
 // What the file would do right now. Nothing is changed.
 export async function previewImport(rows: RawRow[], canCreate = false) {
-  const [loaded, context] = await Promise.all([loadProducts(db, rows, false), loadContext(db, canCreate)]);
+  const [loaded, context] = await Promise.all([loadProducts(db, rows, false), loadContext(db, canCreate, rows)]);
   const plan = planImport(rows, indexProducts(loaded), context);
   return { plan, counts: summarize(plan) };
 }
@@ -89,7 +94,7 @@ export type ApplyResult =
 export async function applyImport(rows: RawRow[], actorId: string, canCreate = false): Promise<ApplyResult> {
   try {
     return await db.transaction(async (tx): Promise<ApplyResult> => {
-      const [loaded, context] = await Promise.all([loadProducts(tx, rows, true), loadContext(tx, canCreate)]);
+      const [loaded, context] = await Promise.all([loadProducts(tx, rows, true), loadContext(tx, canCreate, rows)]);
       const plan = planImport(rows, indexProducts(loaded), context);
       if (plan.some((row) => row.status === "error")) return { ok: false, plan };
 
@@ -133,7 +138,7 @@ export async function applyImport(rows: RawRow[], actorId: string, canCreate = f
   } catch (error) {
     // Someone else added the same SKU or barcode between the check and the save.
     if (uniqueViolationName(error) !== null) {
-      const plan = planImport(rows, indexProducts(await loadProducts(db, rows, false)), await loadContext(db, canCreate));
+      const plan = planImport(rows, indexProducts(await loadProducts(db, rows, false)), await loadContext(db, canCreate, rows));
       return { ok: false, plan, conflict: true };
     }
     throw error;

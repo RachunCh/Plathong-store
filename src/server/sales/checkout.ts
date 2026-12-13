@@ -3,17 +3,18 @@ import "server-only";
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { products, receiptCounters, saleFees, saleItems, saleTaxLines, sales, stockMovements } from "@/db/schema";
-import { type SaleCustomer, loadCustomer, loadFeeRate, loadGroupPrices, loadProducts } from "./cart";
+import { type SaleCustomer, type SalePack, loadCustomer, loadFeeRate, loadGroupPrices, loadPackGroupPrices, loadPacks, loadProducts } from "./cart";
+import { type LineRequest, mergeLines, stockMilli } from "./lines";
 import { roundQuantity } from "@/server/stock/schema";
-import { type CalcError, type Discount, MAX_LINES, MAX_SUBTOTAL, calculateSale, changeFor, toMilli } from "./calc";
+import { type CalcError, type Discount, MAX_LINES, MAX_SUBTOTAL, calculateSale, changeFor } from "./calc";
 import { CARRIERS, type Carrier, FEE_CODES, FEE_NAMES, type FeeCode, type Recipient, cleanRecipient } from "./delivery";
 
 export type CheckoutInput = {
   // One id per attempt to pay (see `sales.requestId`).
   requestId: string;
-  // What the customer is buying. There are no prices here on purpose: the server
-  // looks every price up itself.
-  lines: { productId: string; quantity: number }[];
+  // What the customer is buying: a product, optionally one of its packs, and how many. There are no
+  // prices here on purpose: the server looks every price up itself.
+  lines: LineRequest[];
   customerId: string | null;
   discount: Discount;
   // Store pickup (the default), or home delivery to someone, by a carrier.
@@ -33,6 +34,7 @@ export type CheckoutError =
   | CalcError
   | "product_not_found"
   | "product_inactive"
+  | "pack_not_found"
   | "customer_not_found"
   | "customer_inactive"
   | "whole_quantity_only"
@@ -54,6 +56,8 @@ export type CheckoutResult =
       changeGiven: number | null;
       // The weights of the products sold by weight, "SKU:0.435,SKU2:1.2" (for the audit log).
       weights: string | null;
+      // The packs sold, "SKU:name×count" (for the audit log).
+      packs: string | null;
       // True when this request had already been paid (a repeat send); nothing new was made.
       replayed: boolean;
     }
@@ -97,6 +101,7 @@ async function findByRequest(tx: Tx, requestId: string): Promise<CheckoutResult 
         total: existing.total,
         changeGiven: existing.changeGiven,
         weights: null,
+        packs: null,
         replayed: true,
       }
     : null;
@@ -106,18 +111,15 @@ async function findByRequest(tx: Tx, requestId: string): Promise<CheckoutResult 
 // and their stock checked, the stock is taken off, and the sale, its lines, its tax lines
 // and the stock history are saved together. If anything is wrong nothing at all is saved.
 export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
-  // The same product on two lines is one line.
-  // Each quantity is checked as typed (before adding), so a value with too many decimals
-  // can't be quietly rounded into a valid one.
-  const milli = new Map<string, number>();
-  for (const line of input.lines) {
-    const thousandths = toMilli(line.quantity);
-    if (thousandths === null || thousandths < 1) return fail("invalid_quantity", { productId: line.productId });
-    milli.set(line.productId, (milli.get(line.productId) ?? 0) + thousandths);
-  }
-  const wanted = new Map([...milli].map(([productId, thousandths]) => [productId, thousandths / 1000]));
+  // The same product (and pack) on two lines is one line. Each quantity is checked as typed (before
+  // adding), so a value with too many decimals can't be quietly rounded into a valid one.
+  const merged = mergeLines(input.lines);
+  for (const line of merged) if (!line.valid) return fail("invalid_quantity", { productId: line.productId });
+  const wanted = new Map(merged.map((line) => [line.key, { ...line, quantity: line.milli / 1000 }]));
   if (wanted.size === 0) return fail("empty_cart");
   if (wanted.size > MAX_LINES) return fail("too_many_lines");
+  const productIds = [...new Set(merged.map((line) => line.productId))];
+  const packIds = [...new Set(merged.flatMap((line) => (line.packId ? [line.packId] : [])))];
 
   // Delivery rules, checked before anything is read or locked.
   const fees = input.fees ?? [];
@@ -150,17 +152,20 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
   return db.transaction(async (tx): Promise<CheckoutResult> => {
     // Locked in a fixed order, so two cashiers selling the same things can't wait on each
     // other crosswise. Until this transaction ends, nobody else can sell or change these.
-    const byId = await loadProducts(tx, [...wanted.keys()], true);
+    const byId = await loadProducts(tx, productIds, true);
+    const packs = await loadPacks(tx, packIds);
 
     // Sent again after it was already paid (checked after the lock, so a second copy
     // arriving at the same moment waits for the first and then finds it).
     const repeat = await findByRequest(tx, input.requestId);
     if (repeat) return repeat;
 
-    for (const productId of wanted.keys()) {
-      const product = byId.get(productId);
-      if (!product) return fail("product_not_found", { productId });
-      if (!product.isActive) return fail("product_inactive", { productId });
+    for (const line of wanted.values()) {
+      const product = byId.get(line.productId);
+      if (!product) return fail("product_not_found", { productId: line.productId });
+      if (!product.isActive) return fail("product_inactive", { productId: line.productId });
+      // A pack that was removed since the register loaded it, or that belongs to another product.
+      if (line.packId && packs.get(line.packId)?.productId !== line.productId) return fail("pack_not_found", { productId: line.productId });
     }
 
     // A customer brings their group's special prices.
@@ -171,31 +176,40 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
       if (!row.isActive) return fail("customer_inactive");
       customer = row;
     }
-    const groupPrices = customer
-      ? await loadGroupPrices(tx, customer.groupId, [...wanted.keys()])
-      : new Map<string, number>();
+    const groupPrices = customer ? await loadGroupPrices(tx, customer.groupId, productIds) : new Map<string, number>();
+    const packGroupPrices = customer ? await loadPackGroupPrices(tx, customer.groupId, packIds) : new Map<string, number>();
 
-    // Quantities, and then the stock: nothing can be sold that isn't on the shelf.
-    const shortages: Shortage[] = [];
-    for (const [productId, quantity] of wanted) {
-      const product = byId.get(productId)!;
-      if (quantity <= 0 || toMilli(quantity) === null) return fail("invalid_quantity", { productId });
-      if (!product.soldByWeight && !Number.isInteger(quantity)) {
-        return fail("whole_quantity_only", { productId });
+    // Quantities, and then the stock: nothing can be sold that isn't on the shelf. A pack takes its
+    // contents out of the product's stock, and a product's loose units and packs share that stock.
+    const usedMilli = new Map<string, number>();
+    for (const line of wanted.values()) {
+      const product = byId.get(line.productId)!;
+      const pack = line.packId ? packs.get(line.packId)! : null;
+      // Packs are counted whole, and so are all products not sold by weight.
+      if ((pack || !product.soldByWeight) && !Number.isInteger(line.quantity)) {
+        return fail("whole_quantity_only", { productId: line.productId });
       }
-      if (quantity > product.stock) {
-        shortages.push({ productId, sku: product.sku, requested: quantity, available: product.stock });
+      usedMilli.set(line.productId, (usedMilli.get(line.productId) ?? 0) + stockMilli(line, pack));
+    }
+    const shortages: Shortage[] = [];
+    for (const [productId, milli] of usedMilli) {
+      const product = byId.get(productId)!;
+      if (milli / 1000 > product.stock) {
+        shortages.push({ productId, sku: product.sku, requested: milli / 1000, available: product.stock });
       }
     }
     if (shortages.length > 0) return fail("out_of_stock", { shortages });
 
-    const lines = [...wanted].map(([productId, quantity]) => {
-      const product = byId.get(productId)!;
-      const special = groupPrices.get(productId);
+    const lines = [...wanted.values()].map((wantedLine) => {
+      const product = byId.get(wantedLine.productId)!;
+      const pack: SalePack | null = wantedLine.packId ? packs.get(wantedLine.packId)! : null;
+      const special = pack ? packGroupPrices.get(pack.id) : groupPrices.get(product.id);
+      const standard = pack ? pack.price : product.standardPrice;
       return {
         product,
-        quantity,
-        unitPrice: special ?? product.standardPrice,
+        pack,
+        quantity: wantedLine.quantity,
+        unitPrice: special ?? standard,
         priceSource: special === undefined ? ("standard" as const) : ("group" as const),
       };
     });
@@ -278,8 +292,15 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
         nameTh: line.product.nameTh,
         nameJa: line.product.nameJa,
         quantity: line.quantity,
-        soldByWeight: line.product.soldByWeight,
-        unitCost: line.product.costPrice,
+        packId: line.pack?.id ?? null,
+        packNameTh: line.pack?.nameTh ?? null,
+        packNameJa: line.pack?.nameJa ?? null,
+        packContents: line.pack?.contents ?? null,
+        packInKg: line.pack ? line.product.soldByWeight : null,
+        // A pack is counted in packs, never weighed, even when the product is sold by weight.
+        soldByWeight: line.pack ? false : line.product.soldByWeight,
+        // The cost is per unit (or kg); a pack costs that times what is in it.
+        unitCost: line.product.costPrice === null ? null : line.pack ? Math.round(line.product.costPrice * line.pack.contents) : line.product.costPrice,
         unitPrice: line.unitPrice,
         priceSource: line.priceSource,
         lineTotal: calculation.lineTotals[index],
@@ -312,12 +333,15 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
       })),
     );
 
-    for (const line of lines) {
-      const after = roundQuantity(line.product.stock - line.quantity);
-      await tx.update(products).set({ stockQuantity: after }).where(eq(products.id, line.product.id));
+    // One stock movement per product, whatever mix of loose units and packs was sold.
+    for (const [productId, milli] of usedMilli) {
+      const product = byId.get(productId)!;
+      const taken = milli / 1000;
+      const after = roundQuantity(product.stock - taken);
+      await tx.update(products).set({ stockQuantity: after }).where(eq(products.id, productId));
       await tx.insert(stockMovements).values({
-        productId: line.product.id,
-        quantityChange: -line.quantity,
+        productId,
+        quantityChange: -taken,
         quantityAfter: after,
         reason: "sale",
         note: receiptNumber,
@@ -335,8 +359,13 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
       changeGiven,
       weights:
         lines
-          .filter((line) => line.product.soldByWeight)
+          .filter((line) => line.product.soldByWeight && !line.pack)
           .map((line) => `${line.product.sku}:${line.quantity}`)
+          .join(",") || null,
+      packs:
+        lines
+          .filter((line) => line.pack)
+          .map((line) => `${line.product.sku}:${line.pack!.nameJa}×${line.quantity}`)
           .join(",") || null,
       replayed: false,
     };

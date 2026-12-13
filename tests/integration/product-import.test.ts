@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetDatabase, rows, run } from "../support/db-helpers";
-import { addCategory, addProduct, addUser } from "../support/fixtures";
+import { addCategory, addPack, addProduct, addUser } from "../support/fixtures";
 
 const session = vi.hoisted(() => ({
   user: null as null | {
@@ -102,6 +102,12 @@ describe("applyImport with new products", () => {
     expect(result.ok).toBe(false);
     expect(await products()).toEqual([expect.objectContaining({ sku: "OLD", stock: 5 })]);
     expect(await movements()).toEqual([]);
+  });
+
+  it("refuses a new product whose barcode is a pack's barcode", async () => {
+    await addPack({ productId: await addProduct({ sku: "BOXED" }), contents: 10, price: 3000, barcode: "4902" });
+    const { plan } = await previewImport([fresh({ barcode: "4902" })], true);
+    expect(plan.map((p) => [p.status, p.message])).toEqual([["error", "duplicate_barcode"]]);
   });
 
   it("refuses a barcode that another product already has, and a SKU written in another letter case is that product", async () => {

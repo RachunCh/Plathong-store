@@ -32,6 +32,8 @@ export type NewProduct = {
 
 // What creating products needs to know; without it a file can only change stock.
 export type PlanContext = {
+  // Barcodes of packs: a new product may not use one (they are looked up with product barcodes at the register).
+  packBarcodes?: ReadonlySet<string>;
   taxRates: { id: string; ratePercentage: number; isDefault: boolean }[];
   categories: { id: string; nameTh: string; nameJa: string }[];
   // Creating a product takes product.manage and product.price.edit, like the Add product form.
@@ -228,7 +230,7 @@ function planCreate(
   if (barcodeText.length > 32) return fail("too_long");
   if (!/^[A-Za-z0-9]*$/.test(barcodeText)) return fail("invalid_barcode");
   const barcode = barcodeText === "" ? null : barcodeText;
-  if (barcode && (index.byBarcode.has(barcode) || seenBarcodes.has(barcode))) return fail("duplicate_barcode");
+  if (barcode && (index.byBarcode.has(barcode) || seenBarcodes.has(barcode) || context.packBarcodes?.has(barcode))) return fail("duplicate_barcode");
 
   const taxText = normalize(row.taxRate ?? "").replace(/%/g, "").trim();
   let taxRate = context.taxRates.find((rate) => rate.isDefault);

@@ -21,7 +21,7 @@ test.describe("not signed in", () => {
 
   test("the APIs answer 401 and reveal nothing", async ({ request }) => {
     await addProduct({ sku: "SECRET-1", nameTh: "ลับสุดยอด" });
-    for (const path of ["/api/products/suggest?q=SECRET", "/api/products/next-sku", "/api/customers/suggest?q=a"]) {
+    for (const path of ["/api/products/suggest?q=SECRET", "/api/products/suggest-sale?q=SECRET", "/api/products/next-sku", "/api/customers/suggest?q=a"]) {
       const response = await request.get(path, { maxRedirects: 0 });
       expect(response.status(), path).toBe(401);
       expect(await response.text()).not.toContain("SECRET");
@@ -83,7 +83,7 @@ test.describe("search endpoints", () => {
     await loginAs(page, "admin");
     const request = page.context().request;
     for (const q of ["%", "'; drop table products;--", "x".repeat(5000), "%00", "\\"]) {
-      for (const path of ["/api/products/suggest", "/api/customers/suggest"]) {
+      for (const path of ["/api/products/suggest", "/api/products/suggest-sale", "/api/customers/suggest"]) {
         const response = await request.get(`${path}?q=${encodeURIComponent(q)}`);
         expect(response.status(), `${path} ${q.slice(0, 20)}`).toBe(200);
       }

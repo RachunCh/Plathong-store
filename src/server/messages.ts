@@ -201,6 +201,16 @@ export const MESSAGES = {
     ja: "選択した顧客グループが正しくありません",
     en: "The selected customer group is not valid",
   },
+  invalid_pack_contents: {
+    th: "จำนวนในแพ็คต้องเป็นเลขจำนวนเต็มตั้งแต่ 2 ขึ้นไป (สินค้าชั่งขายใส่เป็นกก. ทศนิยมไม่เกิน 3 ตำแหน่ง)",
+    ja: "パックの入数は2以上の整数で入力してください（計り売り商品はkg、小数点以下3桁まで）",
+    en: "Pack contents must be a whole number, 2 or more (for weighed products, kg with up to 3 decimals)",
+  },
+  invalid_pack_name: {
+    th: "ชื่อแพ็คที่เลือกใช้ไม่ได้ กรุณาเลือกใหม่",
+    ja: "選択したパック名は使用できません。選び直してください",
+    en: "The selected pack name can't be used; pick another",
+  },
   invalid_cost: {
     th: "ราคาทุนต้องเป็นเลขจำนวนเต็มตั้งแต่ 0 ขึ้นไป",
     ja: "仕入原価は0以上の整数で入力してください",
@@ -400,6 +410,11 @@ export const MESSAGES = {
     th: "สินค้าในตะกร้าถูกปิดขายแล้ว กรุณาเอาออกจากตะกร้า",
     ja: "カートの商品は販売停止中です。カートから外してください",
     en: "A product in the cart is no longer for sale; remove it from the cart",
+  },
+  sale_pack_missing: {
+    th: "แพ็คของสินค้าในตะกร้าถูกเปลี่ยนหรือลบแล้ว กรุณาเอาสินค้านั้นออกแล้วเพิ่มใหม่",
+    ja: "カートの商品のパックが変更または削除されました。その商品をカートから外して、もう一度追加してください",
+    en: "A pack in the cart was changed or removed; remove that product and add it again",
   },
   sale_out_of_stock: {
     th: "สต็อกไม่พอ ไม่ได้บันทึกการขาย (จำนวนที่เหลือแสดงด้านล่าง)",

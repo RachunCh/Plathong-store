@@ -41,6 +41,7 @@ const MESSAGE: Record<CheckoutError, MessageCode> = {
   discount_too_large: "sale_discount_too_large",
   product_not_found: "sale_product_missing",
   product_inactive: "sale_product_inactive",
+  pack_not_found: "sale_pack_missing",
   customer_not_found: "sale_customer_missing",
   customer_inactive: "sale_customer_inactive",
   whole_quantity_only: "sale_whole_quantity_only",
@@ -116,6 +117,7 @@ export async function checkoutSale(request: unknown): Promise<CheckoutResponse> 
         fees: input.fees.map((fee) => fee.code).join(",") || null,
         lines: input.lines.length,
         weights: result.weights,
+        packs: result.packs,
         customerId: input.customerId,
       },
     });

@@ -2,7 +2,7 @@ import "server-only";
 
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { customerGroups, customers, productGroupPrices, products, taxRates } from "@/db/schema";
+import { customerGroups, customers, packNames, productGroupPrices, productPackGroupPrices, productPacks, products, taxRates } from "@/db/schema";
 import { FEE_TAX_RATE } from "./delivery";
 
 // What the checkout and the register's price quote both read, so they can never disagree
@@ -51,6 +51,43 @@ export async function loadProducts(executor: Executor, ids: string[], lock: bool
     .orderBy(asc(products.id));
   const found = lock ? await query.for("update", { of: products }) : await query;
   return new Map(found.map((product) => [product.id, product]));
+}
+
+// A product's pack (Box of 10): sold at its own price; one pack takes `contents` out of the stock.
+export type SalePack = {
+  id: string;
+  productId: string;
+  nameTh: string;
+  nameJa: string;
+  contents: number;
+  price: number;
+};
+
+export async function loadPacks(executor: Executor, ids: string[]): Promise<Map<string, SalePack>> {
+  if (ids.length === 0) return new Map();
+  const found = await executor
+    .select({
+      id: productPacks.id,
+      productId: productPacks.productId,
+      nameTh: packNames.nameTh,
+      nameJa: packNames.nameJa,
+      contents: productPacks.contents,
+      price: productPacks.price,
+    })
+    .from(productPacks)
+    .innerJoin(packNames, eq(packNames.id, productPacks.packNameId))
+    .where(inArray(productPacks.id, ids));
+  return new Map(found.map((pack) => [pack.id, pack]));
+}
+
+// A customer's group's special pack prices (pack id -> price).
+export async function loadPackGroupPrices(executor: Executor, groupId: string, ids: string[]): Promise<Map<string, number>> {
+  if (ids.length === 0) return new Map();
+  const specials = await executor
+    .select({ packId: productPackGroupPrices.packId, price: productPackGroupPrices.price })
+    .from(productPackGroupPrices)
+    .where(and(eq(productPackGroupPrices.customerGroupId, groupId), inArray(productPackGroupPrices.packId, ids)));
+  return new Map(specials.map((special) => [special.packId, special.price]));
 }
 
 export type SaleCustomer = {

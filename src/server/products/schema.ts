@@ -69,7 +69,7 @@ export type GroupPriceInput = { customerGroupId: string; price: number };
 
 // Special prices arrive as `groupPrice:<groupId>` fields; an empty field means
 // "use the standard price".
-export function parseGroupPrices(formData: FormData): {
+export function parseGroupPrices(formData: FormData, prefix = "groupPrice:"): {
   prices: GroupPriceInput[];
   errors: Record<string, "invalid_price" | "invalid_reference">;
 } {
@@ -77,8 +77,8 @@ export function parseGroupPrices(formData: FormData): {
   const errors: Record<string, "invalid_price" | "invalid_reference"> = {};
 
   for (const [key, value] of formData.entries()) {
-    if (!key.startsWith("groupPrice:") || typeof value !== "string") continue;
-    const groupId = key.slice("groupPrice:".length);
+    if (!key.startsWith(prefix) || typeof value !== "string") continue;
+    const groupId = key.slice(prefix.length);
     if (!z.uuid().safeParse(groupId).success) continue;
     if (value.trim() === "") continue;
 

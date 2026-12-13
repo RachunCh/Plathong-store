@@ -14,7 +14,7 @@ test.describe("signing in", () => {
   });
 
   test("API endpoints answer 401 without a session", async ({ request }) => {
-    for (const path of ["/api/products/suggest?q=a", "/api/customers/suggest?q=a", "/api/products/next-sku"]) {
+    for (const path of ["/api/products/suggest?q=a", "/api/products/suggest-sale?q=a", "/api/customers/suggest?q=a", "/api/products/next-sku"]) {
       expect((await request.get(path)).status(), path).toBe(401);
     }
   });

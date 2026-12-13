@@ -134,6 +134,13 @@
       "when": 1796986078973,
       "tag": "0018_sale_item_cost",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797152413421,
+      "tag": "0019_pack_prices",
+      "breakpoints": true
     }
   ]
 }

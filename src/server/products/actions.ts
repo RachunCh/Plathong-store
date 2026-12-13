@@ -10,6 +10,7 @@ import { hasPermission } from "@/server/auth/session";
 import { fieldErrorsFromIssues, text } from "@/server/messages";
 import { deleteProductImage, uploadProductImage } from "@/server/storage";
 import { checkImage } from "./image";
+import { parsePack } from "./pack";
 import {
   openingQuantitySchema,
   parseGroupPrices,
@@ -93,6 +94,13 @@ export async function saveProduct(
     fieldErrors[key] = text(lang, code);
   }
 
+  // The pack (a second price) is part of the prices: without the permission it is neither read nor changed.
+  const packForm = canEditPrices ? parsePack(formData, submitted.soldByWeight === "on") : null;
+  if (packForm) {
+    Object.assign(submitted, packForm.values);
+    for (const [key, code] of Object.entries(packForm.errors)) fieldErrors[key] = text(lang, code);
+  }
+
   let imageBytes: Uint8Array | null = null;
   let imageCheck: ReturnType<typeof checkImage> | null = null;
   const file = formData.get("image");
@@ -130,6 +138,7 @@ export async function saveProduct(
         id,
         input: parsed.data,
         groupPrices: groupPrices.prices,
+        pack: packForm ? packForm.pack : undefined,
         canEditPrices,
         canEditCost,
         imagePath: newImagePath ?? (removeImage ? null : undefined),
@@ -140,6 +149,7 @@ export async function saveProduct(
         result = await createProduct({
           input,
           groupPrices: groupPrices.prices,
+          pack: packForm?.pack ?? null,
           openingQuantity: quantity?.success ? quantity.data : 0,
           imagePath: newImagePath,
           actorId: user.id,
@@ -161,7 +171,10 @@ export async function saveProduct(
     if (result.error === "duplicate_barcode") {
       errors.barcode = text(lang, "duplicate_barcode");
     }
-    return errorState(lang, result.error, errors, submitted);
+    if (result.error === "duplicate_pack_barcode") errors.packBarcode = text(lang, "duplicate_barcode");
+    if (result.error === "invalid_pack_name") errors.packNameId = text(lang, "invalid_pack_name");
+    if (result.error === "invalid_pack_contents") errors.packContents = text(lang, "invalid_pack_contents");
+    return errorState(lang, result.error === "duplicate_pack_barcode" ? "duplicate_barcode" : result.error, errors, submitted);
   }
 
   await deleteProductImage(result.replacedImagePath);
@@ -198,7 +211,7 @@ export async function saveProduct(
 
   const priceView = (snapshot: typeof result.after | null) =>
     snapshot
-      ? { standardPrice: snapshot.standardPrice, groupPrices: snapshot.groupPrices }
+      ? { standardPrice: snapshot.standardPrice, groupPrices: snapshot.groupPrices, pack: snapshot.pack }
       : null;
   if (
     id &&

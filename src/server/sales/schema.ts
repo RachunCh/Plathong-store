@@ -5,7 +5,7 @@ import { CARRIERS, FEE_CODES } from "./delivery";
 // What the register sends to pay. It never contains a price or a total: those are worked
 // out on the server. Further rules (stock, decimals ...) are checked there too.
 const lines = z
-  .array(z.object({ productId: z.uuid(), quantity: z.number().positive().max(MAX_QUANTITY) }))
+  .array(z.object({ productId: z.uuid(), packId: z.uuid().nullable().optional(), quantity: z.number().positive().max(MAX_QUANTITY) }))
   .max(MAX_LINES);
 
 const discount = z.discriminatedUnion("type", [

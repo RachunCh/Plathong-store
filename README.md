@@ -156,6 +156,21 @@ never deleted. Photos are shrunk to 800 px in the browser before upload, checked
 the server by file signature (JPG/PNG/WebP, max 2 MB), and stored in the public
 `product-images` bucket.
 
+**Pack price (a second price).** A product can also be sold as one fixed pack with its own
+tax-included price, for example beans ¥350 a bag and a box of 10 for ¥3,000, or meatballs
+¥4,000/kg and a 250 g bag for ¥1,200. On the product form, the "Pack price" box has the pack
+name (picked from the **Pack Names** screen, `/pack-names`: Pack, Box, Bag, Dozen, Case and Set
+to start with; drag to reorder, deactivate instead of deleting, needs `product.manage`), the
+contents (whole pieces, 2 or more; kg with up to 3 decimals for a product sold by weight), the
+price, an optional barcode, and an optional special price per customer group. The pack
+needs `product.price.edit`; emptying its fields removes it. At the register the search popup lists
+the product and, right after it, its pack; scanning the pack's barcode adds the pack. The same
+product can be on two cart lines (loose units and packs) and they share one stock: a pack takes
+its contents out of the stock (stock check, sale and cancel all work in the product's own unit).
+Each sale line keeps the pack's name, contents and price as they were, the receipt shows
+"箱 (10)", and the cost of a pack is the product's cost times its contents. Migration `0019`
+adds the tables and the starter names.
+
 `/products/[id]/stock` shows a product's stock and its history (anyone who can
 view products). With the `inventory.adjust` permission you can record a **stock
 in** (adds to the stock) or an **adjustment** (sets the stock to the counted

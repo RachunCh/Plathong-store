@@ -73,6 +73,15 @@ export async function addProduct(options: {
   return row.id;
 }
 
+// A pack (second price) for a product, named from the managed list (Pack, Box, Bag, Dozen, Case, Set).
+export async function addPack(options: { productId: string; contents: number; price: number; nameTh?: string; barcode?: string | null }): Promise<string> {
+  const [row] = await sql<{ id: string }>(
+    "insert into product_packs (product_id, pack_name_id, contents, price, barcode) values ($1,(select id from pack_names where name_th = $2),$3,$4,$5) returning id",
+    [options.productId, options.nameTh ?? "กล่อง", options.contents, options.price, options.barcode ?? null],
+  );
+  return row.id;
+}
+
 export async function addGroup(name: string): Promise<string> {
   const [row] = await sql<{ id: string }>("insert into customer_groups (name) values ($1) returning id", [name]);
   return row.id;

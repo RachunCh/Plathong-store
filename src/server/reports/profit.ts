@@ -62,7 +62,10 @@ export async function loadProfitReport(range: ReportRange): Promise<ProfitReport
   const inRange = sql`s.created_at >= (${range.from}::date)::timestamp at time zone 'Asia/Tokyo' and s.created_at < ((${range.to}::date + 1)::timestamp at time zone 'Asia/Tokyo')`;
   const lines = sql`
     select (s.created_at at time zone 'Asia/Tokyo')::date::text as day,
-           i.sku, i.name_th, i.name_ja, i.quantity::float8 as qty, i.sold_by_weight,
+           i.sku, i.name_th, i.name_ja,
+           -- In the product's own unit (a pack line counts the packs times what is in each).
+           (i.quantity * coalesce(i.pack_contents, 1))::float8 as qty,
+           (i.sold_by_weight or coalesce(i.pack_in_kg, false)) as sold_by_weight,
            i.unit_cost,
            i.line_total::float8 * s.total / s.subtotal as rev_incl,
            1 + i.tax_rate_percentage::float8 / 100 as factor,

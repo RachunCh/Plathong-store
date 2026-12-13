@@ -7,14 +7,21 @@ import { Highlight, SearchCombobox } from "@/components/search-combobox";
 import { Icon, Panel, SubGroup } from "./pos-ui";
 import type { Lang } from "@/lib/language";
 import { isWeightSum, parseQuantity, parseWeight } from "@/lib/quantity";
+import { lineKey } from "@/server/sales/lines";
 import { REDUCED_TAX_RATE } from "@/server/sales/calc";
 import { type CheckoutResponse, checkoutSale, customerDeliveryDetails, quoteCart } from "@/server/sales/actions";
 import { CARRIERS, CARRIER_NAMES, type Carrier, FEE_CODES, FEE_NAMES, type FeeCode, type RecipientField, cleanRecipient, recipientProblems } from "@/server/sales/delivery";
 import type { Quote, QuoteLine, QuoteProblem } from "@/server/sales/quote";
 
-// Matches what /api/products/suggest returns.
+// Matches what /api/products/suggest-sale returns: a product, or one of its packs (own id).
 type Suggestion = {
   id: string;
+  productId: string;
+  packId: string | null;
+  packNameTh: string | null;
+  packNameJa: string | null;
+  packContents: number | null;
+  packInKg: boolean;
   sku: string;
   nameTh: string;
   nameJa: string;
@@ -31,15 +38,27 @@ type CustomerSuggestion = { id: string; name: string; phone: string | null; grou
 // totals always come from the server.
 type CartLine = {
   productId: string;
+  // Set when the line is a pack (Box of 10): the quantity then counts packs.
+  packId: string | null;
+  packNameTh: string | null;
+  packNameJa: string | null;
+  packContents: number | null;
+  // The pack's contents are in kg (the product is sold by weight).
+  packInKg: boolean;
   sku: string;
   nameTh: string;
   nameJa: string;
   soldByWeight: boolean;
   // The list price, shown only until the server has priced the line (a group price may differ).
   listPrice: number;
+  // How many of this line can be sold at most (packs for a pack line), from the stock when it was added.
   stock: number;
   qty: string;
 };
+
+const lineId = (line: { productId: string; packId: string | null }) => lineKey(line.productId, line.packId);
+const packLabel = (lang: Lang, pack: { packNameTh: string | null; packNameJa: string | null; packContents: number | null; packInKg: boolean }) =>
+  `${lang === "th" ? pack.packNameTh : pack.packNameJa} (${pack.packContents}${pack.packInKg ? " kg" : ""})`;
 
 const text = {
   th: {
@@ -100,6 +119,7 @@ const text = {
     problems: {
       product_not_found: "ไม่พบสินค้านี้แล้ว (No longer exists)",
       product_inactive: "ปิดขายแล้ว (No longer for sale)",
+      pack_not_found: "แพ็คนี้ถูกเปลี่ยนหรือลบแล้ว เอาออกแล้วเพิ่มใหม่ (This pack was changed or removed; remove it and add it again)",
       invalid_quantity: "จำนวนไม่ถูกต้อง (Invalid quantity)",
       whole_quantity_only: "ต้องเป็นจำนวนเต็ม (Whole number only)",
       out_of_stock: (n: number) => `สต็อกไม่พอ เหลือ ${n} (Only ${n} left)`,
@@ -116,6 +136,7 @@ const text = {
     groupPrice: "ราคากลุ่ม (Group price)",
     perUnit: "ราคาต่อหน่วย (per unit)",
     perKg: "ต่อกก. (per kg)",
+    perPack: "ต่อแพ็ค (per pack)",
     enterWeight: "ใส่น้ำหนักที่ชั่งได้ (Enter the weight)",
     weightHint: "ชั่งแล้วพิมพ์น้ำหนักเป็นกก. เช่น 0.435 หรือรวมหลายถุงด้วย + เช่น 0.435+0.52 แล้วกด Enter (Type the weight in kg, e.g. 0.435, or add bags with +, e.g. 0.435+0.52, then press Enter)",
     weightTotal: "รวม (Total)",
@@ -212,6 +233,7 @@ const text = {
     problems: {
       product_not_found: "この商品は存在しません (No longer exists)",
       product_inactive: "販売停止中です (No longer for sale)",
+      pack_not_found: "このパックは変更または削除されました。外してもう一度追加してください (This pack was changed or removed; remove it and add it again)",
       invalid_quantity: "数量が正しくありません (Invalid quantity)",
       whole_quantity_only: "整数のみ (Whole number only)",
       out_of_stock: (n: number) => `在庫不足・残り${n} (Only ${n} left)`,
@@ -228,6 +250,7 @@ const text = {
     groupPrice: "グループ価格 (Group price)",
     perUnit: "単価 (per unit)",
     perKg: "/kg (per kg)",
+    perPack: "パック単価 (per pack)",
     enterWeight: "量った重さを入力 (Enter the weight)",
     weightHint: "量った重さをkgで入力します（例：0.435）。複数の袋は + で合計できます（例：0.435+0.52）。入力後に Enter (Type the weight in kg, e.g. 0.435, or add bags with +, e.g. 0.435+0.52, then press Enter)",
     weightTotal: "合計 (Total)",
@@ -326,8 +349,8 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
   const sendable = useMemo(
     () =>
       lines
-        .map((line) => ({ productId: line.productId, quantity: quantityOf(line) }))
-        .filter((line): line is { productId: string; quantity: number } => line.quantity !== null),
+        .map((line) => ({ productId: line.productId, packId: line.packId, quantity: quantityOf(line) }))
+        .filter((line): line is { productId: string; packId: string | null; quantity: number } => line.quantity !== null),
     [lines],
   );
   const discountValue = discountKind === "none" ? null : parseWhole(discountText);
@@ -386,52 +409,52 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
   // quantity that is not valid) there is nothing to ask the server, so nothing is "updating".
   const quote = sendable.length > 0 && answer ? answer.quote : null;
   const updating = sendable.length > 0 && (!answer || answer.key !== quoteKey);
-  const byProduct = new Map<string, QuoteLine>((quote?.lines ?? []).map((line) => [line.productId, line]));
+  const byLine = new Map<string, QuoteLine>((quote?.lines ?? []).map((line) => [lineId(line), line]));
 
   // ---- the cart ----
   function addProduct(product: Suggestion) {
     setFailure(null);
-    if (product.stockQuantity <= 0) {
+    const packId = product.packId;
+    // A pack takes its contents out of the stock, so only whole packs that are on the shelf can be sold.
+    const available = packId ? Math.floor(product.stockQuantity / (product.packContents ?? 1)) : product.stockQuantity;
+    if (available <= 0) {
       setNotice(t.outOfStock(product.sku));
       return;
     }
     const current = linesRef.current;
-    const existing = current.find((line) => line.productId === product.id);
+    const id = lineKey(product.productId, packId);
+    const existing = current.find((line) => lineId(line) === id);
+    const fields = {
+      productId: product.productId,
+      packId,
+      packNameTh: product.packNameTh,
+      packNameJa: product.packNameJa,
+      packContents: product.packContents,
+      packInKg: product.packInKg,
+      sku: product.sku,
+      nameTh: product.nameTh,
+      nameJa: product.nameJa,
+      listPrice: product.standardPrice,
+      stock: available,
+    };
     // A product sold by weight is weighed, never counted: scanning it again goes to its weight
     // box (to type the next bag as "0.435+0.52"), and a new line waits for its weight.
     if (product.soldByWeight) {
       setNotice(null);
-      if (!existing) {
-        commit([
-          ...current,
-          { productId: product.id, sku: product.sku, nameTh: product.nameTh, nameJa: product.nameJa, soldByWeight: true, listPrice: product.standardPrice, stock: product.stockQuantity, qty: "" },
-        ]);
-      }
-      setFocusWeight((previous) => ({ id: product.id, n: (previous?.n ?? 0) + 1 }));
+      if (!existing) commit([...current, { ...fields, soldByWeight: true, qty: "" }]);
+      setFocusWeight((previous) => ({ id: product.productId, n: (previous?.n ?? 0) + 1 }));
       return;
     }
     const next = (quantityOf(existing ?? { soldByWeight: false, qty: "0" }) ?? 0) + 1;
-    if (next > product.stockQuantity) {
-      setNotice(t.noMore(product.sku, product.stockQuantity));
+    if (next > available) {
+      setNotice(t.noMore(product.sku, available));
       return;
     }
     setNotice(null);
     commit(
       existing
-        ? current.map((line) => (line.productId === product.id ? { ...line, qty: String(next) } : line))
-        : [
-            ...current,
-            {
-              productId: product.id,
-              sku: product.sku,
-              nameTh: product.nameTh,
-              nameJa: product.nameJa,
-              soldByWeight: product.soldByWeight,
-              listPrice: product.standardPrice,
-              stock: product.stockQuantity,
-              qty: "1",
-            },
-          ],
+        ? current.map((line) => (lineId(line) === id ? { ...line, qty: String(next) } : line))
+        : [...current, { ...fields, soldByWeight: false, qty: "1" }],
     );
   }
 
@@ -447,9 +470,9 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
     return false;
   }
 
-  const setQty = (productId: string, qty: string) => {
+  const setQty = (id: string, qty: string) => {
     setFailure(null);
-    commit(linesRef.current.map((line) => (line.productId === productId ? { ...line, qty } : line)));
+    commit(linesRef.current.map((line) => (lineId(line) === id ? { ...line, qty } : line)));
   };
   const step = (line: CartLine, delta: number) => {
     const current = quantityOf(line) ?? 0;
@@ -460,11 +483,11 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
       return;
     }
     setNotice(null);
-    setQty(line.productId, String(next));
+    setQty(lineId(line), String(next));
   };
-  const removeLine = (productId: string) => {
+  const removeLine = (id: string) => {
     setFailure(null);
-    commit(linesRef.current.filter((line) => line.productId !== productId));
+    commit(linesRef.current.filter((line) => lineId(line) !== id));
   };
 
   // ---- payment ----
@@ -623,7 +646,7 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
           <div className="p-4">
             <div className="min-w-0 flex-1">
               <SearchCombobox<Suggestion>
-                endpoint="/api/products/suggest"
+                endpoint="/api/products/suggest-sale"
                 label={t.searchLabel}
                 placeholder={t.searchPlaceholder}
                 emptyText={t.empty}
@@ -635,12 +658,15 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
                 onEnter={onEnter}
                 renderItem={(item, query) => {
                   const primary = lang === "th" ? item.nameTh : item.nameJa;
-                  const out = item.stockQuantity <= 0;
+                  const out = item.packId ? item.stockQuantity < (item.packContents ?? 1) : item.stockQuantity <= 0;
                   return (
-                    <div className={`flex items-center gap-3 ${out ? "opacity-60" : ""}`}>
+                    <div className={`flex items-center gap-3 ${out ? "opacity-60" : ""} ${item.packId ? "ml-4 border-l-2 border-amber-300 pl-3" : ""}`}>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold">
                           <Highlight value={primary} query={query} />
+                          {item.packId ? (
+                            <span className="ml-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">{packLabel(lang, item)}</span>
+                          ) : null}
                         </p>
                         <p className="truncate font-mono text-xs text-slate-500">
                           <Highlight value={item.sku} query={query} />
@@ -681,7 +707,7 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
           ) : (
             <ul className="divide-y divide-slate-100">
               {lines.map((line) => {
-                const priced = byProduct.get(line.productId);
+                const priced = byLine.get(lineId(line));
                 const primary = lang === "th" ? line.nameTh : line.nameJa;
                 const secondary = lang === "th" ? line.nameJa : line.nameTh;
                 const parsed = quantityOf(line);
@@ -691,24 +717,29 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
                 const problemText = !problem
                   ? null
                   : problem === "out_of_stock"
-                    ? t.problems.out_of_stock(priced?.stock ?? line.stock)
+                    ? t.problems.out_of_stock(line.packId ? Math.floor((priced?.stock ?? 0) / (line.packContents ?? 1)) : (priced?.stock ?? line.stock))
                     : t.problems[problem];
                 return (
-                  <li key={line.productId} data-testid="cart-line" data-sku={line.sku} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+                  <li key={lineId(line)} data-testid="cart-line" data-sku={line.sku} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
                     <div className="min-w-0 flex-1 basis-48">
                       <p className="truncate text-sm font-semibold">
                         {priced && priced.ratePercentage === REDUCED_TAX_RATE ? <span aria-label="reduced rate">※</span> : null}
                         {primary}
+                        {line.packId ? (
+                          <span data-testid="pack-tag" className="ml-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                            {packLabel(lang, line)}
+                          </span>
+                        ) : null}
                       </p>
                       <p className="truncate text-xs text-slate-500">
                         <span className="font-mono">{line.sku}</span> · {secondary}
                       </p>
                       <p className="text-xs text-slate-500">
                         {!priced ? (
-                          <>{yen(line.listPrice)} {line.soldByWeight ? t.perKg : t.perUnit}</>
+                          <>{yen(line.listPrice)} {line.packId ? t.perPack : line.soldByWeight ? t.perKg : t.perUnit}</>
                         ) : (
                           <>
-                            {yen(priced.unitPrice)} {line.soldByWeight ? t.perKg : t.perUnit}
+                            {yen(priced.unitPrice)} {line.packId ? t.perPack : line.soldByWeight ? t.perKg : t.perUnit}
                             {priced.priceSource === "group" ? (
                               <span className="ml-1 rounded-full bg-indigo-100 px-1.5 text-[10px] font-semibold text-indigo-700">{t.groupPrice}</span>
                             ) : null}
@@ -729,7 +760,7 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
                             placeholder="0.000"
                             title={t.weightHint}
                             value={line.qty}
-                            onChange={(event) => setQty(line.productId, event.target.value)}
+                            onChange={(event) => setQty(lineId(line), event.target.value)}
                             onFocus={(event) => event.currentTarget.select()}
                             onKeyDown={(event) => {
                               // Enter ends the weighing: back to the search box for the next product.
@@ -757,10 +788,10 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
                           −
                         </button>
                         <input
-                          aria-label={`${t.qty} ${line.sku}`}
+                          aria-label={`${t.qty} ${line.sku}${line.packId ? ` ${lang === "th" ? line.packNameTh : line.packNameJa}` : ""}`}
                           inputMode="decimal"
                           value={line.qty}
-                          onChange={(event) => setQty(line.productId, event.target.value)}
+                          onChange={(event) => setQty(lineId(line), event.target.value)}
                           className={`h-9 w-20 rounded-lg border px-2 text-center ${problem ? "border-red-400 bg-red-50" : "border-line"}`}
                         />
                         <button
@@ -779,8 +810,8 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
                     </p>
                     <button
                       type="button"
-                      aria-label={`${t.remove} ${line.sku}`}
-                      onClick={() => removeLine(line.productId)}
+                      aria-label={`${t.remove} ${line.sku}${line.packId ? ` ${lang === "th" ? line.packNameTh : line.packNameJa}` : ""}`}
+                      onClick={() => removeLine(lineId(line))}
                       className="grid size-9 cursor-pointer place-items-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
                     >
                       <Icon name="close" />

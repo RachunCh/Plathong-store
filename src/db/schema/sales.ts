@@ -140,6 +140,15 @@ export const saleItems = pgTable(
     sku: text("sku").notNull(),
     nameTh: text("name_th").notNull(),
     nameJa: text("name_ja").notNull(),
+    // Set when a pack was sold (Box of 10): its name, and how much stock one pack uses, both as they
+    // were at the time. Then `quantity` counts packs and the stock taken is quantity x pack_contents.
+    // No foreign key on pack_id: the pack may be removed from the product later.
+    packId: uuid("pack_id"),
+    packNameTh: text("pack_name_th"),
+    packNameJa: text("pack_name_ja"),
+    packContents: numeric("pack_contents", { precision: 9, scale: 3, mode: "number" }),
+    // The contents are kg (the product was sold by weight), so the receipt can say "0.25 kg".
+    packInKg: boolean("pack_in_kg"),
     // Up to 3 decimals for products sold by weight (0.786 kg).
     quantity: numeric("quantity", { precision: 9, scale: 3, mode: "number" }).notNull(),
     // Copied from the product: the price is per kg and the quantity is a weight in kg.
@@ -162,7 +171,17 @@ export const saleItems = pgTable(
   (table) => [
     index("sale_items_sale_idx").on(table.saleId, table.position),
     index("sale_items_product_idx").on(table.productId),
-    uniqueIndex("sale_items_sale_product_idx").on(table.saleId, table.productId),
+    // One line per product and pack option (the product itself, or one of its packs).
+    uniqueIndex("sale_items_sale_product_idx").on(
+      table.saleId,
+      table.productId,
+      sql`coalesce(${table.packId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
+    ),
+    check(
+      "sale_items_pack_check",
+      sql`(${table.packId} is null and ${table.packNameTh} is null and ${table.packNameJa} is null and ${table.packContents} is null and ${table.packInKg} is null)
+        or (${table.packId} is not null and ${table.packNameTh} is not null and ${table.packNameJa} is not null and ${table.packInKg} is not null and ${table.packContents} > 0 and not ${table.soldByWeight} and ${table.quantity} = trunc(${table.quantity}))`,
+    ),
     check("sale_items_quantity_check", sql`${table.quantity} > 0 and ${table.quantity} <= 9999`),
     check("sale_items_price_check", sql`${table.unitPrice} > 0`),
     check("sale_items_source_check", sql`${table.priceSource} in ('standard', 'group')`),

@@ -44,6 +44,7 @@ export default async function EditProductPage({
     isActive: product.isActive,
     imageUrl: product.imageUrl,
     groupPrices: product.groupPrices,
+    pack: product.pack,
   };
 
   return (

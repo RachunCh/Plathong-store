@@ -15,3 +15,14 @@ export const DEFAULT_TAX_RATES = [
     isDefault: true,
   },
 ] as const;
+
+// The pack names a new database starts with (migration 0019 writes the same list). The Pack
+// Names screen is where they are changed; tests use this list after emptying the tables.
+export const DEFAULT_PACK_NAMES = [
+  { nameTh: "แพ็ค", nameJa: "パック" },
+  { nameTh: "กล่อง", nameJa: "箱" },
+  { nameTh: "ถุง", nameJa: "袋" },
+  { nameTh: "โหล", nameJa: "ダース" },
+  { nameTh: "ลัง", nameJa: "ケース" },
+  { nameTh: "ชุด", nameJa: "セット" },
+] as const;

@@ -109,6 +109,19 @@ const NAV: NavDefinition[] = [
     },
   },
   {
+    href: "/pack-names",
+    th: "ชื่อแพ็ค",
+    ja: "パック名",
+    en: "Pack Names",
+    permission: "product.manage",
+    available: true,
+    info: {
+      th: "รายการชื่อแพ็คที่ใช้เลือกในฟอร์มสินค้า เช่น กล่อง โหล ถุง ชื่อไทยและญี่ปุ่นต้องไม่ซ้ำ ลากเพื่อเรียงลำดับ ปิดใช้งานแทนการลบ สินค้าที่ใช้ชื่อนี้อยู่ยังคงใช้ต่อได้",
+      ja: "商品フォームで選ぶパック名（箱・ダース・袋など）の一覧です。タイ語名・日本語名は重複できません。ドラッグで並べ替え、削除ではなく無効にします。すでに使っている商品はそのまま使えます。",
+      en: "The names a pack can have on the product form, such as Box, Dozen or Bag. Thai and Japanese names must be unique. Drag to reorder; deactivate instead of deleting. Products already using a name keep it.",
+    },
+  },
+  {
     href: "/customers",
     th: "ลูกค้า",
     ja: "顧客",

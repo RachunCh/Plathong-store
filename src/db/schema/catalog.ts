@@ -150,6 +150,75 @@ export const productGroupPrices = pgTable(
   ],
 ).enableRLS();
 
+// The managed list of names a pack can have (Box, Dozen, Bag ...), picked on the product form.
+export const packNames = pgTable(
+  "pack_names",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    nameTh: text("name_th").notNull(),
+    nameJa: text("name_ja").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    isActive: boolean("is_active").notNull().default(true),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("pack_names_name_th_lower_idx").on(sql`lower(${table.nameTh})`),
+    uniqueIndex("pack_names_name_ja_lower_idx").on(sql`lower(${table.nameJa})`),
+    check(
+      "pack_names_names_check",
+      sql`length(trim(${table.nameTh})) > 0 and length(trim(${table.nameJa})) > 0`,
+    ),
+  ],
+).enableRLS();
+
+// A second way to sell a product: a fixed pack (Box of 10, Bag of 0.25 kg) with its own
+// tax-included price. Selling one pack takes `contents` out of the product's stock. One pack
+// per product for now (the unique index on product_id); drop it to allow several.
+export const productPacks = pgTable(
+  "product_packs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    packNameId: uuid("pack_name_id")
+      .notNull()
+      .references(() => packNames.id, { onDelete: "restrict" }),
+    // In the product's own unit: pieces, or kg for a product sold by weight.
+    contents: numeric("contents", { precision: 9, scale: 3, mode: "number" }).notNull(),
+    price: integer("price").notNull(),
+    // Unique among packs here; the service also keeps it apart from product barcodes.
+    barcode: text("barcode").unique(),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("product_packs_product_idx").on(table.productId),
+    index("product_packs_pack_name_idx").on(table.packNameId),
+    check("product_packs_contents_check", sql`${table.contents} > 0 and ${table.contents} <= 9999`),
+    check("product_packs_price_check", sql`${table.price} > 0`),
+  ],
+).enableRLS();
+
+// Optional special price of a pack for a customer group.
+export const productPackGroupPrices = pgTable(
+  "product_pack_group_prices",
+  {
+    packId: uuid("pack_id")
+      .notNull()
+      .references(() => productPacks.id, { onDelete: "cascade" }),
+    customerGroupId: uuid("customer_group_id")
+      .notNull()
+      .references(() => customerGroups.id, { onDelete: "cascade" }),
+    price: integer("price").notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    primaryKey({ columns: [table.packId, table.customerGroupId] }),
+    index("product_pack_group_prices_group_idx").on(table.customerGroupId),
+    check("product_pack_group_prices_price_check", sql`${table.price} > 0`),
+  ],
+).enableRLS();
+
 // Append-only: a database trigger (see migrations) rejects UPDATE and DELETE.
 export const stockMovements = pgTable(
   "stock_movements",
