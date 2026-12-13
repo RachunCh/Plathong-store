@@ -4,6 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { products, receiptCounters, saleFees, saleItems, saleTaxLines, sales, stockMovements } from "@/db/schema";
 import { type SaleCustomer, type SalePack, loadCustomer, loadFeeRate, loadGroupPrices, loadPackGroupPrices, loadPacks, loadProducts } from "./cart";
+import { FREE_REASONS, type FreeReason } from "./free";
 import { type LineRequest, mergeLines, stockMilli } from "./lines";
 import { roundQuantity } from "@/server/stock/schema";
 import { type CalcError, type Discount, MAX_LINES, MAX_SUBTOTAL, calculateSale, changeFor } from "./calc";
@@ -17,6 +18,8 @@ export type CheckoutInput = {
   lines: LineRequest[];
   customerId: string | null;
   discount: Discount;
+  // Why the free lines (the ones with `free: true`) are given away. Required when there is one.
+  free?: FreeReason | null;
   // Store pickup (the default), or home delivery to someone, by a carrier.
   fulfillment?: { type: "pickup" } | { type: "delivery"; recipient: Recipient; carrier: Carrier };
   // Delivery charges, tax-included yen each, at the standard 10% rate. Delivery only.
@@ -43,6 +46,7 @@ export type CheckoutError =
   | "invalid_delivery"
   | "invalid_fees"
   | "cod_requires_delivery"
+  | "free_reason_required"
   | "fee_tax_rate_missing";
 
 export type CheckoutResult =
@@ -58,6 +62,8 @@ export type CheckoutResult =
       weights: string | null;
       // The packs sold, "SKU:name×count" (for the audit log).
       packs: string | null;
+      // How many lines were given away free.
+      freeLines: number;
       // True when this request had already been paid (a repeat send); nothing new was made.
       replayed: boolean;
     }
@@ -102,6 +108,7 @@ async function findByRequest(tx: Tx, requestId: string): Promise<CheckoutResult 
         changeGiven: existing.changeGiven,
         weights: null,
         packs: null,
+        freeLines: 0,
         replayed: true,
       }
     : null;
@@ -118,6 +125,12 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
   const wanted = new Map(merged.map((line) => [line.key, { ...line, quantity: line.milli / 1000 }]));
   if (wanted.size === 0) return fail("empty_cart");
   if (wanted.size > MAX_LINES) return fail("too_many_lines");
+  // Free lines need a reason (gift, for the manufacturer, or other with a note).
+  const anyFree = merged.some((line) => line.free);
+  const freeNote = input.free?.note.trim() ?? "";
+  if (anyFree && (!input.free || !FREE_REASONS.includes(input.free.reason) || (input.free.reason === "other" && freeNote === ""))) {
+    return fail("free_reason_required");
+  }
   const productIds = [...new Set(merged.map((line) => line.productId))];
   const packIds = [...new Set(merged.flatMap((line) => (line.packId ? [line.packId] : [])))];
 
@@ -209,8 +222,9 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
         product,
         pack,
         quantity: wantedLine.quantity,
-        unitPrice: special ?? standard,
-        priceSource: special === undefined ? ("standard" as const) : ("group" as const),
+        free: wantedLine.free,
+        unitPrice: wantedLine.free ? 0 : (special ?? standard),
+        priceSource: wantedLine.free ? ("free" as const) : special === undefined ? ("standard" as const) : ("group" as const),
       };
     });
 
@@ -225,6 +239,7 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
           ratePercentage: line.product.ratePercentage,
           unitPrice: line.unitPrice,
           quantity: line.quantity,
+          free: line.free,
         })),
         ...fees.map((fee) => ({
           taxRateId: feeRate!.id,
@@ -280,6 +295,8 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
         deliveryAddress: delivery?.recipient.address ?? null,
         carrier: delivery?.carrier ?? null,
         deliveryStatus: delivery ? "preparing" : null,
+        freeReason: anyFree ? input.free!.reason : null,
+        freeNote: anyFree && input.free!.reason === "other" ? freeNote : null,
         createdBy: input.actorId,
       })
       .returning({ id: sales.id });
@@ -323,15 +340,18 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
         })),
       );
     }
-    await tx.insert(saleTaxLines).values(
-      calculation.taxLines.map((taxLine) => ({
-        saleId: sale.id,
-        taxRateId: taxLine.taxRateId,
-        taxRatePercentage: String(taxLine.ratePercentage),
-        taxableIncl: taxLine.taxableIncl,
-        taxAmount: taxLine.taxAmount,
-      })),
-    );
+    // A sale that is entirely free has no tax lines.
+    if (calculation.taxLines.length > 0) {
+      await tx.insert(saleTaxLines).values(
+        calculation.taxLines.map((taxLine) => ({
+          saleId: sale.id,
+          taxRateId: taxLine.taxRateId,
+          taxRatePercentage: String(taxLine.ratePercentage),
+          taxableIncl: taxLine.taxableIncl,
+          taxAmount: taxLine.taxAmount,
+        })),
+      );
+    }
 
     // One stock movement per product, whatever mix of loose units and packs was sold.
     for (const [productId, milli] of usedMilli) {
@@ -362,6 +382,7 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
           .filter((line) => line.product.soldByWeight && !line.pack)
           .map((line) => `${line.product.sku}:${line.quantity}`)
           .join(",") || null,
+      freeLines: lines.filter((line) => line.free).length,
       packs:
         lines
           .filter((line) => line.pack)

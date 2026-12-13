@@ -275,6 +275,15 @@ number and status (preparing, shipped, delivered). The shipped and delivered tim
 and a wrong click can be corrected backwards. Each change is audited (`sale.shipping_update`).
 Pickups and cancelled sales have no shipping page.
 
+**Giving items away free (¥0).** With `sale.free` (**Owner, Admin and Staff** by default), each cart
+line has a **Free** button. A free line costs ¥0 but still comes off the stock; the order is a normal
+one with a receipt number (even a whole order can be free: total ¥0, no cash to type). One reason is
+required for the order: gift, for the manufacturer, or other with a note. Product prices are never
+set to 0. The receipt marks free lines "無償" and prints the reason; the audit log gets `sale.create`
+and a separate `sale.free` entry. The Sales report counts the order at ¥0 and the Profit report counts
+the cost of what was given away as a loss. Migration `0020` adds it and grants the permission to
+Admin and Staff.
+
 **Cancelling a sale** (`/sales/<id>/cancel`, needs `sale.cancel`: **Owner, Admin and Staff** by default, so a
 cashier can fix a mistake; the permission is added by itself on the first start after a deploy): a button on
 the receipt page and on the register's "sale complete" screen. The **reason is required**. The sale is never

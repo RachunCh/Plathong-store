@@ -86,6 +86,11 @@ export const sales = pgTable(
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     cancelledBy: uuid("cancelled_by").references(() => userProfiles.id, { onDelete: "restrict" }),
     cancelReason: text("cancel_reason"),
+
+    // Set when some lines were given away free (¥0): why (gift, for the manufacturer, other with a
+    // note). The free lines are the ones with price_source 'free'.
+    freeReason: text("free_reason"),
+    freeNote: text("free_note"),
   },
   (table) => [
     index("sales_created_at_idx").on(table.createdAt),
@@ -112,7 +117,14 @@ export const sales = pgTable(
         or (${table.discountType} = 'amount' and ${table.discountValue} > 0 and ${table.discountAmount} = ${table.discountValue})
         or (${table.discountType} = 'percent' and ${table.discountValue} between 1 and 100 and ${table.discountAmount} >= 0)`,
     ),
-    check("sales_amounts_check", sql`${table.subtotal} > 0 and ${table.discountAmount} <= ${table.subtotal} and ${table.total} = ${table.subtotal} - ${table.discountAmount}`),
+    check(
+      "sales_free_check",
+      sql`(${table.freeReason} is null and ${table.freeNote} is null)
+        or (${table.freeReason} in ('gift', 'manufacturer') and ${table.freeNote} is null)
+        or (${table.freeReason} = 'other' and length(trim(coalesce(${table.freeNote}, ''))) > 0)`,
+    ),
+    // A sale that is entirely free adds up to 0.
+    check("sales_amounts_check", sql`${table.subtotal} >= 0 and ${table.discountAmount} <= ${table.subtotal} and ${table.total} = ${table.subtotal} - ${table.discountAmount}`),
     check(
       "sales_cash_check",
       sql`(${table.paymentMethod} = 'cash' and ${table.cashReceived} is not null and ${table.cashReceived} >= ${table.total} and ${table.changeGiven} = ${table.cashReceived} - ${table.total})
@@ -176,6 +188,8 @@ export const saleItems = pgTable(
       table.saleId,
       table.productId,
       sql`coalesce(${table.packId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
+      // A free line and a paid line of the same product are two lines.
+      sql`(${table.priceSource} = 'free')`,
     ),
     check(
       "sale_items_pack_check",
@@ -183,8 +197,12 @@ export const saleItems = pgTable(
         or (${table.packId} is not null and ${table.packNameTh} is not null and ${table.packNameJa} is not null and ${table.packInKg} is not null and ${table.packContents} > 0 and not ${table.soldByWeight} and ${table.quantity} = trunc(${table.quantity}))`,
     ),
     check("sale_items_quantity_check", sql`${table.quantity} > 0 and ${table.quantity} <= 9999`),
-    check("sale_items_price_check", sql`${table.unitPrice} > 0`),
-    check("sale_items_source_check", sql`${table.priceSource} in ('standard', 'group')`),
+    // Paid lines have a price above zero; a free line (given away) is exactly 0.
+    check(
+      "sale_items_price_check",
+      sql`(${table.priceSource} = 'free' and ${table.unitPrice} = 0) or (${table.priceSource} <> 'free' and ${table.unitPrice} > 0)`,
+    ),
+    check("sale_items_source_check", sql`${table.priceSource} in ('standard', 'group', 'free')`),
     // Price x quantity, rounded to the nearest yen.
     check("sale_items_total_check", sql`${table.lineTotal} = round(${table.unitPrice} * ${table.quantity})`),
   ],

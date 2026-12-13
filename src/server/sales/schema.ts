@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { MAX_LINES, MAX_QUANTITY, MAX_SUBTOTAL } from "./calc";
+import { FREE_REASONS } from "./free";
 import { CARRIERS, FEE_CODES } from "./delivery";
 
 // What the register sends to pay. It never contains a price or a total: those are worked
 // out on the server. Further rules (stock, decimals ...) are checked there too.
 const lines = z
-  .array(z.object({ productId: z.uuid(), packId: z.uuid().nullable().optional(), quantity: z.number().positive().max(MAX_QUANTITY) }))
+  .array(z.object({ productId: z.uuid(), packId: z.uuid().nullable().optional(), free: z.boolean().optional(), quantity: z.number().positive().max(MAX_QUANTITY) }))
   .max(MAX_LINES);
 
 const discount = z.discriminatedUnion("type", [
@@ -44,6 +45,7 @@ export const checkoutSchema = z.object({
   lines: lines.min(1),
   customerId: z.uuid().nullable(),
   discount,
+  free: z.object({ reason: z.enum(FREE_REASONS), note: z.string().max(300) }).nullable().optional(),
   fulfillment: fulfillment.default({ type: "pickup" }),
   fees: fees.default([]),
   payment: z.discriminatedUnion("method", [

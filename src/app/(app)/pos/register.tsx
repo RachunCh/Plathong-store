@@ -7,6 +7,7 @@ import { Highlight, SearchCombobox } from "@/components/search-combobox";
 import { Icon, Panel, SubGroup } from "./pos-ui";
 import type { Lang } from "@/lib/language";
 import { isWeightSum, parseQuantity, parseWeight } from "@/lib/quantity";
+import { FREE_REASONS, type FreeReasonCode } from "@/server/sales/free";
 import { lineKey } from "@/server/sales/lines";
 import { REDUCED_TAX_RATE } from "@/server/sales/calc";
 import { type CheckoutResponse, checkoutSale, customerDeliveryDetails, quoteCart } from "@/server/sales/actions";
@@ -45,6 +46,8 @@ type CartLine = {
   packContents: number | null;
   // The pack's contents are in kg (the product is sold by weight).
   packInKg: boolean;
+  // Given away free (¥0): only with the sale.free permission.
+  free: boolean;
   sku: string;
   nameTh: string;
   nameJa: string;
@@ -56,7 +59,7 @@ type CartLine = {
   qty: string;
 };
 
-const lineId = (line: { productId: string; packId: string | null }) => lineKey(line.productId, line.packId);
+const lineId = (line: { productId: string; packId: string | null; free?: boolean }) => lineKey(line.productId, line.packId, line.free === true);
 const packLabel = (lang: Lang, pack: { packNameTh: string | null; packNameJa: string | null; packContents: number | null; packInKg: boolean }) =>
   `${lang === "th" ? pack.packNameTh : pack.packNameJa} (${pack.packContents}${pack.packInKg ? " kg" : ""})`;
 
@@ -137,6 +140,13 @@ const text = {
     perUnit: "ราคาต่อหน่วย (per unit)",
     perKg: "ต่อกก. (per kg)",
     perPack: "ต่อแพ็ค (per pack)",
+    freeButton: "ฟรี (Free)",
+    freeTag: "ฟรี ¥0 (Free)",
+    freeTitle: "ของแถม / ให้ฟรี (Free items)",
+    freeInfo: "รายการที่กดฟรีจะคิดเงิน 0 เยน แต่ยังตัดสต็อกและมีใบเสร็จตามปกติ ต้องระบุเหตุผล (Lines marked free cost ¥0 but still come off the stock and appear on the receipt. A reason is required)",
+    freeReason: "เหตุผล (Reason)",
+    freeNote: "หมายเหตุ (Note)",
+    freeReasons: { gift: "ของแถม (Gift)", manufacturer: "ให้ผู้ผลิต (For the manufacturer)", other: "อื่น ๆ (Other)" },
     enterWeight: "ใส่น้ำหนักที่ชั่งได้ (Enter the weight)",
     weightHint: "ชั่งแล้วพิมพ์น้ำหนักเป็นกก. เช่น 0.435 หรือรวมหลายถุงด้วย + เช่น 0.435+0.52 แล้วกด Enter (Type the weight in kg, e.g. 0.435, or add bags with +, e.g. 0.435+0.52, then press Enter)",
     weightTotal: "รวม (Total)",
@@ -163,6 +173,7 @@ const text = {
       recipient: (fields: string) => `ข้อมูลผู้รับยังไม่ครบ: ${fields} (The recipient is incomplete: ${fields})`,
       fee: "ค่าบริการจัดส่งไม่ถูกต้อง (A delivery charge is not valid)",
       discount: "ส่วนลดไม่ถูกต้อง (The discount is not valid)",
+      free: "ต้องระบุเหตุผลที่ให้ฟรี (A reason is needed for the free items)",
       cash: "เงินที่รับยังไม่พอ (The cash received is not enough)",
     },
     recipientFields: {
@@ -251,6 +262,13 @@ const text = {
     perUnit: "単価 (per unit)",
     perKg: "/kg (per kg)",
     perPack: "パック単価 (per pack)",
+    freeButton: "無償 (Free)",
+    freeTag: "無償 ¥0 (Free)",
+    freeTitle: "無償提供 (Free items)",
+    freeInfo: "無償にした明細は0円になりますが、在庫は減り、レシートにも載ります。理由が必要です (Lines marked free cost ¥0 but still come off the stock and appear on the receipt. A reason is required)",
+    freeReason: "理由 (Reason)",
+    freeNote: "メモ (Note)",
+    freeReasons: { gift: "景品・ギフト (Gift)", manufacturer: "メーカー提供 (For the manufacturer)", other: "その他 (Other)" },
     enterWeight: "量った重さを入力 (Enter the weight)",
     weightHint: "量った重さをkgで入力します（例：0.435）。複数の袋は + で合計できます（例：0.435+0.52）。入力後に Enter (Type the weight in kg, e.g. 0.435, or add bags with +, e.g. 0.435+0.52, then press Enter)",
     weightTotal: "合計 (Total)",
@@ -277,6 +295,7 @@ const text = {
       recipient: (fields: string) => `お届け先の入力が不足しています：${fields} (The recipient is incomplete: ${fields})`,
       fee: "配送料金が正しくありません (A delivery charge is not valid)",
       discount: "割引が正しくありません (The discount is not valid)",
+      free: "無償の理由を入力してください (A reason is needed for the free items)",
       cash: "お預りが不足しています (The cash received is not enough)",
     },
     recipientFields: {
@@ -308,7 +327,7 @@ const segmentGroup = "flex w-full gap-1 rounded-xl bg-slate-100 p-1";
 const segmentButton = (active: boolean) =>
   `flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-center text-sm font-semibold leading-tight transition ${active ? "bg-white text-indigo-700 shadow ring-1 ring-indigo-200" : "text-slate-500 hover:text-ink"}`;
 
-export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; canPickCustomer: boolean; canCancel: boolean }) {
+export function Register({ lang, canPickCustomer, canCancel, canGiveFree }: { lang: Lang; canPickCustomer: boolean; canCancel: boolean; canGiveFree: boolean }) {
   const t = text[lang];
   const [lines, setLines] = useState<CartLine[]>([]);
   // The cart as of this very moment. A scanner can send the next code before React has
@@ -327,6 +346,8 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
   const [carrier, setCarrier] = useState<Carrier>("yamato");
   const [feeTexts, setFeeTexts] = useState<Record<FeeCode, string>>({ shipping: "", cool: "", cod: "" });
   const [cashText, setCashText] = useState("");
+  const [freeReason, setFreeReason] = useState<FreeReasonCode>("gift");
+  const [freeNote, setFreeNote] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [paying, setPaying] = useState(false);
@@ -349,8 +370,8 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
   const sendable = useMemo(
     () =>
       lines
-        .map((line) => ({ productId: line.productId, packId: line.packId, quantity: quantityOf(line) }))
-        .filter((line): line is { productId: string; packId: string | null; quantity: number } => line.quantity !== null),
+        .map((line) => ({ productId: line.productId, packId: line.packId, free: line.free, quantity: quantityOf(line) }))
+        .filter((line): line is { productId: string; packId: string | null; free: boolean; quantity: number } => line.quantity !== null),
     [lines],
   );
   const discountValue = discountKind === "none" ? null : parseWhole(discountText);
@@ -362,6 +383,8 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
         : ({ type: discountKind, value: discountValue } as const),
     [discountKind, discountValue, discountInvalid],
   );
+  const anyFree = lines.some((line) => line.free);
+  const freeNeedsNote = anyFree && freeReason === "other" && freeNote.trim() === "";
   const customerId = customer?.id ?? null;
   const delivery = fulfillment === "delivery";
   // Delivery charges: only on a delivery, and the cash-on-delivery fee only when paying that way.
@@ -431,6 +454,7 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
       packNameJa: product.packNameJa,
       packContents: product.packContents,
       packInKg: product.packInKg,
+      free: false,
       sku: product.sku,
       nameTh: product.nameTh,
       nameJa: product.nameJa,
@@ -485,6 +509,22 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
     setNotice(null);
     setQty(lineId(line), String(next));
   };
+  // Marks a line free (or paid again). If the line it turns into already exists, the two are joined.
+  const toggleFree = (id: string) => {
+    setFailure(null);
+    const current = linesRef.current;
+    const line = current.find((candidate) => lineId(candidate) === id);
+    if (!line) return;
+    const turned = { ...line, free: !line.free };
+    const twin = current.find((candidate) => lineId(candidate) === lineId(turned));
+    if (!twin) {
+      commit(current.map((candidate) => (candidate === line ? turned : candidate)));
+      return;
+    }
+    const sum = (quantityOf(line) ?? 0) + (quantityOf(twin) ?? 0);
+    const joined = { ...twin, qty: line.soldByWeight ? twin.qty : String(Math.min(sum, twin.stock)) };
+    commit(current.filter((candidate) => candidate !== line).map((candidate) => (candidate === twin ? joined : candidate)));
+  };
   const removeLine = (id: string) => {
     setFailure(null);
     commit(linesRef.current.filter((line) => lineId(line) !== id));
@@ -494,13 +534,13 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
   const total = quote?.total ?? null;
   const cash = parseWhole(cashText);
   // Only a cash payment has to cover the total here; a transfer or cash on delivery takes nothing at the counter.
-  const cashOk = method !== "cash" || (cash !== null && total !== null && cash >= total);
-  const change = method === "cash" && cash !== null && total !== null && cash >= total ? cash - total : null;
+  const cashOk = method !== "cash" || total === 0 || (cash !== null && total !== null && cash >= total);
+  const change = method === "cash" && total !== 0 && cash !== null && total !== null && cash >= total ? cash - total : null;
   const quantitiesValid = lines.every((line) => quantityOf(line) !== null);
   const recipientOk = cleanRecipient(recipient) !== null;
   const deliveryOk = !delivery || (recipientOk && !feeInvalid);
   const canPay =
-    !done && !paying && !updating && quote?.ready === true && quantitiesValid && !discountInvalid && cashOk && deliveryOk;
+    !done && !paying && !updating && quote?.ready === true && quantitiesValid && !discountInvalid && !freeNeedsNote && cashOk && deliveryOk;
 
   // Why the Pay button is switched off, in plain words next to it (not only a faded button).
   const blockers: string[] = [];
@@ -516,6 +556,7 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
       if (feeInvalid) blockers.push(t.blocks.fee);
     }
     if (discountInvalid) blockers.push(t.blocks.discount);
+    if (freeNeedsNote) blockers.push(t.blocks.free);
     if (method === "cash" && !cashOk) blockers.push(t.blocks.cash);
   }
 
@@ -524,7 +565,7 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
     payLock.current = true;
     setPaying(true);
     setFailure(null);
-    const key = JSON.stringify({ quoteKey, method, cash, fulfillment, recipient, carrier });
+    const key = JSON.stringify({ quoteKey, method, cash, fulfillment, recipient, carrier, freeReason, freeNote });
     // A retry of the same cart reuses the id, so a repeat can never make a second sale.
     if (attempt.current?.key !== key) attempt.current = { key, id: crypto.randomUUID() };
     try {
@@ -533,6 +574,7 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
         lines: sendable,
         customerId,
         discount,
+        free: anyFree ? { reason: freeReason, note: freeNote.trim() } : null,
         fulfillment: delivery ? { type: "delivery", recipient, carrier } : { type: "pickup" },
         fees,
         payment:
@@ -585,6 +627,8 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
     setDiscountText("");
     setMethod("cash");
     setCashText("");
+    setFreeReason("gift");
+    setFreeNote("");
     setFulfillment("pickup");
     setRecipient({ name: "", phone: "", postalCode: "", address: "" });
     setCarrier("yamato");
@@ -725,6 +769,9 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
                       <p className="truncate text-sm font-semibold">
                         {priced && priced.ratePercentage === REDUCED_TAX_RATE ? <span aria-label="reduced rate">※</span> : null}
                         {primary}
+                        {line.free ? (
+                          <span data-testid="free-tag" className="ml-1.5 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">{t.freeTag}</span>
+                        ) : null}
                         {line.packId ? (
                           <span data-testid="pack-tag" className="ml-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
                             {packLabel(lang, line)}
@@ -808,6 +855,18 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
                     <p className={`w-24 text-right font-semibold ${updating ? "opacity-40" : ""}`}>
                       {priced?.lineTotal != null ? yen(priced.lineTotal) : "—"}
                     </p>
+                    {canGiveFree ? (
+                      <button
+                        type="button"
+                        aria-pressed={line.free}
+                        aria-label={`${t.freeButton} ${line.sku}${line.packId ? ` ${lang === "th" ? line.packNameTh : line.packNameJa}` : ""}`}
+                        onClick={() => toggleFree(lineId(line))}
+                        className={`inline-flex h-9 cursor-pointer items-center gap-1 rounded-lg border px-2 text-xs font-semibold ${line.free ? "border-emerald-400 bg-emerald-50 text-emerald-800" : "border-slate-200 text-slate-500 hover:bg-slate-50"}`}
+                      >
+                        <Icon name="gift" />
+                        {t.freeButton}
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       aria-label={`${t.remove} ${line.sku}${line.packId ? ` ${lang === "th" ? line.packNameTh : line.packNameJa}` : ""}`}
@@ -986,6 +1045,37 @@ export function Register({ lang, canPickCustomer, canCancel }: { lang: Lang; can
           ) : null}
           </div>
         </Panel>
+
+        {anyFree ? (
+          <Panel icon="gift" title={t.freeTitle} tone="emerald" badge={<InfoTip text={t.freeInfo} />}>
+            <div className="space-y-2 p-4" data-testid="free-panel">
+              <label className="block text-xs font-semibold">
+                {t.freeReason}
+                <select
+                  value={freeReason}
+                  onChange={(event) => { setFreeReason(event.target.value as FreeReasonCode); setFailure(null); }}
+                  className="mt-1 h-10 w-full rounded-xl border border-line bg-white px-3 text-sm font-normal"
+                >
+                  {FREE_REASONS.map((code) => (
+                    <option key={code} value={code}>{t.freeReasons[code]}</option>
+                  ))}
+                </select>
+              </label>
+              {freeReason === "other" ? (
+                <label className="block text-xs font-semibold">
+                  {t.freeNote}
+                  <input
+                    value={freeNote}
+                    maxLength={300}
+                    autoComplete="off"
+                    onChange={(event) => { setFreeNote(event.target.value); setFailure(null); }}
+                    className={`mt-1 h-10 w-full rounded-xl border px-3 text-sm font-normal ${freeNeedsNote ? "border-amber-400 bg-amber-50" : "border-line"}`}
+                  />
+                </label>
+              ) : null}
+            </div>
+          </Panel>
+        ) : null}
 
         <Panel icon="receipt" title={t.summary} tone="slate" label={t.total}>
           <div className="space-y-2 p-4">

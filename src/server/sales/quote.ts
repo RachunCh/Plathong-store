@@ -28,7 +28,9 @@ export type QuoteLine = {
   imageUrl: string | null;
   quantity: number;
   unitPrice: number;
-  priceSource: "standard" | "group";
+  priceSource: "standard" | "group" | "free";
+  // Given away: the line is ¥0.
+  free: boolean;
   // Null while the line can't be priced (an unknown product, a bad quantity).
   lineTotal: number | null;
   ratePercentage: number;
@@ -106,7 +108,7 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
     };
     if (!product) {
       return {
-        productId, ...packFields, sku: "", nameTh: "", nameJa: "", imageUrl: null, quantity, unitPrice: 0,
+        productId, ...packFields, free: line.free, sku: "", nameTh: "", nameJa: "", imageUrl: null, quantity, unitPrice: 0,
         priceSource: "standard", lineTotal: null, ratePercentage: 0, stock: 0, soldByWeight: false,
         problem: "product_not_found",
       };
@@ -126,8 +128,9 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
       nameJa: product.nameJa,
       imageUrl: productImageUrl(product.imagePath),
       quantity,
-      unitPrice: special ?? (pack ? pack.price : product.standardPrice),
-      priceSource: special === undefined ? "standard" : "group",
+      free: line.free,
+      unitPrice: line.free ? 0 : (special ?? (pack ? pack.price : product.standardPrice)),
+      priceSource: line.free ? "free" : special === undefined ? "standard" : "group",
       lineTotal: null,
       ratePercentage: Number(product.ratePercentage),
       stock: product.stock,
@@ -148,6 +151,7 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
       ratePercentage: line.ratePercentage,
       unitPrice: line.unitPrice,
       quantity: line.quantity,
+      free: line.free,
     })),
     ...(feeRate
       ? fees.map((fee) => ({

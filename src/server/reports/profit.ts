@@ -67,7 +67,7 @@ export async function loadProfitReport(range: ReportRange): Promise<ProfitReport
            (i.quantity * coalesce(i.pack_contents, 1))::float8 as qty,
            (i.sold_by_weight or coalesce(i.pack_in_kg, false)) as sold_by_weight,
            i.unit_cost,
-           i.line_total::float8 * s.total / s.subtotal as rev_incl,
+           case when s.subtotal = 0 then 0 else i.line_total::float8 * s.total / s.subtotal end as rev_incl,
            1 + i.tax_rate_percentage::float8 / 100 as factor,
            i.unit_cost::float8 * i.quantity::float8 as cost_incl
     from sale_items i join sales s on s.id = i.sale_id

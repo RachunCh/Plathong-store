@@ -63,6 +63,7 @@ const ICONS = {
   ),
   check: <path d="m5 12.5 4.5 4.5L19 7" />,
   close: <path d="m6 6 12 12M18 6 6 18" />,
+  gift: <path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-2 0-4-.5-4-2.2S9.5 3 12 7c2.5-4 4-3 4-.2S14 7 12 7Z" />,
 } as const;
 
 export type IconName = keyof typeof ICONS;

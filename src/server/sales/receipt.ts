@@ -30,12 +30,16 @@ export type ReceiptData = {
     carrier: Carrier;
     trackingNumber: string | null;
   } | null;
+  // Why some lines were free (gift, manufacturer, other + note), when there were any.
+  free: { reason: "gift" | "manufacturer" | "other"; note: string | null } | null;
   items: {
     id: string;
     nameJa: string;
     nameTh: string;
     quantity: number;
     soldByWeight: boolean;
+    // Given away free (¥0).
+    free: boolean;
     // Set when a pack was sold (Box of 10): quantity then counts packs.
     pack: { nameJa: string; nameTh: string; contents: number; inKg: boolean } | null;
     unitPrice: number;
@@ -74,6 +78,8 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
       trackingNumber: sales.trackingNumber,
       cancelledAt: sales.cancelledAt,
       cancelReason: sales.cancelReason,
+      freeReason: sales.freeReason,
+      freeNote: sales.freeNote,
       cancelledByName: userProfiles.displayName,
     })
     .from(sales)
@@ -89,6 +95,7 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
         nameTh: saleItems.nameTh,
         quantity: saleItems.quantity,
         soldByWeight: saleItems.soldByWeight,
+        priceSource: saleItems.priceSource,
         packNameJa: saleItems.packNameJa,
         packNameTh: saleItems.packNameTh,
         packContents: saleItems.packContents,
@@ -147,8 +154,10 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
             trackingNumber: sale.trackingNumber,
           }
         : null,
-    items: items.map(({ packNameJa, packNameTh, packContents, packInKg, ...item }) => ({
+    free: sale.freeReason ? { reason: sale.freeReason as "gift" | "manufacturer" | "other", note: sale.freeNote } : null,
+    items: items.map(({ priceSource, packNameJa, packNameTh, packContents, packInKg, ...item }) => ({
       ...item,
+      free: priceSource === "free",
       pack:
         packNameJa !== null && packNameTh !== null && packContents !== null
           ? { nameJa: packNameJa, nameTh: packNameTh, contents: packContents, inKg: Boolean(packInKg) }

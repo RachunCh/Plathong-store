@@ -72,7 +72,7 @@ describe("the database refuses impossible sales", () => {
     ["cash received below the total", { cashReceived: 500, change: -500 }],
     ["change that doesn't match the cash", { cashReceived: 2000, change: 500 }],
     ["no cash amount for a cash sale", { cashReceived: null, change: null }],
-    ["an empty sale (subtotal 0)", { subtotal: 0, total: 0, cashReceived: 0 }],
+    ["a negative subtotal", { subtotal: -1, total: -1, cashReceived: 0 }],
     ["an unknown status", { status: "refunded" }],
     ["a cancelled sale with no reason", { status: "cancelled", cancelledAt: "2026-12-01T00:00:00Z", reason: "  " }],
   ])("%s", async (_name, input) => {

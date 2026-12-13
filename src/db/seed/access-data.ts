@@ -44,7 +44,7 @@ export const PERMISSIONS = [
   { code: "sale.view", module: "sale", nameTh: "ดูรายการขายและใบเสร็จทั้งหมด", nameJa: "すべての販売・レシートの閲覧", nameEn: "View all sales and receipts" },
   { code: "sale.cancel", module: "sale", nameTh: "ยกเลิกรายการขาย", nameJa: "販売の取り消し", nameEn: "Cancel sales" },
   { code: "sale.price_override", module: "sale", nameTh: "แก้ไขราคาขายหน้าร้าน", nameJa: "販売価格の上書き", nameEn: "Change the price at the register", planned: true },
-  { code: "sale.free", module: "sale", nameTh: "ขายฟรี (0 เยน)", nameJa: "無償での提供（0円）", nameEn: "Give items free (¥0)", planned: true },
+  { code: "sale.free", module: "sale", nameTh: "ขายฟรี (0 เยน)", nameJa: "無償での提供（0円）", nameEn: "Give items free (¥0)" },
   { code: "order.approve_payment", module: "order", nameTh: "อนุมัติการชำระเงิน", nameJa: "入金の承認", nameEn: "Approve payments", planned: true },
   { code: "order.delete", module: "order", nameTh: "ลบออเดอร์", nameJa: "注文の削除", nameEn: "Delete orders", planned: true },
   { code: "tax.manage", module: "tax", nameTh: "จัดการอัตราภาษี", nameJa: "税率の管理", nameEn: "Manage tax rates" },
@@ -88,6 +88,7 @@ export const ROLES = [
       "sale.create",
       "sale.view",
       "sale.cancel",
+      "sale.free",
     ],
   },
 ] as const satisfies readonly {

@@ -36,7 +36,7 @@ test.describe("the Roles & Permissions screen", () => {
     await expect(box(page, "Staff", "Manage roles and permissions")).toBeDisabled();
     await expect(box(page, "Admin", "Manage roles and permissions")).not.toBeChecked();
     await expect(table.locator("[data-permission='role.manage']")).toContainText("Owner only");
-    await expect(table.locator("[data-permission='sale.free']")).toContainText("not used yet");
+    await expect(table.locator("[data-permission='order.delete']")).toContainText("not used yet");
   });
 
   test("ticking and unticking saves, is audited, and the person feels it at once: Staff lose the Sales menu and gain Tax Rates", async ({ page }) => {

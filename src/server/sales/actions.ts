@@ -50,6 +50,7 @@ const MESSAGE: Record<CheckoutError, MessageCode> = {
   invalid_delivery: "sale_invalid_delivery",
   invalid_fees: "sale_invalid_fees",
   cod_requires_delivery: "sale_cod_requires_delivery",
+  free_reason_required: "sale_free_reason_required",
   fee_tax_rate_missing: "sale_fee_tax_rate_missing",
 };
 
@@ -88,6 +89,8 @@ export async function checkoutSale(request: unknown): Promise<CheckoutResponse> 
   const parsed = checkoutSchema.safeParse(request);
   if (!parsed.success) return error(lang, "sale_invalid_request");
   const input = parsed.data;
+  // Giving items away needs its own permission, checked here and not only hidden in the register.
+  if (input.lines.some((line) => line.free) && !hasPermission(user, "sale.free")) return error(lang, "no_permission");
 
   const result = await checkout({ ...input, actorId: user.id });
   if (!result.ok) {
@@ -118,9 +121,27 @@ export async function checkoutSale(request: unknown): Promise<CheckoutResponse> 
         lines: input.lines.length,
         weights: result.weights,
         packs: result.packs,
+        freeLines: result.freeLines || null,
+        freeReason: result.freeLines > 0 ? (input.free?.reason ?? null) : null,
+        freeNote: result.freeLines > 0 && input.free?.reason === "other" ? input.free.note.trim() : null,
         customerId: input.customerId,
       },
     });
+    // Giving things away is logged on its own too, so it is easy to find and review.
+    if (result.freeLines > 0) {
+      await writeAuditLog({
+        actorId: user.id,
+        action: "sale.free",
+        entityType: "sale",
+        entityId: result.saleId,
+        afterData: {
+          receiptNumber: result.receiptNumber,
+          freeLines: result.freeLines,
+          freeReason: input.free?.reason ?? null,
+          freeNote: input.free?.reason === "other" ? input.free.note.trim() : null,
+        },
+      });
+    }
     revalidatePath("/products");
     revalidatePath("/dashboard");
   }

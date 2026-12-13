@@ -411,6 +411,11 @@ export const MESSAGES = {
     ja: "カートの商品は販売停止中です。カートから外してください",
     en: "A product in the cart is no longer for sale; remove it from the cart",
   },
+  sale_free_reason_required: {
+    th: "สินค้าที่ให้ฟรีต้องระบุเหตุผล (ของแถม ให้ผู้ผลิต หรืออื่น ๆ พร้อมหมายเหตุ)",
+    ja: "無償の商品には理由が必要です（景品・メーカー提供・その他はメモ付き）",
+    en: "Items given free need a reason (gift, for the manufacturer, or other with a note)",
+  },
   sale_pack_missing: {
     th: "แพ็คของสินค้าในตะกร้าถูกเปลี่ยนหรือลบแล้ว กรุณาเอาสินค้านั้นออกแล้วเพิ่มใหม่",
     ja: "カートの商品のパックが変更または削除されました。その商品をカートから外して、もう一度追加してください",

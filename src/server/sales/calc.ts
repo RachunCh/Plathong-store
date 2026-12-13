@@ -25,6 +25,8 @@ export type CalcLine = {
   ratePercentage: string | number;
   unitPrice: number;
   quantity: number;
+  // Given away: it costs the customer nothing (the unit price is ignored and the line is ¥0).
+  free?: boolean;
 };
 
 export type Discount =
@@ -118,6 +120,10 @@ export function calculateSale(lines: CalcLine[], discount: Discount): Calculatio
     if (milli === null || milli < 1 || line.quantity > MAX_QUANTITY) {
       return { ok: false, error: "invalid_quantity" };
     }
+    if (line.free) {
+      lineTotals.push(0);
+      continue;
+    }
     if (!isWhole(line.unitPrice) || line.unitPrice < 1) return { ok: false, error: "invalid_price" };
     if (line.unitPrice > MAX_SUBTOTAL) return { ok: false, error: "sale_too_large" };
     const lineTotal = lineAmount(line.unitPrice, line.quantity)!;
@@ -150,7 +156,8 @@ export function calculateSale(lines: CalcLine[], discount: Discount): Calculatio
     group.amount += lineTotals[index];
     groups.set(line.taxRateId, group);
   });
-  const ordered = [...groups.values()].sort(
+  // A tax rate that only covers free lines has nothing to show.
+  const ordered = [...groups.values()].filter((group) => group.amount > 0).sort(
     (a, b) => b.ratePercentage - a.ratePercentage || a.taxRateId.localeCompare(b.taxRateId),
   );
 

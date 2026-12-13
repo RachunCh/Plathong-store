@@ -84,6 +84,18 @@ function CancelledBanner() {
 
 const reducedNote = "※印は軽減税率(8%)対象商品です";
 
+const FREE_REASON_JA = { gift: "景品・ギフト", manufacturer: "メーカー提供", other: "その他" } as const;
+
+// "無償提供: ギフト" and the note, printed under the totals of a sale that gave something away.
+function FreeNote({ sale }: { sale: ReceiptData }) {
+  if (!sale.free) return null;
+  return (
+    <p className="text-xs" data-testid="free-note">
+      無償提供: {FREE_REASON_JA[sale.free.reason]}{sale.free.note ? ` (${sale.free.note})` : ""}
+    </p>
+  );
+}
+
 // "箱 (10)" or "袋 (0.25 kg)": the pack's name and what is in it.
 const packText = (pack: NonNullable<ReceiptData["items"][number]["pack"]>) => `${pack.nameJa} (${formatQuantity(pack.contents)}${pack.inKg ? " kg" : ""})`;
 
@@ -105,7 +117,10 @@ export function ReceiptView({ sale }: { sale: ReceiptData }) {
       <ul className="divide-y divide-dashed divide-slate-300 border-y border-dashed border-slate-400 text-sm" data-testid="receipt-lines">
         {sale.items.map((item) => (
           <li key={item.id} className="py-1">
-            <p className="font-medium">{isReduced(item.ratePercentage) ? "※" : ""}{item.nameJa}</p>
+            <p className="font-medium">
+              {isReduced(item.ratePercentage) ? "※" : ""}{item.nameJa}
+              {item.free ? <span className="ml-1 rounded border border-slate-500 px-1 text-xs font-semibold">無償</span> : null}
+            </p>
             <p className="text-xs text-slate-500">{item.nameTh}</p>
             <div className="flex justify-between gap-2 text-xs">
               <span>
@@ -126,6 +141,7 @@ export function ReceiptView({ sale }: { sale: ReceiptData }) {
 
       <Totals sale={sale} />
       <Payment sale={sale} />
+      <FreeNote sale={sale} />
       {anyReduced ? <p className="text-xs text-slate-600">{reducedNote}</p> : null}
       <p className="text-center text-xs text-slate-500">ありがとうございました</p>
     </article>
@@ -180,6 +196,7 @@ export function DeliveryNoteView({ sale }: { sale: ReceiptData }) {
                 {isReduced(item.ratePercentage) ? "※" : ""}{item.nameJa}
                 <span className="block text-xs text-slate-500">{item.nameTh}</span>
                 {item.pack ? <span className="block text-xs text-slate-600">{packText(item.pack)}</span> : null}
+                {item.free ? <span className="block text-xs font-semibold text-slate-700">無償</span> : null}
               </td>
               <td className="py-1 text-right tabular-nums">{formatQuantity(item.quantity)}{item.soldByWeight ? " kg" : ""}</td>
               <td className="py-1 text-right tabular-nums">{yen(item.unitPrice)}{item.soldByWeight ? "/kg" : item.pack ? `/${item.pack.nameJa}` : ""}</td>
@@ -200,6 +217,7 @@ export function DeliveryNoteView({ sale }: { sale: ReceiptData }) {
       <div className="ml-auto w-72 space-y-3">
         <Totals sale={sale} />
         <Payment sale={sale} />
+        <FreeNote sale={sale} />
       </div>
 
       <div className="text-xs text-slate-700">

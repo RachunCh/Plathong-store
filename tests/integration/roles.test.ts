@@ -46,7 +46,7 @@ describe("loadRoleMatrix", () => {
     expect(matrix.roles.map((role) => role.code).sort()).toEqual(["admin", "owner", "staff"]);
     expect(matrix.permissions.map((permission) => permission.code)).toEqual(PERMISSIONS.map((permission) => permission.code));
     expect(matrix.permissions.find((permission) => permission.code === "role.manage")).toMatchObject({ ownerOnly: true, nameEn: "Manage roles and permissions" });
-    expect(matrix.permissions.find((permission) => permission.code === "sale.free")).toMatchObject({ planned: true });
+    expect(matrix.permissions.find((permission) => permission.code === "order.delete")).toMatchObject({ planned: true });
     expect(matrix.granted.staff).toContain("sale.create");
     expect(matrix.granted.staff).not.toContain("role.manage");
     expect(matrix.granted.owner).toHaveLength(PERMISSIONS.length);

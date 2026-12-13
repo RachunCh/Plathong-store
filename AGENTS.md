@@ -178,6 +178,11 @@ form never shows old values.
   import). Pack data on sale lines is a snapshot with no foreign key (sale_items are append-only).
   Reports and cancel count in the product's own unit (`quantity * coalesce(pack_contents, 1)`).
   Test data for packs: `addPack` in `tests/support/fixtures.ts` and `tests/e2e/helpers.ts`.
+- **Free (¥0) lines** (`sale.free`, Owner/Admin/Staff by default): a cart line carries `free: true`; the
+  server prices it at 0 (`price_source = 'free'`, `calc.ts` `free`), needs a sale-level reason
+  (`src/server/sales/free.ts`), checks the permission in `checkoutSale` (not only in the UI), still
+  deducts stock and snapshots the cost. A free and a paid line of one product are two lines
+  (`lineKey`). Fully free sales have subtotal 0 and no tax lines; guard divisions by `s.subtotal`.
 - **Register (POS):** the browser never decides money. `/pos` sends product ids and
   quantities only; `quoteCart` (display) and `checkoutSale` (pay) both read prices through
   `src/server/sales/cart.ts`. A search box that takes scanner input must empty itself on
