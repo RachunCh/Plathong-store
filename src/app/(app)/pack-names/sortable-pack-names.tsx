@@ -43,7 +43,7 @@ const text = {
     inactive: "ปิดใช้งาน (Inactive)",
     edit: "แก้ไข (Edit)",
     drag: "ลากเพื่อเรียงลำดับ (Drag to reorder)",
-    info: "ลากแถวด้วยไอคอนด้านซ้ายเพื่อจัดลำดับ ลำดับนี้ใช้ในรายการเลือกชื่อแพ็คของสินค้า หรือโฟกัสไอคอนแล้วกดปุ่มเว้นวรรค และลูกศรขึ้น/ลง (Drag a row by the handle to change the order. It is also the order in the pack name list on the product form. Or focus the handle and use Space and the arrow keys)",
+    info: "ลากแถวด้วยไอคอนด้านซ้ายเพื่อจัดลำดับ ลำดับนี้ใช้ในรายการเลือกหน่วยสินค้าของสินค้า หรือโฟกัสไอคอนแล้วกดปุ่มเว้นวรรค และลูกศรขึ้น/ลง (Drag a row by the handle to change the order. It is also the order in the pack name list on the product form. Or focus the handle and use Space and the arrow keys)",
     saving: "กำลังบันทึกลำดับ… (Saving the order…)",
   },
   ja: {

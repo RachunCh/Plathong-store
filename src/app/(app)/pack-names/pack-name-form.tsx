@@ -28,7 +28,7 @@ const text = {
     active: "ใช้งาน (Active)",
     inactive: "ปิดใช้งาน (Inactive)",
     save: "บันทึก (Save)",
-    add: "เพิ่มชื่อแพ็ค (Add pack name)",
+    add: "เพิ่มหน่วยสินค้า (Add pack name)",
     pending: "กำลังบันทึก… (Saving…)",
     cancel: "ยกเลิก (Cancel)",
     infoActive: "ปิดใช้งานแทนการลบ สินค้าที่ใช้ชื่อนี้อยู่ยังใช้ต่อได้ แต่เลือกกับสินค้าใหม่ไม่ได้ (Deactivate instead of deleting; products already using this name keep it, but it can no longer be picked for new ones)",

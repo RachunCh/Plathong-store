@@ -207,7 +207,7 @@ export const MESSAGES = {
     en: "Pack contents must be a whole number, 2 or more (for weighed products, kg with up to 3 decimals)",
   },
   invalid_pack_name: {
-    th: "ชื่อแพ็คที่เลือกใช้ไม่ได้ กรุณาเลือกใหม่",
+    th: "หน่วยสินค้าที่เลือกใช้ไม่ได้ กรุณาเลือกใหม่",
     ja: "選択したパック名は使用できません。選び直してください",
     en: "The selected pack name can't be used; pick another",
   },

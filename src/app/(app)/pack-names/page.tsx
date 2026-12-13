@@ -11,10 +11,10 @@ export const metadata: Metadata = { title: "Pack Names" };
 
 const text = {
   th: {
-    add: "+ เพิ่มชื่อแพ็ค (Add pack name)",
-    empty: "ยังไม่มีชื่อแพ็ค (No pack names yet)",
-    created: "เพิ่มชื่อแพ็คแล้ว (Pack name added)",
-    updated: "บันทึกชื่อแพ็คแล้ว (Pack name saved)",
+    add: "+ เพิ่มหน่วยสินค้า (Add pack name)",
+    empty: "ยังไม่มีหน่วยสินค้า (No pack names yet)",
+    created: "เพิ่มหน่วยสินค้าแล้ว (Pack name added)",
+    updated: "บันทึกหน่วยสินค้าแล้ว (Pack name saved)",
   },
   ja: {
     add: "+ パック名を追加 (Add pack name)",
