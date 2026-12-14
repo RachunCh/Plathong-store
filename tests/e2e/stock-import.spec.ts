@@ -268,8 +268,8 @@ test.describe("the template file", () => {
     const response = await page.context().request.get("/api/stock/import/template?format=xlsx");
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load((await response.body()) as unknown as ArrayBuffer);
-    const example = workbook.getWorksheet("Example")!;
-    const products = workbook.getWorksheet("Products")!;
+    const example = workbook.getWorksheet("ตัวอย่าง")!;
+    const products = workbook.getWorksheet("สินค้า")!;
     expect(example.rowCount).toBe(5); // the header and four examples
     example.eachRow((row, number) => {
       if (number > 1) products.addRow((row.values as unknown[]).slice(1));
@@ -302,7 +302,12 @@ test.describe("the template file", () => {
     await workbook.xlsx.load((await response.body()) as unknown as ArrayBuffer);
     const headers = (workbook.worksheets[0].getRow(1).values as string[]).filter(Boolean).map((h) => h.match(/\(([^()]*)\)$/)?.[1]);
     expect(headers).toEqual(["SKU", "Barcode", "Name TH", "Name JA", "Category", "Price", "Cost", "Tax rate", "Sold by weight", "Low stock alert", "Pack name", "Pack contents", "Pack price", "Pack barcode", "Type", "Quantity", "Note"]);
-    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(["Products", "Example", "Help"]);
+    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(["สินค้า", "ตัวอย่าง", "วิธีใช้"]);
+    // The Help sheet explains every column (the pack ones too), in Thai and Japanese.
+    const help = workbook.getWorksheet("วิธีใช้")!;
+    const cells = (column: number) => help.getColumn(column).values.filter(Boolean).join("\n");
+    for (const word of ["รหัสสินค้า", "ราคาทุน", "หน่วยสินค้า", "บาร์โค้ดแพ็ค", "ประเภท"]) expect(cells(1) + cells(2), word).toContain(word);
+    for (const word of ["パック入数", "パック価格", "仕入原価"]) expect(cells(1) + cells(3), word).toContain(word);
   });
 
   test("the download links are on the page", async ({ page }) => {

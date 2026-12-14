@@ -190,7 +190,7 @@ it reaches 0 stock, so set the level on every product you want warnings for.
 ## Product and stock import
 
 Products → **Import products** (needs `inventory.adjust`) creates products and changes
-stock from an Excel (.xlsx) or CSV file (UTF-8 or Shift-JIS). Download the template there (its Products sheet is empty; the Example sheet shows sample rows to copy, so nothing is imported by accident);
+stock from an Excel (.xlsx) or CSV file (UTF-8 or Shift-JIS). Download the template there (its สินค้า sheet is empty; the ตัวอย่าง sheet shows sample rows to copy, so nothing is imported by accident; the วิธีใช้ sheet explains every column in Thai and Japanese);
 the file follows its columns: SKU, Barcode, Name TH, Name JA, Category, Price (tax-included),
 Cost (tax-included),
 Tax rate, Sold by weight, Low stock alert, Pack name, Pack contents, Pack price, Pack barcode, Type, Quantity, Note. Headers may be Thai,
