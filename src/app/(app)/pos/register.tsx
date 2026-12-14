@@ -13,7 +13,6 @@ import { REDUCED_TAX_RATE } from "@/server/sales/calc";
 import { type CheckoutResponse, checkoutSale, customerDeliveryDetails, quoteCart } from "@/server/sales/actions";
 import { saveOrderEdit } from "@/server/sales/edit-actions";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { CARRIERS, CARRIER_NAMES, type Carrier, FEE_CODES, FEE_NAMES, type FeeCode, type RecipientField, cleanRecipient, recipientProblems } from "@/server/sales/delivery";
 import type { Quote, QuoteLine, QuoteProblem } from "@/server/sales/quote";
 
@@ -148,6 +147,9 @@ const text = {
     editBack: "ยกเลิกการแก้ไข (Discard changes)",
     saveChanges: "บันทึกการแก้ไข (Save changes)",
     savingChanges: "กำลังบันทึก… (Saving…)",
+    savedTitle: "บันทึกการแก้ไขแล้ว (Changes saved)",
+    viewOrder: "ดูออเดอร์ (View order)",
+    newTotal: "ยอดที่ต้องเก็บ (To collect)",
     fixedDelivery: "ข้อมูลการจัดส่งเป็นของเดิม แก้ไม่ได้ที่นี่ (The delivery details stay as they were)",
     freeButton: "ฟรี (Free)",
     freeTag: "ฟรี ¥0 (Free)",
@@ -276,6 +278,9 @@ const text = {
     editBack: "変更を破棄 (Discard changes)",
     saveChanges: "変更を保存 (Save changes)",
     savingChanges: "保存中… (Saving…)",
+    savedTitle: "変更を保存しました (Changes saved)",
+    viewOrder: "注文を見る (View order)",
+    newTotal: "代引き請求額 (To collect)",
     fixedDelivery: "配送先はここでは変更できません (The delivery details stay as they were)",
     freeButton: "無償 (Free)",
     freeTag: "無償 ¥0 (Free)",
@@ -359,7 +364,6 @@ const segmentButton = (active: boolean) =>
 
 export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }: { lang: Lang; canPickCustomer: boolean; canCancel: boolean; canGiveFree: boolean; edit?: EditOrder }) {
   const t = text[lang];
-  const router = useRouter();
   const [lines, setLines] = useState<CartLine[]>(edit?.lines ?? []);
   // The cart as of this very moment. A scanner can send the next code before React has
   // drawn the last one, so changes are read from and written to here first.
@@ -384,6 +388,9 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
   const [paying, setPaying] = useState(false);
   const [failure, setFailure] = useState<Extract<CheckoutResponse, { status: "error" }> | null>(null);
   const [done, setDone] = useState<Extract<CheckoutResponse, { status: "ok" }> | null>(null);
+  // Set when a change to an order was saved: the screen says so and offers the order, instead of waiting
+  // for a page change.
+  const [savedEdit, setSavedEdit] = useState<{ saleId: string; receiptNumber: string; total: number } | null>(null);
   // Which weight box to put the cursor in (after a weight product was added or scanned again).
   const [focusWeight, setFocusWeight] = useState<{ id: string; n: number } | null>(null);
   const searchArea = useRef<HTMLDivElement>(null);
@@ -606,7 +613,9 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
           fees,
         });
         if (response.status === "ok") {
-          router.push(`/sales/${edit.saleId}?saved=edited`);
+          setSavedEdit({ saleId: response.saleId, receiptNumber: response.receiptNumber, total: response.total });
+          payLock.current = false;
+          setPaying(false);
           return;
         }
         setFailure(response);
@@ -691,6 +700,28 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
     setDone(null);
     setAnswer(null);
     attempt.current = null;
+  }
+
+  if (savedEdit) {
+    return (
+      <section role="status" className="mx-auto max-w-lg space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center" data-testid="edit-saved">
+        <p className="text-xl font-bold text-emerald-800">{t.savedTitle}</p>
+        <p className="text-sm text-slate-600">{t.receiptNo}</p>
+        <p className="font-mono text-2xl font-bold">{savedEdit.receiptNumber}</p>
+        <p className="text-sm text-slate-600">{t.newTotal}</p>
+        <p className="text-3xl font-bold">{yen(savedEdit.total)}</p>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <Link href={`/sales/${savedEdit.saleId}?saved=edited`} className={buttonClasses("primary")}>
+            <Icon name="receipt" className="size-3.5" />
+            {t.viewOrder}
+          </Link>
+          <Link href={`/sales/${savedEdit.saleId}?view=note`} className={buttonClasses("search")}>
+            <Icon name="file" className="size-3.5" />
+            {t.deliveryNote}
+          </Link>
+        </div>
+      </section>
+    );
   }
 
   if (done) {

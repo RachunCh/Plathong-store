@@ -62,6 +62,10 @@ test.describe("changing the items of a cash-on-delivery order", () => {
     await scan(page, "BEER");
     await expect(total(page)).toHaveText("¥600");
     await button(page, "Save changes").click();
+    // The screen says it is saved (it no longer sits on "Saving…") and offers the order.
+    await expect(page.getByTestId("edit-saved")).toContainText("2026-000001");
+    await expect(page.getByTestId("edit-saved")).toContainText("¥600");
+    await page.getByRole("link", { name: /\(View order\)/ }).click();
 
     await expect(page).toHaveURL(new RegExp(`/sales/${id}\\?saved=edited`));
     await expect(page.getByRole("status").filter({ hasText: "Changes saved" })).toBeVisible();
@@ -93,7 +97,7 @@ test.describe("changing the items of a cash-on-delivery order", () => {
     await expect(line(page, "MILK").getByLabel(/Quantity\) MILK/)).toHaveValue("3");
     await expect(more).toBeDisabled();
     await button(page, "Save changes").click();
-    await expect(page).toHaveURL(/saved=edited/);
+    await expect(page.getByTestId("edit-saved")).toBeVisible();
     expect(await stockOf("MILK")).toBe(0);
   });
 
