@@ -22,6 +22,11 @@ export type RawRow = {
   taxRate?: string;
   soldByWeight?: string;
   lowStock?: string;
+  // The pack (second price) of a new product.
+  packName?: string;
+  packContents?: string;
+  packPrice?: string;
+  packBarcode?: string;
 };
 
 export type FileError =
@@ -35,10 +40,11 @@ export type ParseResult = { ok: true; rows: RawRow[] } | { ok: false; error: Fil
 
 type Column =
   | "sku" | "barcode" | "type" | "quantity" | "note"
-  | "nameTh" | "nameJa" | "category" | "price" | "cost" | "taxRate" | "soldByWeight" | "lowStock";
+  | "nameTh" | "nameJa" | "category" | "price" | "cost" | "taxRate" | "soldByWeight" | "lowStock"
+  | "packName" | "packContents" | "packPrice" | "packBarcode";
 
 // The product columns, optional: a file without them only changes stock.
-const PRODUCT_COLUMNS = ["nameTh", "nameJa", "category", "price", "cost", "taxRate", "soldByWeight", "lowStock"] as const;
+const PRODUCT_COLUMNS = ["nameTh", "nameJa", "category", "price", "cost", "taxRate", "soldByWeight", "lowStock", "packName", "packContents", "packPrice", "packBarcode"] as const;
 
 // Header names accepted in Thai, Japanese and English (compared in lower case).
 const ALIAS_LIST: Record<string, Column> = {
@@ -113,6 +119,20 @@ const ALIAS_LIST: Record<string, Column> = {
   alert: "lowStock",
   "แจ้งเตือนสต็อกต่ำ": "lowStock",
   "在庫僅少通知": "lowStock",
+  "pack name": "packName",
+  "pack unit": "packName",
+  "หน่วยสินค้า": "packName",
+  "パック名": "packName",
+  "pack contents": "packContents",
+  "pack qty": "packContents",
+  "จำนวนในแพ็ค": "packContents",
+  "パック入数": "packContents",
+  "pack price": "packPrice",
+  "ราคาแพ็ค": "packPrice",
+  "パック価格": "packPrice",
+  "pack barcode": "packBarcode",
+  "บาร์โค้ดแพ็ค": "packBarcode",
+  "パックバーコード": "packBarcode",
 };
 
 const clean = (value: string) => value.normalize("NFKC").trim().toLowerCase();

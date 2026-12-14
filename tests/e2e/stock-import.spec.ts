@@ -285,7 +285,11 @@ test.describe("the template file", () => {
       await sql("select sku, barcode, name_th, name_ja, standard_price, stock_quantity::float stock, low_stock_threshold::float low, sold_by_weight from products where sku like 'PT-0001%' order by sku"),
     ).toEqual([
       { sku: "PT-000101", barcode: "4901234567894", name_th: "ข้าวหอมมะลิ 5 กก.", name_ja: "ジャスミン米 5kg", standard_price: 1980, stock: 24, low: 5, sold_by_weight: false },
-      { sku: "PT-000102", barcode: null, name_th: "หมูสไลซ์", name_ja: "豚肉スライス", standard_price: 1200, stock: 10.5, low: 0, sold_by_weight: true },
+      { sku: "PT-000102", barcode: null, name_th: "หมูสไลซ์", name_ja: "豚肉スライス", standard_price: 4000, stock: 10.5, low: 0, sold_by_weight: true },
+    ]);
+    // The examples also show a pack (a box of 4, a 0.25 kg bag), so they are valid too.
+    expect(await sql("select p.sku, k.contents::float c, k.price from product_packs k join products p on p.id = k.product_id order by p.sku")).toEqual([
+      { sku: "PT-000101", c: 4, price: 7500 }, { sku: "PT-000102", c: 0.25, price: 1200 },
     ]);
     expect(await stockOf("PT-000001")).toBe(25);
     expect(await stockOf("OTHER")).toBe(37);
@@ -297,7 +301,7 @@ test.describe("the template file", () => {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load((await response.body()) as unknown as ArrayBuffer);
     const headers = (workbook.worksheets[0].getRow(1).values as string[]).filter(Boolean).map((h) => h.match(/\(([^()]*)\)$/)?.[1]);
-    expect(headers).toEqual(["SKU", "Barcode", "Name TH", "Name JA", "Category", "Price", "Cost", "Tax rate", "Sold by weight", "Low stock alert", "Type", "Quantity", "Note"]);
+    expect(headers).toEqual(["SKU", "Barcode", "Name TH", "Name JA", "Category", "Price", "Cost", "Tax rate", "Sold by weight", "Low stock alert", "Pack name", "Pack contents", "Pack price", "Pack barcode", "Type", "Quantity", "Note"]);
     expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(["Products", "Example", "Help"]);
   });
 
@@ -337,6 +341,28 @@ test.describe("who can import", () => {
 const HEADER = "SKU,Barcode,Name TH,Name JA,Category,Price,Cost,Tax rate,Sold by weight,Low stock alert,Type,Quantity,Note";
 
 test.describe("creating products from a file", () => {
+  test("pack columns create the product's pack; a wrong pack name stops the whole file", async ({ page }) => {
+    await loginAs(page, "admin");
+    await openImport(page);
+    const header = "SKU,Barcode,Name TH,Name JA,Category,Price,Cost,Tax rate,Sold by weight,Low stock alert,Pack name,Pack contents,Pack price,Pack barcode,Type,Quantity,Note";
+    await choose(page, "packs.csv", [header, "BEAN,,ถั่ว,豆,,350,200,8,,,กล่อง,10,3000,4900000000012,in,25,", "MEAT,,ลูกชิ้น,肉団子,,4000,2500,8,yes,,ถุง,0.25,1200,,in,5,"].join("\n"));
+    await check(page);
+    await expect(page.getByRole("row", { name: /BEAN/ }).getByTestId("import-pack")).toHaveText("กล่อง (10) ¥3,000");
+    await expect(page.getByRole("row", { name: /MEAT/ }).getByTestId("import-pack")).toHaveText("ถุง (0.25 kg) ¥1,200");
+    await button(page, "Confirm import").click();
+    await expect(page.getByRole("status").filter({ hasText: "Imported 2 rows, 2 new products" })).toBeVisible();
+    expect(await sql("select p.sku, k.contents::float c, k.price, k.barcode from product_packs k join products p on p.id = k.product_id order by p.sku")).toEqual([
+      { sku: "BEAN", c: 10, price: 3000, barcode: "4900000000012" },
+      { sku: "MEAT", c: 0.25, price: 1200, barcode: null },
+    ]);
+
+    await openImport(page);
+    await choose(page, "bad.csv", [header, "BAD,,ก,あ,,100,50,8,,,ไม่มีหน่วยนี้,10,900,,in,1,"].join("\n"));
+    await check(page);
+    await expect(summary(page)).toContainText("1 with problems");
+    await expect(page.getByRole("row", { name: /BAD/ })).toContainText("No such pack name");
+  });
+
   test("new SKUs are shown as new products in the preview, saved only after Confirm, and appear everywhere", async ({ page }) => {
     await sql("insert into categories (name_th, name_ja, sort_order) values ('ข้าว', '米', 1)");
     await addProduct({ sku: "OLD-1", stock: 5, price: 300 });

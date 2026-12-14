@@ -193,7 +193,7 @@ Products → **Import products** (needs `inventory.adjust`) creates products and
 stock from an Excel (.xlsx) or CSV file (UTF-8 or Shift-JIS). Download the template there (its Products sheet is empty; the Example sheet shows sample rows to copy, so nothing is imported by accident);
 the file follows its columns: SKU, Barcode, Name TH, Name JA, Category, Price (tax-included),
 Cost (tax-included),
-Tax rate, Sold by weight, Low stock alert, Type, Quantity, Note. Headers may be Thai,
+Tax rate, Sold by weight, Low stock alert, Pack name, Pack contents, Pack price, Pack barcode, Type, Quantity, Note. Headers may be Thai,
 Japanese or English (the English name in brackets is what is read).
 
 - A SKU the shop **already has** changes that product's stock: Type `in` adds, `count` sets
@@ -207,6 +207,10 @@ Japanese or English (the English name in brackets is what is read).
   The same rules as the Add product form apply, and creating needs `product.manage` and
   `product.price.edit` and `product.cost.edit` as well (without them those rows are refused; stock rows still work).
   A new product needs a SKU; a barcode alone only finds an existing product.
+- The four **Pack** columns (name, contents, price, barcode) give a new product its pack (second
+  price): all four empty = no pack; the name must match an active name on the Pack Names screen
+  (Thai or Japanese), the contents follow the form's rule (2 or more pieces, or kg for a weighed
+  product), and the barcode can't be any product's or pack's. An existing SKU ignores them.
 
 **Check file** shows a preview (new products are marked, with their price) and saves nothing;
 **Confirm import** saves it all in one transaction, or nothing at all if any row is wrong. Each

@@ -2,7 +2,7 @@ import "server-only";
 
 import { eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
-import { categories, productPacks, products, stockMovements, taxRates } from "@/db/schema";
+import { categories, packNames, productPacks, products, stockMovements, taxRates } from "@/db/schema";
 import { uniqueViolationName } from "@/server/db-errors";
 import { roundQuantity } from "@/server/stock/schema";
 import type { RawRow } from "./parse";
@@ -22,6 +22,7 @@ async function loadProducts(executor: Executor, rows: RawRow[], lock: boolean): 
     if (sku) skus.add(sku);
     // Every barcode is loaded: a new product may not use one that is already taken.
     if (normalize(row.barcode)) barcodes.add(normalize(row.barcode));
+    if (normalize(row.packBarcode ?? "")) barcodes.add(normalize(row.packBarcode ?? ""));
   }
 
   const conditions: SQL[] = [];
@@ -52,8 +53,8 @@ async function loadProducts(executor: Executor, rows: RawRow[], lock: boolean): 
 
 // The active tax rates and categories a new product may use.
 async function loadContext(executor: Executor, canCreate: boolean, rows: RawRow[]): Promise<PlanContext> {
-  const fileBarcodes = [...new Set(rows.map((row) => normalize(row.barcode)).filter(Boolean))];
-  const [rates, cats, packs] = await Promise.all([
+  const fileBarcodes = [...new Set(rows.flatMap((row) => [normalize(row.barcode), normalize(row.packBarcode ?? "")]).filter(Boolean))];
+  const [rates, cats, packs, names] = await Promise.all([
     executor
       .select({ id: taxRates.id, ratePercentage: taxRates.ratePercentage, isDefault: taxRates.isDefault })
       .from(taxRates)
@@ -65,8 +66,13 @@ async function loadContext(executor: Executor, canCreate: boolean, rows: RawRow[
     fileBarcodes.length > 0
       ? executor.select({ barcode: productPacks.barcode }).from(productPacks).where(inArray(productPacks.barcode, fileBarcodes))
       : Promise.resolve([] as { barcode: string | null }[]),
+    executor
+      .select({ id: packNames.id, nameTh: packNames.nameTh, nameJa: packNames.nameJa })
+      .from(packNames)
+      .where(eq(packNames.isActive, true)),
   ]);
   return {
+    packNames: names,
     packBarcodes: new Set(packs.flatMap((pack) => (pack.barcode ? [pack.barcode] : []))),
     canCreate,
     taxRates: rates.map((rate) => ({ ...rate, ratePercentage: Number(rate.ratePercentage) })),
@@ -103,11 +109,21 @@ export async function applyImport(rows: RawRow[], actorId: string, canCreate = f
 
       for (const row of changes) {
         if (row.newProduct) {
+          const { pack, ...fields } = row.newProduct;
           const [created] = await tx
             .insert(products)
-            .values({ ...row.newProduct, isActive: true, stockQuantity: row.after! })
+            .values({ ...fields, isActive: true, stockQuantity: row.after! })
             .returning({ id: products.id });
           row.createdId = created.id;
+          if (pack) {
+            await tx.insert(productPacks).values({
+              productId: created.id,
+              packNameId: pack.packNameId,
+              contents: pack.contents,
+              price: pack.price,
+              barcode: pack.barcode,
+            });
+          }
           if (row.after! > 0) {
             movements.push({
               productId: created.id,

@@ -104,6 +104,68 @@ describe("applyImport with new products", () => {
     expect(await movements()).toEqual([]);
   });
 
+  describe("a new product's pack", () => {
+    let n = 0;
+    // Every row is another new product, so the SKUs differ and only the pack cells are under test.
+    const withPack = (patch: Partial<RawRow> = {}, base: Partial<RawRow> = {}) =>
+      fresh({ sku: `P-${++n}`, packName: "กล่อง", packContents: "4", packPrice: "7500", packBarcode: "", ...base, ...patch });
+    const messages = async (...rowsIn: RawRow[]) => (await previewImport(rowsIn, true)).plan.map((p) => [p.status, p.message]);
+
+    it("creates the pack with the product (name matched by its Thai or Japanese text), and shows it in the audit entry", async () => {
+      await signIn(["inventory.adjust", "product.manage", "product.price.edit", "product.cost.edit"]);
+      expect(await messages(withPack())).toEqual([["ok", null]]);
+      const preview = await previewStockImport(upload([HEADER_WITH_PACK, "N1,,ก,あ,,100,50,8,,,箱,4,7500,4903,in,24,"].join("\n")));
+      expect(preview).toMatchObject({ status: "preview", rows: [{ pack: "กล่อง (4) ¥7,500" }] });
+      const result = await applyStockImport(upload([HEADER_WITH_PACK, "N1,,ก,あ,,100,50,8,,,箱,4,7500,4903,in,24,"].join("\n")));
+      expect(result).toMatchObject({ status: "applied", created: 1 });
+      expect(await rows("select n.name_ja, k.contents::float c, k.price, k.barcode from product_packs k join pack_names n on n.id = k.pack_name_id")).toEqual([
+        { name_ja: "箱", c: 4, price: 7500, barcode: "4903" },
+      ]);
+      const [entry] = await rows<{ after_data: { pack: { price: number } } }>("select after_data from audit_logs where action = 'product.create'");
+      expect(entry.after_data.pack.price).toBe(7500);
+    });
+
+    it("no pack cells means no pack; a weighed product's pack is in kg", async () => {
+      await applyImport([fresh({ sku: "PLAIN" }), withPack({ sku: "W-1", soldByWeight: "yes", packName: "ถุง", packContents: "0.25", packPrice: "1200" })], actorId, true);
+      expect(await rows("select p.sku, k.contents::float c from product_packs k join products p on p.id = k.product_id")).toEqual([{ sku: "W-1", c: 0.25 }]);
+    });
+
+    it("refuses a half-filled pack, an unknown or switched-off name, bad contents or price, and any barcode already taken", async () => {
+      await run("update pack_names set is_active = false where name_th = 'ลัง'");
+      await addProduct({ sku: "OLD", barcode: "5001" });
+      expect(await messages(
+        withPack({ packName: "" }),
+        withPack({ packName: "ไม่มีชื่อนี้" }),
+        withPack({ packName: "ลัง" }),
+        withPack({ packContents: "1" }),
+        withPack({ packContents: "2.5" }),
+        withPack({ packPrice: "0" }),
+        withPack({ packBarcode: "5001" }),
+        withPack({ packBarcode: "9-9" }),
+      )).toEqual([
+        ["error", "row_pack_name_required"], ["error", "row_pack_name_unknown"], ["error", "row_pack_name_unknown"],
+        ["error", "invalid_pack_contents"], ["error", "invalid_pack_contents"], ["error", "invalid_price"],
+        ["error", "duplicate_barcode"], ["error", "invalid_barcode"],
+      ]);
+    });
+
+    it("a pack barcode can't repeat inside the file, equal the product's own barcode, or belong to an existing pack", async () => {
+      await addPack({ productId: await addProduct({ sku: "HAS" }), contents: 6, price: 900, barcode: "6001" });
+      expect(await messages(
+        withPack({ sku: "A", barcode: "", packBarcode: "7001" }),
+        withPack({ sku: "B", barcode: "", packBarcode: "7001" }),
+        withPack({ sku: "C", barcode: "7002", packBarcode: "7002" }),
+        withPack({ sku: "D", barcode: "", packBarcode: "6001" }),
+      )).toEqual([["ok", null], ["error", "duplicate_barcode"], ["error", "duplicate_barcode"], ["error", "duplicate_barcode"]]);
+    });
+
+    it("an existing SKU only changes stock: its pack cells are not used", async () => {
+      await addProduct({ sku: "OLD", stock: 5 });
+      await applyImport([row({ sku: "OLD", quantity: "3", packName: "กล่อง", packContents: "4", packPrice: "7500" })], actorId, true);
+      expect(await rows("select 1 from product_packs")).toEqual([]);
+    });
+  });
+
   it("refuses a new product whose barcode is a pack's barcode", async () => {
     await addPack({ productId: await addProduct({ sku: "BOXED" }), contents: 10, price: 3000, barcode: "4902" });
     const { plan } = await previewImport([fresh({ barcode: "4902" })], true);
@@ -164,6 +226,7 @@ const upload = (csv: string) => {
   data.set("file", new File(["\uFEFF" + csv], "products.csv", { type: "text/csv" }));
   return data;
 };
+const HEADER_WITH_PACK = "SKU,Barcode,Name TH,Name JA,Category,Price,Cost,Tax rate,Sold by weight,Low stock alert,Pack name,Pack contents,Pack price,Pack barcode,Type,Quantity,Note";
 const FILE = [
   "SKU,Barcode,Name TH,Name JA,Category,Price,Cost,Tax rate,Sold by weight,Low stock alert,Type,Quantity,Note",
   "NEW-1,,ข้าวหอม,香り米,,1980,1500,8,no,5,in,24,Opening",

@@ -177,6 +177,9 @@ form never shows old values.
   (returning an error does not roll back). Pack barcodes must stay apart from product barcodes (form,
   import). Pack data on sale lines is a snapshot with no foreign key (sale_items are append-only).
   Reports and cancel count in the product's own unit (`quantity * coalesce(pack_contents, 1)`).
+  The import template (`src/app/api/stock/import/template/route.ts`), `parse.ts`, `plan.ts` and the
+  preview must be updated whenever a product field is added (the pack columns were); the Example sheet
+  rows are tested to be valid.
   Test data for packs: `addPack` in `tests/support/fixtures.ts` and `tests/e2e/helpers.ts`.
 - **Free (¥0) lines** (`sale.free`, Owner/Admin/Staff by default): a cart line carries `free: true`; the
   server prices it at 0 (`price_source = 'free'`, `calc.ts` `free`), needs a sale-level reason

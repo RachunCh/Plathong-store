@@ -336,6 +336,16 @@ export const MESSAGES = {
     ja: "この税率は登録されていません（有効な税率、例：8 または 10）。または標準税率が未設定です",
     en: "This tax rate isn't set up (use an active rate such as 8 or 10), or there is no default rate",
   },
+  row_pack_name_required: {
+    th: "ต้องระบุหน่วยสินค้าของแพ็ค (ถ้ากรอกข้อมูลแพ็ค)",
+    ja: "パックの情報を入力する場合はパック名が必要です",
+    en: "A pack needs its name (the pack columns are only half filled in)",
+  },
+  row_pack_name_unknown: {
+    th: "ไม่พบหน่วยสินค้านี้ (ต้องตรงกับชื่อไทยหรือญี่ปุ่นของหน่วยสินค้าที่เปิดใช้งาน)",
+    ja: "そのパック名はありません（有効なパック名の日本語名またはタイ語名と一致させてください）",
+    en: "No such pack name (it must match the Thai or Japanese name of an active pack name)",
+  },
   row_category_unknown: {
     th: "ไม่พบหมวดหมู่นี้ (ต้องตรงกับชื่อไทยหรือญี่ปุ่นของหมวดหมู่ที่มีอยู่)",
     ja: "このカテゴリはありません（既存カテゴリのタイ語名または日本語名と一致させてください）",

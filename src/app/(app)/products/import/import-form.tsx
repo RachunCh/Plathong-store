@@ -202,7 +202,10 @@ export function ImportForm({ lang }: { lang: Lang }) {
                   <tr key={row.line} data-status={row.status} className={row.status === "error" ? "bg-red-50" : row.status === "unchanged" ? "text-slate-400" : ""}>
                     <td className="px-4 py-2">{row.line}</td>
                     <td className="px-3 py-2 font-mono text-xs">{row.sku}</td>
-                    <td className="px-3 py-2">{row.name ?? "—"}</td>
+                    <td className="px-3 py-2">
+                      {row.name ?? "—"}
+                      {row.pack ? <span data-testid="import-pack" className="mt-0.5 block w-fit rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">{row.pack}</span> : null}
+                    </td>
                     <td className="px-3 py-2">
                       {row.isNew ? <span className="font-semibold text-indigo-700">{t.newProduct}</span> : row.mode === "stock_in" ? t.stockIn : row.mode === "adjustment" ? t.count : "—"}
                     </td>

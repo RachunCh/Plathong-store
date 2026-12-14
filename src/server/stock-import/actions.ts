@@ -20,6 +20,8 @@ export type ImportRowView = {
   // A new product (its row creates it).
   isNew: boolean;
   price: number | null;
+  // The new product's pack, as "กล่อง (10) ¥3,000".
+  pack: string | null;
   quantity: number | null;
   before: number | null;
   after: number | null;
@@ -50,6 +52,9 @@ function view(plan: PlanRow[], lang: Lang): ImportRowView[] {
     mode: row.mode,
     isNew: row.newProduct !== null,
     price: row.newProduct?.standardPrice ?? null,
+    pack: row.newProduct?.pack
+      ? `${lang === "th" ? row.newProduct.pack.nameTh : row.newProduct.pack.nameJa} (${row.newProduct.pack.contents}${row.newProduct.soldByWeight ? " kg" : ""}) ¥${row.newProduct.pack.price.toLocaleString("ja-JP")}`
+      : null,
     quantity: row.quantity,
     before: row.before,
     after: row.after,
@@ -114,13 +119,18 @@ export async function applyStockImport(formData: FormData): Promise<ImportRespon
   for (const row of result.plan) {
     if (row.status !== "ok" || !row.newProduct || !row.createdId) continue;
     // The cost is kept out of the general entry and logged on its own, like on the form.
-    const { costPrice, ...details } = row.newProduct;
+    const { costPrice, pack, ...details } = row.newProduct;
     await writeAuditLog({
       actorId: user.id,
       action: "product.create",
       entityType: "product",
       entityId: row.createdId,
-      afterData: { ...details, isActive: true, openingStock: row.after },
+      afterData: {
+        ...details,
+        pack: pack ? { packNameId: pack.packNameId, contents: pack.contents, price: pack.price, barcode: pack.barcode } : null,
+        isActive: true,
+        openingStock: row.after,
+      },
     });
     await writeAuditLog({
       actorId: user.id,

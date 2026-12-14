@@ -1,4 +1,5 @@
 import type { MessageCode } from "@/server/messages";
+import { parseContents } from "@/server/products/pack";
 import { MAX_STOCK, QUANTITY_PATTERN, type StockMode, roundQuantity } from "@/server/stock/schema";
 import type { RawRow } from "./parse";
 
@@ -28,6 +29,8 @@ export type NewProduct = {
   costPrice: number;
   soldByWeight: boolean;
   lowStockThreshold: number;
+  // The pack (a second price), when the row has one.
+  pack: { packNameId: string; nameTh: string; nameJa: string; contents: number; price: number; barcode: string | null } | null;
 };
 
 // What creating products needs to know; without it a file can only change stock.
@@ -36,6 +39,8 @@ export type PlanContext = {
   packBarcodes?: ReadonlySet<string>;
   taxRates: { id: string; ratePercentage: number; isDefault: boolean }[];
   categories: { id: string; nameTh: string; nameJa: string }[];
+  // The active pack names (Pack Names screen) a new product's pack may use.
+  packNames?: { id: string; nameTh: string; nameJa: string }[];
   // Creating a product takes product.manage and product.price.edit, like the Add product form.
   canCreate: boolean;
 };
@@ -257,6 +262,28 @@ function planCreate(
   if (thresholdText !== "" && !/^\d{1,7}$/.test(thresholdText)) return fail("invalid_quantity");
   const lowStockThreshold = thresholdText === "" ? 0 : Number(thresholdText);
 
+  // The pack: all four cells empty = no pack. Its barcode may not be any product's or pack's.
+  const packCells = [row.packName, row.packContents, row.packPrice, row.packBarcode].map((cell) => normalize(cell ?? ""));
+  let pack: NewProduct["pack"] = null;
+  if (packCells.some((cell) => cell !== "")) {
+    const packNameText = (row.packName ?? "").trim();
+    if (packNameText === "") return fail("row_pack_name_required");
+    const wantedName = loose(packNameText);
+    const packName = (context.packNames ?? []).find((candidate) => loose(candidate.nameTh) === wantedName || loose(candidate.nameJa) === wantedName);
+    if (!packName) return fail("row_pack_name_unknown");
+    const contents = parseContents(packCells[1].replace(/,/g, ""), soldByWeight);
+    if (contents === null) return fail("invalid_pack_contents");
+    const packPriceText = packCells[2].replace(/[,\s¥円]/g, "");
+    if (!/^\d{1,8}$/.test(packPriceText) || Number(packPriceText) <= 0) return fail("invalid_price");
+    const packBarcode = packCells[3];
+    if (packBarcode.length > 32) return fail("too_long");
+    if (!/^[A-Za-z0-9]*$/.test(packBarcode)) return fail("invalid_barcode");
+    if (packBarcode && (packBarcode === barcode || index.byBarcode.has(packBarcode) || seenBarcodes.has(packBarcode) || context.packBarcodes?.has(packBarcode))) {
+      return fail("duplicate_barcode");
+    }
+    pack = { packNameId: packName.id, nameTh: packName.nameTh, nameJa: packName.nameJa, contents, price: Number(packPriceText), barcode: packBarcode === "" ? null : packBarcode };
+  }
+
   // Type may be left empty for a new product; the quantity is the opening stock either way.
   if (normalize(row.type) !== "" && !parseType(row.type)) return fail("row_type_invalid");
   const quantityText = normalize(row.quantity);
@@ -267,10 +294,11 @@ function planCreate(
   if (note && note.length > 500) return fail("too_long");
 
   if (barcode) seenBarcodes.add(barcode);
+  if (pack?.barcode) seenBarcodes.add(pack.barcode);
   return {
     ...base,
     typedKey: sku,
-    newProduct: { sku, barcode, nameTh, nameJa, categoryId, taxRateId: taxRate.id, standardPrice, costPrice, soldByWeight, lowStockThreshold },
+    newProduct: { sku, barcode, nameTh, nameJa, categoryId, taxRateId: taxRate.id, standardPrice, costPrice, soldByWeight, lowStockThreshold, pack },
     mode: quantity > 0 ? "stock_in" : null,
     quantity,
     note,
