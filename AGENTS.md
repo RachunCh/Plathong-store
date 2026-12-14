@@ -153,6 +153,11 @@ form never shows old values.
 - **Test-data clean-up** (`src/db/maintenance/reset-test-data*.ts`, `npm run db:reset-test-data`): the only code
   allowed to lift the append-only protections (sales, stock history, audit log). Dry run by default,
   `--confirm=<host>` to run, one transaction with a safety check, never exposed in the app. Keep it that way.
+- **Menu** (`src/app/(app)/nav.ts`, `src/components/nav-links.tsx`): Dashboard and POS stand alone; every other
+  page belongs to a section in `GROUPS` (Sales & reports, Products, Customers, Settings). A new page needs a `NAV`
+  entry (permission, info text) AND a place in `GROUPS` (and an icon in `ICON_PATHS`), or it lands at the end
+  of the menu with no section. Sections are foldable (kept in the browser), start open, and the section of
+  the current page is open; a section with one visible entry shows just the entry.
 - **Permissions** (`src/db/seed/access-data.ts`): a new page, feature or button gets a permission by adding ONE line to
   `PERMISSIONS` (code `module.action`, Thai/Japanese/English names, module heading in `MODULE_LABELS`) and listing it in
   `ROLES` for the roles that should have it by default. Nothing else: the server syncs it at start-up

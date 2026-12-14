@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { PermissionCode } from "@/db/seed/access-data";
-import type { NavItem } from "@/components/nav-links";
+import type { NavGroup, NavItem } from "@/components/nav-links";
 import { hasPermission, type CurrentUser } from "@/server/auth/session";
 
 type NavDefinition = {
@@ -217,14 +217,35 @@ const NAV: NavDefinition[] = [
 // Menu items are filtered by permission on the server, so restricted entries
 // are never sent to the browser. Pages must still check permissions themselves.
 // `badges` maps a menu path to a count shown next to it.
+// The menu is grouped: Dashboard and POS stand alone at the top (most used), the rest sit in a few
+// sections that can be folded. The order here is the order in the menu.
+const GROUPS = [
+  { id: "sales", th: "การขายและรายงาน", ja: "販売とレポート", en: "Sales & reports", items: ["/sales", "/reports/sales", "/reports/profit"] },
+  { id: "products", th: "สินค้า", ja: "商品", en: "Products", items: ["/products", "/categories", "/pack-names"] },
+  { id: "customers", th: "ลูกค้า", ja: "顧客", en: "Customers", items: ["/customers", "/customer-groups"] },
+  { id: "system", th: "ตั้งค่าระบบ", ja: "システム設定", en: "Settings", items: ["/tax-rates", "/settings", "/users", "/roles", "/audit"] },
+] as const;
+const TOP = ["/dashboard", "/pos"];
+const ORDER = [...TOP, ...GROUPS.flatMap((group) => group.items)];
+const groupOf = new Map<string, string>(GROUPS.flatMap((group) => group.items.map((href) => [href, group.id] as const)));
+
+export function getNavGroups(user: CurrentUser): NavGroup[] {
+  return GROUPS.map((group) => ({ id: group.id, label: user.preferredLanguage === "th" ? group.th : group.ja, labelEn: group.en }));
+}
+
 export function getNavItems(
   user: CurrentUser,
   badges: Record<string, number> = {},
 ): NavItem[] {
+  const position = (href: string) => {
+    const at = ORDER.indexOf(href);
+    return at < 0 ? ORDER.length : at;
+  };
   return NAV.filter(
     (item) => !item.permission || hasPermission(user, item.permission),
-  ).map((item) => ({
+  ).sort((a, b) => position(a.href) - position(b.href)).map((item) => ({
     href: item.href,
+    group: groupOf.get(item.href) ?? null,
     label: user.preferredLanguage === "th" ? item.th : item.ja,
     labelEn: item.en,
     available: item.available,

@@ -5,12 +5,13 @@ import { useState, useTransition } from "react";
 import { Brand } from "@/components/brand";
 import { InfoTip } from "@/components/info-tip";
 import { LanguageToggle } from "@/components/language-toggle";
-import { type NavItem, NavLinks } from "@/components/nav-links";
+import { type NavGroup, type NavItem, NavLinks } from "@/components/nav-links";
 import type { Lang } from "@/lib/language";
 import { setPreferredLanguage } from "@/server/auth/profile-actions";
 
 type AppShellProps = {
   items: NavItem[];
+  groups: NavGroup[];
   lang: Lang;
   displayName: string;
   roleLabel: string;
@@ -23,6 +24,7 @@ type AppShellProps = {
 // Dark sidebar + light top bar. On small screens the sidebar is a drawer.
 export function AppShell({
   items,
+  groups,
   lang,
   displayName,
   roleLabel,
@@ -71,7 +73,7 @@ export function AppShell({
           <p className="px-3 pb-2 pt-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
             {menuLabel}
           </p>
-          <NavLinks items={items} onNavigate={() => setOpen(false)} />
+          <NavLinks items={items} groups={groups} onNavigate={() => setOpen(false)} />
         </div>
 
         <div className="space-y-3 border-t border-slate-800 p-4">

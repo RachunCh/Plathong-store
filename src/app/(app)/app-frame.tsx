@@ -4,7 +4,7 @@ import { logout } from "@/server/auth/actions";
 import { hasPermission, requireUser } from "@/server/auth/session";
 import { getRefillSummary } from "@/server/stock/alerts";
 import { AppShell } from "./app-shell";
-import { getNavItems } from "./nav";
+import { getNavGroups, getNavItems } from "./nav";
 
 const copy = {
   th: {
@@ -40,6 +40,7 @@ export async function AppFrame({ children }: { children: React.ReactNode }) {
   return (
     <AppShell
       items={getNavItems(user, badges)}
+      groups={getNavGroups(user)}
       lang={user.preferredLanguage}
       displayName={user.displayName}
       roleLabel={`${roleName} (${capitalize(user.role.code)})`}
