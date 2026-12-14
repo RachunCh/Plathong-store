@@ -30,6 +30,7 @@ export async function loadEditableOrder(id: string): Promise<EditOrder | null> {
     .select({
       id: sales.id,
       receiptNumber: sales.receiptNumber,
+      revision: sales.revision,
       status: sales.status,
       paymentMethod: sales.paymentMethod,
       deliveryStatus: sales.deliveryStatus,
@@ -89,6 +90,7 @@ export async function loadEditableOrder(id: string): Promise<EditOrder | null> {
   return {
     saleId: sale.id,
     receiptNumber: sale.receiptNumber,
+    revision: sale.revision,
     customer: sale.customerId ? { id: sale.customerId, name: sale.customerName ?? "", phone: sale.customerPhone, groupName: sale.customerGroupName ?? "" } : null,
     recipient: { name: sale.deliveryName ?? "", phone: sale.deliveryPhone ?? "", postalCode: sale.deliveryPostalCode ?? "", address: sale.deliveryAddress ?? "" },
     carrier: (sale.carrier ?? "other") as Carrier,

@@ -86,6 +86,30 @@ test.describe("changing the items of a cash-on-delivery order", () => {
     await expect(page.getByTestId("note-total")).toHaveText("¥600");
   });
 
+  test("opening Edit items again after a save shows the editor with the current order, not the old success screen", async ({ page }) => {
+    await addProduct({ sku: "MILK", price: 100, stock: 20 });
+    await loginAs(page, "admin");
+    const id = await makeOrder(page, ["MILK"], "cod");
+    await page.goto(`/sales/${id}`);
+    await page.getByRole("link", { name: /\(Edit items\)/ }).click();
+    await line(page, "MILK").getByRole("button", { name: /More/ }).click();
+    await button(page, "Save changes").click();
+    await expect(page.getByTestId("edit-saved")).toBeVisible();
+    await page.getByRole("link", { name: /\(View order\)/ }).click();
+    await expect(page).toHaveURL(/saved=edited/);
+
+    // Second time: a fresh editor with the 2 MILK the order has now.
+    await page.getByRole("link", { name: /\(Edit items\)/ }).click();
+    await expect(page.getByTestId("edit-banner")).toBeVisible();
+    await expect(page.getByTestId("edit-saved")).toHaveCount(0);
+    await expect(line(page, "MILK").getByLabel(/Quantity\) MILK/)).toHaveValue("2");
+    await line(page, "MILK").getByRole("button", { name: /More/ }).click();
+    await button(page, "Save changes").click();
+    await expect(page.getByTestId("edit-saved")).toContainText("2026-000001");
+    expect(await sql("select revision from sales")).toEqual([{ revision: 2 }]);
+    expect(await sql("select 1 from sale_revisions")).toHaveLength(2);
+  });
+
   test("not enough stock is refused with the reason, and the order stays as it was", async ({ page }) => {
     await addProduct({ sku: "MILK", price: 100, stock: 3 });
     await loginAs(page, "admin");

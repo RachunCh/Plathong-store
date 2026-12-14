@@ -22,7 +22,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
 
   return (
     <Register
-      key={id}
+      key={`${id}:${order.revision}`}
       lang={lang}
       edit={order}
       canPickCustomer={false}

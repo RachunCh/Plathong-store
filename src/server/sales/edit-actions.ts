@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { guard } from "@/server/action-helpers";
 import { writeAuditLog } from "@/server/audit";
 import { text } from "@/server/messages";
@@ -53,8 +52,9 @@ export async function saveOrderEdit(request: unknown): Promise<EditResponse> {
       freeLines: result.freeLines || null,
     },
   });
-  revalidatePath("/products");
-  revalidatePath("/dashboard");
-  revalidatePath(`/sales/${input.saleId}`);
+  // No revalidatePath here on purpose: it would also re-draw the editor the person is looking at and
+  // replace its "Changes saved" screen. The pages that show sales and stock are rendered fresh on every
+  // visit, and the editor is keyed by the order's revision, so opening it again starts from the order as
+  // it is now.
   return { status: "ok", saleId: input.saleId, receiptNumber: result.receiptNumber, total: result.after.total, revision: result.revision };
 }

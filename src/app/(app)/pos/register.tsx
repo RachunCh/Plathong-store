@@ -349,6 +349,9 @@ type DiscountKind = "none" | "amount" | "percent";
 export type EditOrder = {
   saleId: string;
   receiptNumber: string;
+  // How many times the order was changed already: the editor starts fresh for each, so it never shows a
+  // page of an earlier visit (such as "Changes saved").
+  revision: number;
   customer: { id: string; name: string; phone: string | null; groupName: string } | null;
   recipient: { name: string; phone: string; postalCode: string; address: string };
   carrier: Carrier;
