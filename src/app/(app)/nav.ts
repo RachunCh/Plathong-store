@@ -96,6 +96,19 @@ const NAV: NavDefinition[] = [
     },
   },
   {
+    href: "/stock/receive",
+    th: "รับสินค้าเข้า",
+    ja: "入庫",
+    en: "Receive Stock",
+    permission: "inventory.adjust",
+    available: true,
+    info: {
+      th: "เพิ่มสต็อกของสินค้าหลายรายการพร้อมกัน (สูงสุด 500 รายการ) ค้นหาหรือสแกนสินค้า ใส่จำนวนที่รับเข้า ระบบจะบวกเข้ากับสต็อกปัจจุบันและบันทึกประวัติสต็อกของแต่ละสินค้า ถ้ามีรายการผิดไม่มีอะไรถูกบันทึกเลย",
+      ja: "複数の商品の在庫をまとめて増やします（最大500商品）。商品を検索またはスキャンし、入庫数を入力すると、現在の在庫に加算され、商品ごとに在庫履歴が残ります。1つでも誤りがあると何も保存されません。",
+      en: "Add stock to several products at once (up to 500). Search or scan products and type the quantity received; it is added to the current stock and written to each product's stock history. If anything is wrong, nothing is saved.",
+    },
+  },
+  {
     href: "/categories",
     th: "หมวดหมู่สินค้า",
     ja: "商品カテゴリ",
@@ -221,7 +234,7 @@ const NAV: NavDefinition[] = [
 // sections that can be folded. The order here is the order in the menu.
 const GROUPS = [
   { id: "sales", th: "การขายและรายงาน", ja: "販売とレポート", en: "Sales & reports", items: ["/sales", "/reports/sales", "/reports/profit"] },
-  { id: "products", th: "สินค้า", ja: "商品", en: "Products", items: ["/products", "/categories", "/pack-names"] },
+  { id: "products", th: "สินค้า", ja: "商品", en: "Products", items: ["/products", "/stock/receive", "/categories", "/pack-names"] },
   { id: "customers", th: "ลูกค้า", ja: "顧客", en: "Customers", items: ["/customers", "/customer-groups"] },
   { id: "system", th: "ตั้งค่าระบบ", ja: "システム設定", en: "Settings", items: ["/tax-rates", "/settings", "/users", "/roles", "/audit"] },
 ] as const;

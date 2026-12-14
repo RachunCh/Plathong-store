@@ -29,6 +29,7 @@ const ICON_PATHS: Record<string, string> = {
   "/roles": "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4",
   "/pos": "M3 5h18v11H3zM8 20h8M12 16v4",
   "/products": "M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8",
+  "/stock/receive": "M12 3v10M8 9l4 4 4-4M4 15v4h16v-4",
   "/categories": "M4 4h7l9 9-7 7-9-9zM8.5 8.5h.01",
   "/pack-names": "M3 8l9-5 9 5v8l-9 5-9-5V8zM3 8l9 5 9-5M7.5 5.5l9 5",
   "/customers": "M16 19v-1a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v1M10 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM20 19v-1a3 3 0 0 0-2-2.8M16 5.3a3 3 0 0 1 0 5.4",

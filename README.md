@@ -185,6 +185,15 @@ locked while it changes, every change is added to the append-only
 `stock_movements` history, and is written to the audit log. The product list can
 be filtered to low-stock and out-of-stock products.
 
+**Receiving stock for many products** (`/stock/receive`, Products section of the menu, needs
+`inventory.adjust`). Search or scan products (up to **500** at a time), see each one's current stock,
+type the quantity received (whole numbers; up to 3 decimals for products sold by weight) and see the stock it
+will have. **Save** adds every quantity to its product's stock in one transaction: nothing is saved if any
+line is wrong. Each product gets a normal "stock in" entry in its history (with the optional note) and one
+`inventory.receive` audit entry covers the whole receipt. **Cancel** leaves without saving. This page only
+adds stock; to set a counted quantity use the product's stock page or the import. Logic in
+`src/server/stock/receive.ts`.
+
 **Low-stock alerts.** A sold (active) product needs refilling when its stock is at
 or below its "Low-stock alert at" level, or is empty. The dashboard shows a
 "Needs refilling" card (empty products first, then the ones furthest below their

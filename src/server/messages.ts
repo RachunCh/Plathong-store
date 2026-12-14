@@ -246,6 +246,21 @@ export const MESSAGES = {
     ja: "数えた数量が現在の在庫と同じです。調整は不要です",
     en: "The counted quantity equals the current stock, so nothing to adjust",
   },
+  receive_too_many: {
+    th: "รับสินค้าเข้าได้ครั้งละไม่เกิน 500 รายการ",
+    ja: "一度に入庫できるのは500商品までです",
+    en: "You can receive up to 500 products at a time",
+  },
+  receive_empty: {
+    th: "ยังไม่ได้เลือกสินค้า",
+    ja: "商品が選ばれていません",
+    en: "No products chosen yet",
+  },
+  receive_duplicate: {
+    th: "มีสินค้าซ้ำในรายการ",
+    ja: "同じ商品が重複しています",
+    en: "The same product is in the list twice",
+  },
   stock_recorded: {
     th: "บันทึกการเคลื่อนไหวสต็อกแล้ว",
     ja: "在庫の動きを記録しました",
