@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { guard } from "@/server/action-helpers";
 import { hasPermission } from "@/server/auth/session";
 import { writeAuditLog } from "@/server/audit";
@@ -154,7 +153,8 @@ export async function applyStockImport(formData: FormData): Promise<ImportRespon
     },
   });
 
-  revalidatePath("/products");
+  // No revalidatePath here on purpose: it would also re-draw the import page and replace its result
+  // message. The products list is rendered fresh on every visit.
   return {
     status: "applied",
     message: text(lang, "import_done"),

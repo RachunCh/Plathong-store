@@ -346,6 +346,23 @@ test.describe("who can import", () => {
 const HEADER = "SKU,Barcode,Name TH,Name JA,Category,Price,Cost,Tax rate,Sold by weight,Low stock alert,Type,Quantity,Note";
 
 test.describe("creating products from a file", () => {
+  test("opening Import products again after an import starts clean, not with the last result", async ({ page }) => {
+    await addProduct({ sku: "OLD-1", stock: 5 });
+    await loginAs(page, "admin");
+    await openImport(page);
+    await choose(page, "stock.csv", [HEADER, "OLD-1,,,,,,,,,,in,3,Delivery"].join("\n"));
+    await check(page);
+    await button(page, "Confirm import").click();
+    await expect(page.getByRole("status").filter({ hasText: /Imported 1 rows/ })).toBeVisible();
+
+    // Leave and come back by clicking (not a fresh page load, which would hide the problem).
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /\(Products\)/ }).first().click();
+    await page.getByRole("link", { name: /\(Import products\)/ }).click();
+    await expect(page.locator("#stock-file")).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: /Imported/ })).toHaveCount(0);
+    await expect(button(page, "Check file")).toBeVisible();
+  });
+
   test("pack columns create the product's pack; a wrong pack name stops the whole file", async ({ page }) => {
     await loginAs(page, "admin");
     await openImport(page);

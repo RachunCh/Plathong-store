@@ -153,6 +153,13 @@ form never shows old values.
 - **Test-data clean-up** (`src/db/maintenance/reset-test-data*.ts`, `npm run db:reset-test-data`): the only code
   allowed to lift the append-only protections (sales, stock history, audit log). Dry run by default,
   `--confirm=<host>` to run, one transaction with a safety check, never exposed in the app. Keep it that way.
+- **A screen that shows a result in its own state ("sale done", "stock received", "changes saved", an import result)
+  must start fresh on every visit.** Next.js keeps the page you left and brings its React state back when you open
+  it again from the menu. Rule: the page passes `key={renderKey()}` (`src/lib/render-key.ts`) to the client
+  component, and the server action does NOT call `revalidatePath` (it re-draws the open page, which would replace
+  the result screen with a fresh empty one). Pages are rendered fresh on every visit, so other lists stay current.
+  Add an e2e that opens the screen again by CLICKING the menu (a full `page.goto` hides the problem) and check the
+  test fails without the key. Already done: POS, Receive Stock, Import products, Edit order (keyed by revision).
 - **Menu** (`src/app/(app)/nav.ts`, `src/components/nav-links.tsx`): Dashboard and POS stand alone; every other
   page belongs to a section in `GROUPS` (Sales & reports, Products, Customers, Settings). A new page needs a `NAV`
   entry (permission, info text) AND a place in `GROUPS` (and an icon in `ICON_PATHS`), or it lands at the end

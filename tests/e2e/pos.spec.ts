@@ -69,6 +69,22 @@ test.describe("selling", () => {
     await expect(page.locator("[data-testid=cart-line]")).toHaveCount(0);
   });
 
+  test("opening POS again from the menu after a sale shows an empty register, not the old \"sale done\" screen", async ({ page }) => {
+    await addProduct({ sku: "A", price: 500, stock: 3 });
+    await loginAs(page, "staff");
+    const menu = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /\(POS\)/ });
+    await menu.click();
+    await scan(page, "A");
+    await page.getByRole("radio", { name: /Bank transfer/ }).click();
+    await pay(page).click();
+    await expect(page.getByTestId("receipt-number")).toBeVisible();
+
+    await menu.click();
+    await expect(searchBox(page)).toBeVisible();
+    await expect(page.getByTestId("receipt-number")).toHaveCount(0);
+    await expect(page.locator("[data-testid=cart-line]")).toHaveCount(0);
+  });
+
   test("a bank transfer needs no cash", async ({ page }) => {
     await addProduct({ sku: "A", price: 500, stock: 3 });
     await loginAs(page, "staff");

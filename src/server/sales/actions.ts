@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { guard } from "@/server/action-helpers";
 import { writeAuditLog } from "@/server/audit";
@@ -128,8 +127,8 @@ export async function checkoutSale(request: unknown): Promise<CheckoutResponse> 
         },
       });
     }
-    revalidatePath("/products");
-    revalidatePath("/dashboard");
+    // No revalidatePath here on purpose: it would also re-draw the register and replace its "sale done"
+    // screen. The products list and the dashboard are rendered fresh on every visit.
   }
 
   return {
