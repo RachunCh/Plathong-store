@@ -57,6 +57,28 @@ test.describe("receiving stock for many products", () => {
     await expect(page.getByTestId("receive-count")).toContainText("0 / 500");
   });
 
+  test("opening Receive Stock again after a save (from the menu) shows an empty list, not the old summary", async ({ page }) => {
+    await addProduct({ sku: "MILK", stock: 4 });
+    await loginAs(page, "admin");
+    const menu = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /\(Receive Stock\)/ });
+    await menu.click();
+    await pick(page, "MILK", /MILK/);
+    await page.keyboard.type("5");
+    await button(page, "Save").click();
+    await expect(page.getByTestId("receive-done")).toBeVisible();
+
+    // The same menu entry while on the page, then leaving and coming back.
+    await menu.click();
+    await expect(page.getByTestId("receive-done")).toHaveCount(0);
+    await expect(page.getByTestId("receive-count")).toContainText("0 / 500");
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /\(Products\)/ }).first().click();
+    await expect(page).toHaveURL(/\/products/);
+    await menu.click();
+    await expect(page.getByTestId("receive-done")).toHaveCount(0);
+    await expect(page.getByTestId("receive-count")).toContainText("0 / 500");
+    expect(await stockOf("MILK")).toBe(9);
+  });
+
   test("a product already in the list is not added twice; a scanned code adds it; a wrong quantity blocks Save", async ({ page }) => {
     await addProduct({ sku: "MILK", barcode: "4901111111111", stock: 4 });
     await loginAs(page, "admin");
