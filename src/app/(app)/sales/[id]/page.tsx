@@ -68,15 +68,15 @@ export default async function SalePage({
       <div className="flex flex-wrap items-center gap-3 print:hidden">
         <PrintButton label={t.print} />
         {sale.delivery ? (
-          // Which paper is on screen: a pair of tabs, the open one is white and outlined.
-          <div className="inline-flex gap-1 rounded-xl bg-slate-100 p-1" role="group">
+          // Which paper is on screen: two bordered buttons, the open one is tinted and outlined in indigo.
+          <div className="inline-flex gap-2" role="group">
             {([["receipt", `/sales/${sale.id}`, "receipt", t.receipt], ["note", `/sales/${sale.id}?view=note`, "file", t.note]] as const).map(([key, href, icon, label]) => (
               <Link
                 key={key}
                 href={href}
                 replace
                 aria-current={view === key ? "page" : undefined}
-                className={`inline-flex h-7 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${view === key ? "bg-white text-indigo-700 shadow ring-1 ring-indigo-200" : "text-slate-600 hover:bg-white/70"}`}
+                className={`inline-flex h-7 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold shadow-sm transition ${view === key ? "border-indigo-500 bg-indigo-50 text-indigo-700 ring-1 ring-indigo-300" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}
               >
                 <Icon name={icon} className="size-3.5" />
                 {label}
