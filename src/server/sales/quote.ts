@@ -2,7 +2,8 @@ import "server-only";
 
 import { db } from "@/db";
 import { productImageUrl } from "@/server/storage";
-import { type SalePack, type SaleProduct, loadCustomer, loadFeeRate, loadGroupPrices, loadPackGroupPrices, loadPacks, loadProducts } from "./cart";
+import { type SalePack, type SaleProduct, loadCustomer, loadFeeRate, loadGroupPrices, loadPackGroupPrices, loadPacks, loadPacksByProduct, loadProducts } from "./cart";
+import { bundleSplit } from "./bundles";
 import { type LineRequest, mergeLines, stockMilli } from "./lines";
 import type { FeeCode } from "./delivery";
 import { type Discount, MAX_LINES, calculateSale } from "./calc";
@@ -31,6 +32,9 @@ export type QuoteLine = {
   priceSource: "standard" | "group" | "free";
   // Given away: the line is ¥0.
   free: boolean;
+  // Loose pieces that make up whole packs are charged at the pack price (the pieces left over at the piece
+  // price): "6 pieces = 1 pack + 1 piece". Null when nothing is bundled. `lineTotal` is the total of both.
+  bundle: { packs: number; rest: number; packNameTh: string; packNameJa: string; packContents: number; packPrice: number } | null;
   // Null while the line can't be priced (an unknown product, a bad quantity).
   lineTotal: number | null;
   ratePercentage: number;
@@ -75,6 +79,8 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
 
   const found = await loadProducts(db, ids, false);
   const foundPacks = await loadPacks(db, packIds);
+  const productPackOf = await loadPacksByProduct(db, ids);
+  const allPackIds = [...new Set([...packIds, ...[...productPackOf.values()].map((pack) => pack.id)])];
 
   let customer: Quote["customer"] = null;
   let customerProblem: Quote["customerProblem"] = null;
@@ -87,7 +93,7 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
     else {
       customer = { id: row.id, name: row.name, groupName: row.groupName };
       groupPrices = await loadGroupPrices(db, row.groupId, ids);
-      packGroupPrices = await loadPackGroupPrices(db, row.groupId, packIds);
+      packGroupPrices = await loadPackGroupPrices(db, row.groupId, allPackIds);
     }
   }
 
@@ -111,7 +117,7 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
     };
     if (!product) {
       return {
-        productId, ...packFields, free: line.free, sku: "", nameTh: "", nameJa: "", imageUrl: null, quantity, unitPrice: 0,
+        productId, ...packFields, free: line.free, bundle: null, sku: "", nameTh: "", nameJa: "", imageUrl: null, quantity, unitPrice: 0,
         priceSource: "standard", lineTotal: null, ratePercentage: 0, stock: 0, soldByWeight: false,
         problem: "product_not_found",
       };
@@ -123,16 +129,22 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
     else if (!line.valid || quantity <= 0) problem = "invalid_quantity";
     else if ((pack || !product.soldByWeight) && !Number.isInteger(quantity)) problem = "whole_quantity_only";
     else if ((usedMilli.get(productId) ?? 0) / 1000 > product.stock + (input.giveBack?.get(productId) ?? 0)) problem = "out_of_stock";
+    const unitPrice = line.free ? 0 : (special ?? (pack ? pack.price : product.standardPrice));
+    // Loose pieces of a product with a pack: every whole pack's worth is charged at the pack price.
+    const offer = !line.free && !pack && !product.soldByWeight ? productPackOf.get(productId) : undefined;
+    const specialPack = offer ? packGroupPrices.get(offer.id) : undefined;
+    const split = offer ? bundleSplit(quantity, unitPrice, { contents: offer.contents, price: specialPack ?? offer.price }) : null;
     return {
       productId,
       ...packFields,
+      bundle: split && offer ? { ...split, packNameTh: offer.nameTh, packNameJa: offer.nameJa, packContents: offer.contents, packPrice: specialPack ?? offer.price } : null,
       sku: product.sku,
       nameTh: product.nameTh,
       nameJa: product.nameJa,
       imageUrl: productImageUrl(product.imagePath),
       quantity,
       free: line.free,
-      unitPrice: line.free ? 0 : (special ?? (pack ? pack.price : product.standardPrice)),
+      unitPrice,
       priceSource: line.free ? "free" : special === undefined ? "standard" : "group",
       lineTotal: null,
       ratePercentage: Number(product.ratePercentage),
@@ -148,14 +160,24 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
   const feeRate = fees.length > 0 ? await loadFeeRate(db) : null;
   const feeProblem: Quote["feeProblem"] = fees.length > 0 && !feeRate ? "fee_tax_rate_missing" : null;
   // The products first, then the delivery charges (their totals are not shown per line).
+  // A bundled line is worked out as its packs and its left-over pieces, shown as one line.
+  const partsOf = (line: QuoteLine) =>
+    line.bundle
+      ? [
+          { unitPrice: line.bundle.packPrice, quantity: line.bundle.packs },
+          ...(line.bundle.rest > 0 ? [{ unitPrice: line.unitPrice, quantity: line.bundle.rest }] : []),
+        ]
+      : [{ unitPrice: line.unitPrice, quantity: line.quantity }];
   const calcLines = [
-    ...pricing.map((line) => ({
-      taxRateId: String(line.ratePercentage),
-      ratePercentage: line.ratePercentage,
-      unitPrice: line.unitPrice,
-      quantity: line.quantity,
-      free: line.free,
-    })),
+    ...pricing.flatMap((line) =>
+      partsOf(line).map((part) => ({
+        taxRateId: String(line.ratePercentage),
+        ratePercentage: line.ratePercentage,
+        unitPrice: part.unitPrice,
+        quantity: part.quantity,
+        free: line.free,
+      })),
+    ),
     ...(feeRate
       ? fees.map((fee) => ({
           taxRateId: String(Number(feeRate.ratePercentage)),
@@ -166,6 +188,15 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
       : []),
   ];
   const calculation = calculateSale(calcLines, input.discount);
+  // Each quote line gets the total of its parts.
+  const assignTotals = (totals: number[]) => {
+    let at = 0;
+    for (const line of pricing) {
+      const count = partsOf(line).length;
+      line.lineTotal = totals.slice(at, at + count).reduce((sum, value) => sum + value, 0);
+      at += count;
+    }
+  };
 
   let discountProblem: Quote["discountProblem"] = null;
   let subtotal: number | null = null;
@@ -181,9 +212,7 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
       taxableIncl: taxLine.taxableIncl,
       taxAmount: taxLine.taxAmount,
     }));
-    pricing.forEach((line, index) => {
-      line.lineTotal = calculation.lineTotals[index];
-    });
+    assignTotals(calculation.lineTotals);
   } else if (calculation.error === "invalid_discount" || calculation.error === "discount_too_large") {
     discountProblem = calculation.error;
     // The cart itself is fine: show its totals without the discount.
@@ -192,9 +221,7 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
       subtotal = plain.subtotal;
       discountAmount = 0;
       total = plain.total;
-      pricing.forEach((line, index) => {
-        line.lineTotal = plain.lineTotals[index];
-      });
+      assignTotals(plain.lineTotals);
     }
   }
 

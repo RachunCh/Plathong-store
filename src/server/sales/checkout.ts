@@ -3,7 +3,8 @@ import "server-only";
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { products, receiptCounters, saleFees, saleItems, saleTaxLines, sales, stockMovements } from "@/db/schema";
-import { type SaleCustomer, type SalePack, loadCustomer, loadFeeRate, loadGroupPrices, loadPackGroupPrices, loadPacks, loadProducts } from "./cart";
+import { type SaleCustomer, type SalePack, loadCustomer, loadFeeRate, loadGroupPrices, loadPackGroupPrices, loadPacks, loadPacksByProduct, loadProducts } from "./cart";
+import { bundleSplit } from "./bundles";
 import { FREE_REASONS, type FreeReason } from "./free";
 import { type LineRequest, mergeLines, stockMilli } from "./lines";
 import { roundQuantity } from "@/server/stock/schema";
@@ -220,7 +221,10 @@ if (early) return { ok: false as const, result: early };
     customer = row;
   }
   const groupPrices = customer ? await loadGroupPrices(tx, customer.groupId, productIds) : new Map<string, number>();
-  const packGroupPrices = customer ? await loadPackGroupPrices(tx, customer.groupId, packIds) : new Map<string, number>();
+  // The packs of the products bought loose: pieces that make up a whole pack are charged at the pack price.
+  const productPackOf = await loadPacksByProduct(tx, productIds);
+  const allPackIds = [...new Set([...packIds, ...[...productPackOf.values()].map((pack) => pack.id)])];
+  const packGroupPrices = customer ? await loadPackGroupPrices(tx, customer.groupId, allPackIds) : new Map<string, number>();
 
   // Quantities, and then the stock: nothing can be sold that isn't on the shelf. A pack takes its
   // contents out of the product's stock, and a product's loose units and packs share that stock.
@@ -244,20 +248,44 @@ if (early) return { ok: false as const, result: early };
   }
   if (shortages.length > 0) return refuse("out_of_stock", { shortages });
 
-  const lines = [...wanted.values()].map((wantedLine) => {
+  type PricedLine = {
+    product: (typeof byId extends Map<string, infer P> ? P : never);
+    pack: SalePack | null;
+    quantity: number;
+    free: boolean;
+    unitPrice: number;
+    priceSource: "standard" | "group" | "free";
+  };
+  const expanded: PricedLine[] = [];
+  for (const wantedLine of wanted.values()) {
     const product = byId.get(wantedLine.productId)!;
     const pack: SalePack | null = wantedLine.packId ? packs.get(wantedLine.packId)! : null;
     const special = pack ? packGroupPrices.get(pack.id) : groupPrices.get(product.id);
     const standard = pack ? pack.price : product.standardPrice;
-    return {
-      product,
-      pack,
-      quantity: wantedLine.quantity,
-      free: wantedLine.free,
-      unitPrice: wantedLine.free ? 0 : (special ?? standard),
-      priceSource: wantedLine.free ? ("free" as const) : special === undefined ? ("standard" as const) : ("group" as const),
-    };
-  });
+    const unitPrice = wantedLine.free ? 0 : (special ?? standard);
+    const priceSource = wantedLine.free ? ("free" as const) : special === undefined ? ("standard" as const) : ("group" as const);
+    const line: PricedLine = { product, pack, quantity: wantedLine.quantity, free: wantedLine.free, unitPrice, priceSource };
+
+    // Loose pieces of a product with a pack: every whole pack's worth is charged at the pack price.
+    const offer = !wantedLine.free && !pack && !product.soldByWeight ? productPackOf.get(product.id) : undefined;
+    const specialPack = offer ? packGroupPrices.get(offer.id) : undefined;
+    const split = offer ? bundleSplit(wantedLine.quantity, unitPrice, { contents: offer.contents, price: specialPack ?? offer.price }) : null;
+    if (!split || !offer) {
+      expanded.push(line);
+      continue;
+    }
+    expanded.push({ product, pack: offer, quantity: split.packs, free: false, unitPrice: specialPack ?? offer.price, priceSource: specialPack === undefined ? "standard" : "group" });
+    if (split.rest > 0) expanded.push({ ...line, quantity: split.rest });
+  }
+  // A product's pack bought as a pack and by the piece is one line of the sale.
+  const merged = new Map<string, PricedLine>();
+  for (const line of expanded) {
+    const key = `${line.product.id}|${line.pack?.id ?? ""}|${line.free}`;
+    const existing = merged.get(key);
+    if (existing) existing.quantity += line.quantity;
+    else merged.set(key, { ...line });
+  }
+  const lines = [...merged.values()];
 
   // Delivery charges are taxed at the standard rate, together with the products.
   const feeRate = fees.length > 0 ? await loadFeeRate(tx) : null;

@@ -176,6 +176,8 @@ form never shows old values.
   movement per product, also when cancelling). Check pack rules BEFORE writing inside a transaction
   (returning an error does not roll back). Pack barcodes must stay apart from product barcodes (form,
   import). Pack data on sale lines is a snapshot with no foreign key (sale_items are append-only).
+  Loose pieces auto-bundle into packs (`bundles.ts` `bundleSplit`, used by both `quoteSale` and `priceSale`, so they
+  can never differ); a new price rule must be changed in both places and covered by `pack-sales.test.ts`.
   Reports and cancel count in the product's own unit (`quantity * coalesce(pack_contents, 1)`).
   The import template (`src/app/api/stock/import/template/route.ts`), `parse.ts`, `plan.ts` and the
   preview must be updated whenever a product field is added (the pack columns were); the Example sheet

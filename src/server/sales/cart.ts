@@ -80,6 +80,24 @@ export async function loadPacks(executor: Executor, ids: string[]): Promise<Map<
   return new Map(found.map((pack) => [pack.id, pack]));
 }
 
+// The pack of each of these products (product id -> pack), for the automatic pack pricing of loose pieces.
+export async function loadPacksByProduct(executor: Executor, productIds: string[]): Promise<Map<string, SalePack>> {
+  if (productIds.length === 0) return new Map();
+  const found = await executor
+    .select({
+      id: productPacks.id,
+      productId: productPacks.productId,
+      nameTh: packNames.nameTh,
+      nameJa: packNames.nameJa,
+      contents: productPacks.contents,
+      price: productPacks.price,
+    })
+    .from(productPacks)
+    .innerJoin(packNames, eq(packNames.id, productPacks.packNameId))
+    .where(inArray(productPacks.productId, productIds));
+  return new Map(found.map((pack) => [pack.productId, pack]));
+}
+
 // A customer's group's special pack prices (pack id -> price).
 export async function loadPackGroupPrices(executor: Executor, groupId: string, ids: string[]): Promise<Map<string, number>> {
   if (ids.length === 0) return new Map();

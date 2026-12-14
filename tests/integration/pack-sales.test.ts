@@ -15,7 +15,7 @@ beforeEach(async () => {
   actorId = (await addUser({ role: "staff" })).id;
 });
 
-type Line = { productId: string; packId?: string | null; quantity: number };
+type Line = { productId: string; packId?: string | null; free?: boolean; quantity: number };
 const buy = (lines: Line[], overrides: Partial<Omit<CheckoutInput, "lines">> = {}) =>
   checkout({ requestId: randomUUID(), lines, customerId: null, discount: { type: "none" }, payment: { method: "bank_transfer" }, actorId, now: new Date("2026-12-08T03:00:00Z"), ...overrides });
 const quote = (lines: Line[], extra: Partial<QuoteInput> = {}) => quoteSale({ lines, customerId: null, discount: { type: "none" }, ...extra });
@@ -118,6 +118,83 @@ describe("selling a pack", () => {
         [meat],
       );
     await expect(insert("pack_contents")).rejects.toThrow(/sale_items_pack_check/);
+  });
+});
+
+describe("loose pieces become packs by themselves", () => {
+  // ¥200 a piece, 5 for ¥800.
+  async function rice() {
+    const id = await addProduct({ sku: "BALL", price: 200, cost: 100, stock: 40, taxPercentage: 8 });
+    const pack = await addPack({ productId: id, contents: 5, price: 800, nameTh: "แพ็ค" });
+    return { id, pack };
+  }
+
+  it("6 pieces cost 1 pack + 1 piece; the sale keeps a pack line and a piece line; stock goes down by 6", async () => {
+    const { id } = await rice();
+    const shown = await quote([{ productId: id, quantity: 6 }]);
+    expect(shown).toMatchObject({ ready: true, total: 1000 });
+    expect(shown.lines[0]).toMatchObject({ quantity: 6, lineTotal: 1000, unitPrice: 200, bundle: { packs: 1, rest: 1, packContents: 5, packPrice: 800 } });
+
+    expect(await buy([{ productId: id, quantity: 6 }])).toMatchObject({ ok: true, total: 1000, packs: "BALL:パック×1" });
+    expect(await stockOf(id)).toBe(34);
+    expect(await rows("select pack_name_th, quantity::float q, unit_price, line_total, unit_cost from sale_items order by position")).toEqual([
+      { pack_name_th: "แพ็ค", q: 1, unit_price: 800, line_total: 800, unit_cost: 500 },
+      { pack_name_th: null, q: 1, unit_price: 200, line_total: 200, unit_cost: 100 },
+    ]);
+    expect(await rows("select quantity_change::float q from stock_movements")).toEqual([{ q: -6 }]);
+  });
+
+  it("exactly one pack's worth is one pack; fewer pieces stay at the piece price; a big number is packs plus the rest", async () => {
+    const { id } = await rice();
+    expect((await quote([{ productId: id, quantity: 5 }])).total).toBe(800);
+    expect((await quote([{ productId: id, quantity: 4 }])).total).toBe(800); // 4 x 200, no pack yet
+    expect((await quote([{ productId: id, quantity: 4 }])).lines[0].bundle).toBeNull();
+    expect((await quote([{ productId: id, quantity: 14 }])).total).toBe(2 * 800 + 4 * 200);
+    expect(await buy([{ productId: id, quantity: 14 }])).toMatchObject({ ok: true, total: 2400 });
+    expect(await rows("select quantity::float q, unit_price from sale_items order by position")).toEqual([{ q: 2, unit_price: 800 }, { q: 4, unit_price: 200 }]);
+  });
+
+  it("pieces plus a pack picked by hand are one pack line; the quote shows the two lines apart", async () => {
+    const { id, pack } = await rice();
+    const lines = [{ productId: id, packId: pack, quantity: 1 }, { productId: id, quantity: 7 }];
+    const shown = await quote(lines);
+    expect(shown.total).toBe(800 + 800 + 2 * 200);
+    expect(shown.lines.map((line) => [line.packId !== null, line.lineTotal])).toEqual([[true, 800], [false, 1200]]);
+    expect(await buy(lines)).toMatchObject({ ok: true, total: 2000 });
+    expect(await rows("select pack_name_th, quantity::float q, line_total from sale_items order by position")).toEqual([
+      { pack_name_th: "แพ็ค", q: 2, line_total: 1600 }, { pack_name_th: null, q: 2, line_total: 400 },
+    ]);
+    expect(await stockOf(id)).toBe(28); // 40 - (5 + 7)
+  });
+
+  it("is not used when the pack costs the same or more, for a free line, or for a weighed product", async () => {
+    const dear = await addProduct({ price: 150, stock: 40 });
+    await addPack({ productId: dear, contents: 5, price: 800 }); // 5 x 150 = 750 is cheaper
+    expect((await quote([{ productId: dear, quantity: 10 }])).total).toBe(1500);
+    const { id } = await rice();
+    expect((await quote([{ productId: id, quantity: 10, free: true }])).total).toBe(0);
+    const kg = await addProduct({ price: 4000, stock: 20, soldByWeight: true });
+    await addPack({ productId: kg, contents: 0.25, price: 1200 });
+    expect((await quote([{ productId: kg, quantity: 1 }])).lines[0].bundle).toBeNull();
+  });
+
+  it("uses the customer group's special prices for both the piece and the pack", async () => {
+    const { id, pack } = await rice();
+    const group = await addGroup("Wholesale");
+    await run("insert into product_pack_group_prices (pack_id, customer_group_id, price) values ($1,$2,700)", [pack, group]);
+    const customerId = await addCustomer({ groupId: group });
+    expect((await quote([{ productId: id, quantity: 6 }], { customerId })).total).toBe(700 + 200);
+    // A special piece price that makes the 5 pieces cheaper than the special pack: no pack.
+    await run("insert into product_group_prices (product_id, customer_group_id, price) values ($1,$2,130)", [id, group]);
+    expect((await quote([{ productId: id, quantity: 6 }], { customerId })).lines[0].bundle).toBeNull();
+    expect((await quote([{ productId: id, quantity: 6 }], { customerId })).total).toBe(6 * 130);
+  });
+
+  it("the stock check counts the pieces, and a refused sale saves nothing", async () => {
+    const { id } = await rice();
+    expect(await buy([{ productId: id, quantity: 41 }])).toMatchObject({ ok: false, error: "out_of_stock" });
+    expect(await stockOf(id)).toBe(40);
+    expect(await rows("select 1 from sale_items")).toEqual([]);
   });
 });
 

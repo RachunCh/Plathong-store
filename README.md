@@ -167,6 +167,12 @@ needs `product.price.edit`; emptying its fields removes it. At the register the 
 the product and, right after it, its pack; scanning the pack's barcode adds the pack. The same
 product can be on two cart lines (loose units and packs) and they share one stock: a pack takes
 its contents out of the stock (stock check, sale and cancel all work in the product's own unit).
+**The pack price applies by itself:** when the pieces on a cart line make up whole packs, each
+pack's worth is charged at the pack price and only the pieces left over at the piece price (¥200 a
+piece, 5 for ¥800: 6 pieces = ¥800 + ¥200; 4 pieces stay ¥800). The cashier keeps one cart line, which shows
+"ใช้ราคาแพ็คอัตโนมัติ: 1 × แพ็ค (5) ¥800 + 1 × ¥200", and the sale is saved as a pack line plus a piece line.
+It is never used when the pack is not cheaper than the pieces (the customer is never charged more), for
+free lines or for weighed products, and a customer group's special piece and pack prices are used.
 Each sale line keeps the pack's name, contents and price as they were, the receipt shows
 "箱 (10)", and the cost of a pack is the product's cost times its contents. Migration `0019`
 adds the tables and the starter names.

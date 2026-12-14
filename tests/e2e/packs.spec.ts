@@ -138,6 +138,33 @@ test.describe("selling a pack at the register", () => {
     await expect.poll(() => stockOf("BEAN")).toBe(25);
   });
 
+  test("pieces that make up a whole pack are charged at the pack price by themselves", async ({ page }) => {
+    const balls = await addProduct({ sku: "BALL", price: 200, stock: 40, taxPercentage: 8 });
+    await addPack({ productId: balls, contents: 5, price: 800, nameTh: "แพ็ค" });
+    await loginAs(page, "staff");
+    await openPos(page);
+    await scan(page, "BALL");
+    const qty = looseLine(page).getByLabel(/Quantity\) BALL/);
+    await expect(total(page)).toHaveText("¥200");
+    await expect(page.getByTestId("bundle-note")).toHaveCount(0);
+
+    await qty.fill("4");
+    await expect(total(page)).toHaveText("¥800"); // 4 x 200: not a pack yet
+    await expect(page.getByTestId("bundle-note")).toHaveCount(0);
+    await qty.fill("6"); // 1 pack (5 for ¥800) + 1 piece
+    await expect(total(page)).toHaveText("¥1,000");
+    await expect(page.getByTestId("bundle-note")).toContainText("1 × แพ็ค (5) ¥800 + 1 × ¥200");
+    await expect(cartLines(page)).toHaveCount(1); // still one line for the cashier
+
+    await page.getByRole("radio", { name: /Bank transfer/ }).click();
+    await button(page, "Pay").click();
+    await expect(page.getByTestId("receipt-number")).toBeVisible();
+    expect(await stockOf("BALL")).toBe(34);
+    expect(await sql("select pack_name_th, quantity::float q, unit_price from sale_items order by position")).toEqual([
+      { pack_name_th: "แพ็ค", q: 1, unit_price: 800 }, { pack_name_th: null, q: 1, unit_price: 200 },
+    ]);
+  });
+
   test("scanning the pack's barcode adds the pack, and scanning again adds one more, up to the stock", async ({ page }) => {
     const beans = await addProduct({ sku: "BEAN", price: 350, stock: 25, barcode: "4900000000001" });
     await addPack({ productId: beans, contents: 10, price: 3000, barcode: "4900000000012" });

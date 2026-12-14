@@ -142,6 +142,8 @@ const text = {
     perUnit: "ราคาต่อหน่วย (per unit)",
     perKg: "ต่อกก. (per kg)",
     perPack: "ต่อแพ็ค (per pack)",
+    bundle: (packs: number, label: string, price: string, rest: number, unit: string) =>
+      `ใช้ราคาแพ็คอัตโนมัติ: ${packs} × ${label} ${price}${rest > 0 ? ` + ${rest} × ${unit}` : ""} (Pack price applied automatically)`,
     editTitle: (no: string) => `แก้ไขออเดอร์ COD เลขที่ ${no} (Editing COD order ${no})`,
     editInfo: "ราคาทุกรายการจะคำนวณใหม่ตามราคาปัจจุบัน ลูกค้าและที่อยู่จัดส่งเป็นของเดิม ระบบเก็บฉบับก่อนแก้ไขไว้ และคืน/ตัดสต็อกตามส่วนต่าง (Every line is priced again at today's prices. The customer and the delivery stay as they were. The version before is kept, and the stock moves only by the difference)",
     editBack: "ยกเลิกการแก้ไข (Discard changes)",
@@ -273,6 +275,8 @@ const text = {
     perUnit: "単価 (per unit)",
     perKg: "/kg (per kg)",
     perPack: "パック単価 (per pack)",
+    bundle: (packs: number, label: string, price: string, rest: number, unit: string) =>
+      `パック価格を自動適用: ${packs} × ${label} ${price}${rest > 0 ? ` + ${rest} × ${unit}` : ""} (Pack price applied automatically)`,
     editTitle: (no: string) => `代引き注文 ${no} の変更 (Editing COD order ${no})`,
     editInfo: "すべての明細は現在の価格で再計算されます。顧客と配送先は変更されません。変更前の内容は保存され、在庫は差分だけ動きます (Every line is priced again at today's prices. The customer and the delivery stay as they were. The version before is kept, and the stock moves only by the difference)",
     editBack: "変更を破棄 (Discard changes)",
@@ -893,6 +897,17 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
                           </>
                         )}
                       </p>
+                      {priced?.bundle ? (
+                        <p data-testid="bundle-note" className="text-xs font-semibold text-emerald-700">
+                          ✓ {t.bundle(
+                            priced.bundle.packs,
+                            `${lang === "th" ? priced.bundle.packNameTh : priced.bundle.packNameJa} (${priced.bundle.packContents})`,
+                            yen(priced.bundle.packPrice),
+                            priced.bundle.rest,
+                            yen(priced.unitPrice),
+                          )}
+                        </p>
+                      ) : null}
                       {waiting ? <p className="text-xs font-semibold text-amber-700" data-testid="weight-prompt">{t.enterWeight}</p> : null}
                       {problemText ? <p role="alert" className="text-xs font-semibold text-red-600">{problemText}</p> : null}
                     </div>
