@@ -72,8 +72,14 @@ test.describe("changing the items of a cash-on-delivery order", () => {
     await expect(page.getByTestId("receipt-no")).toHaveText("2026-000001");
     await expect(page.getByTestId("revised-note")).toContainText("訂正済み");
     await expect(page.getByTestId("receipt-lines")).toContainText("BEER");
-    await expect(page.getByTestId("revision-history")).toContainText("Before change 1");
-    await expect(page.getByTestId("revision-history")).toContainText("¥300");
+    // The history is behind a button, so it never pushes the receipt down.
+    await expect(page.getByTestId("revision-history")).toBeHidden();
+    await page.getByRole("button", { name: /\(Change history\)/ }).click();
+    await expect(page.getByTestId("revision-history")).toBeVisible();
+    await expect(page.getByTestId("revision-history")).toContainText("Change 1");
+    await expect(page.getByTestId("revision-history")).toContainText("¥300 → ¥600");
+    await page.getByTestId("revision-history").getByRole("button", { name: /\(Close\)/ }).first().click();
+    await expect(page.getByTestId("revision-history")).toBeHidden();
     expect(await stockOf("MILK")).toBe(7);
     expect(await stockOf("TEA")).toBe(10);
     expect(await stockOf("BEER")).toBe(9);

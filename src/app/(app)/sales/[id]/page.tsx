@@ -9,6 +9,7 @@ import { formatTokyoDateTime } from "@/lib/receipt";
 import { getReceipt } from "@/server/sales/receipt";
 import { DeliveryNoteView, ReceiptView } from "./documents";
 import { Icon } from "@/components/panel";
+import { HistoryButton } from "./history-button";
 import { PrintButton } from "./print-button";
 
 export const metadata: Metadata = { title: "Receipt" };
@@ -25,8 +26,9 @@ const text = {
     edit: "แก้ไขสินค้า (Edit items)",
     savedEdited: "บันทึกการแก้ไขแล้ว (Changes saved)",
     historyTitle: "ประวัติการแก้ไข (Change history)",
-    historyRow: (n: number) => `ก่อนแก้ไขครั้งที่ ${n} (Before change ${n})`,
-    historyTotal: "ยอดเดิม (Total was)",
+    historyRow: (n: number) => `การแก้ไขครั้งที่ ${n} (Change ${n})`,
+    historyTotal: "ยอดรวม (Total)",
+    close: "ปิด (Close)",
     cancelledOn: "ยกเลิกเมื่อ (Cancelled on)",
     by: "โดย (by)",
     reason: "เหตุผล (Reason)",
@@ -42,8 +44,9 @@ const text = {
     edit: "商品を変更 (Edit items)",
     savedEdited: "変更を保存しました (Changes saved)",
     historyTitle: "変更履歴 (Change history)",
-    historyRow: (n: number) => `第${n}回訂正の前 (Before change ${n})`,
-    historyTotal: "変更前の合計 (Total was)",
+    historyRow: (n: number) => `第${n}回の訂正 (Change ${n})`,
+    historyTotal: "合計 (Total)",
+    close: "閉じる (Close)",
     cancelledOn: "取消日時 (Cancelled on)",
     by: "取消者 (by)",
     reason: "理由 (Reason)",
@@ -103,6 +106,20 @@ export default async function SalePage({
         {sale.status === "completed" && hasPermission(user, "sale.cancel") ? (
           <Link href={`/sales/${sale.id}/cancel`} className={buttonClasses("danger")}><Icon name="ban" className="size-3.5" />{t.cancel}</Link>
         ) : null}
+        {sale.revisions.length > 0 ? (
+          <HistoryButton
+            label={t.historyTitle}
+            closeLabel={t.close}
+            fromLabel={t.historyTotal}
+            // Each version's total, and what the order became (the next version's total, or its total now).
+            rows={sale.revisions.map((row, index) => ({
+              title: t.historyRow(row.revision + 1),
+              when: `${formatTokyoDateTime(row.editedAt)}${row.editedByName ? ` · ${row.editedByName}` : ""}`,
+              from: `¥${row.total.toLocaleString("ja-JP")}`,
+              to: `¥${(sale.revisions[index + 1]?.total ?? sale.total).toLocaleString("ja-JP")}`,
+            }))}
+          />
+        ) : null}
         {canViewAll ? <Link href="/sales" className={buttonClasses("ghost")}><Icon name="list" className="size-3.5" />{t.list}</Link> : null}
         {hasPermission(user, "sale.create") ? (
           <Link href="/pos" className={buttonClasses("ghost")}><Icon name="cart" className="size-3.5" />{t.register}</Link>
@@ -110,18 +127,6 @@ export default async function SalePage({
       </div>
       {(await searchParams).saved === "edited" ? (
         <p role="status" className="mx-auto max-w-xl rounded-xl bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-800 print:hidden">{t.savedEdited}</p>
-      ) : null}
-      {sale.revisions.length > 0 ? (
-        <div className="mx-auto max-w-xl rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950 print:hidden" data-testid="revision-history">
-          <p className="font-semibold">{t.historyTitle}</p>
-          <ul className="mt-1 space-y-0.5">
-            {sale.revisions.map((row) => (
-              <li key={row.revision}>
-                {t.historyRow(row.revision + 1)} · {formatTokyoDateTime(row.editedAt)}{row.editedByName ? ` · ${row.editedByName}` : ""} · {t.historyTotal}: ¥{row.total.toLocaleString("ja-JP")}
-              </li>
-            ))}
-          </ul>
-        </div>
       ) : null}
       {sale.cancellation ? (
         <div className="mx-auto max-w-xl rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900 print:hidden" data-testid="cancellation">
