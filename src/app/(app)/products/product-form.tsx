@@ -12,6 +12,7 @@ import {
 } from "@/components/form-controls";
 import { ImagePicker } from "@/components/image-picker";
 import { InfoTip } from "@/components/info-tip";
+import { Icon, Panel } from "@/components/panel";
 import { buttonClasses } from "@/components/pill-button";
 import type { Lang } from "@/lib/language";
 import { initialFormState } from "@/server/action-state";
@@ -70,6 +71,9 @@ const text = {
     cost: "ราคาทุน รวมภาษี (Cost price, tax included)",
     infoCost: "ต้องกรอก ราคาทุนต่อหน่วย (ต่อกก. สำหรับสินค้าชั่งขาย) รวมภาษี รายงานกำไรของเจ้าของคำนวณจากราคานี้ ใส่ 0 ได้ถ้าเป็นของแถม เห็นเฉพาะผู้ที่มีสิทธิ์ดูราคาทุน และไม่แสดงบนใบเสร็จหรือหน้าขาย (Required: the cost per unit, per kg for weighed products, tax included. The Owner's profit report is worked out from it; 0 is fine for gifts. Only visible to users allowed to see costs; never on receipts or at the register)",
     packTitle: "ราคาแพ็ค (Pack price)",
+    basicsTitle: "ข้อมูลสินค้า (Product details)",
+    pricingTitle: "ราคาและภาษี (Price and tax)",
+    stockTitle: "สต็อกและสถานะ (Stock and status)",
     infoPack: "ขายสินค้านี้เป็นแพ็คที่มีราคาเอง เช่น 1 กล่องมี 10 ถุง ราคา ¥3,000 หรือถุง 0.25 กก. ราคา ¥1,200 ที่หน้าขายพนักงานเลือกราคาปกติหรือแพ็ค ขายแพ็คจะหักสต็อกตามจำนวนในแพ็ค เว้นว่างทั้งหมดถ้าไม่มีแพ็ค หน่วยสินค้าจัดการที่เมนูหน่วยสินค้า (Sell this product as a pack with its own price, e.g. a box of 10 bags at ¥3,000, or a 0.25 kg bag at ¥1,200. At the register staff pick the normal price or the pack; a pack takes its contents out of the stock. Leave everything empty for no pack. Pack names are managed on the Pack Names screen)",
     packName: "หน่วยสินค้า (Pack name)",
     noPack: "— ไม่มีแพ็ค (No pack) —",
@@ -128,6 +132,9 @@ const text = {
     cost: "仕入原価・税込 (Cost price, tax included)",
     infoCost: "必須です。1個あたり（計り売りは1kgあたり）の仕入原価・税込。オーナーの利益レポートはこの金額で計算されます。景品などは0で構いません。仕入原価を閲覧できる権限のあるユーザーだけに表示され、レシートやレジには表示されません (Required: the cost per unit, per kg for weighed products, tax included. The Owner's profit report is worked out from it; 0 is fine for gifts. Only visible to users allowed to see costs; never on receipts or at the register)",
     packTitle: "パック価格 (Pack price)",
+    basicsTitle: "商品情報 (Product details)",
+    pricingTitle: "価格と税 (Price and tax)",
+    stockTitle: "在庫と状態 (Stock and status)",
     infoPack: "この商品を専用価格のパックとしても販売します。例：袋10個入りの箱を¥3,000、0.25kgの袋を¥1,200。レジでは通常価格かパックを選びます。パックを売ると入数分の在庫が減ります。パックがない場合は空のままにします。パック名は「パック名」画面で管理します (Sell this product as a pack with its own price, e.g. a box of 10 bags at ¥3,000, or a 0.25 kg bag at ¥1,200. At the register staff pick the normal price or the pack; a pack takes its contents out of the stock. Leave everything empty for no pack. Pack names are managed on the Pack Names screen)",
     packName: "パック名 (Pack name)",
     noPack: "— パックなし (No pack) —",
@@ -238,72 +245,79 @@ export function ProductForm({
   }
 
   return (
-    <form action={submit} className="space-y-6">
+    <form action={submit} className="space-y-5">
       {product ? <input type="hidden" name="id" value={product.id} /> : null}
 
-      <div className="grid gap-6 rounded-2xl border border-slate-200 bg-white p-5 lg:grid-cols-[10rem_1fr]">
-        <ImagePicker
-          currentUrl={product?.imageUrl ?? null}
-          file={imageFile}
-          removed={imageRemoved}
-          onFileChange={setImageFile}
-          onRemovedChange={setImageRemoved}
-          error={state.fieldErrors.image}
-          labels={t.photo}
-        />
+      <Panel icon="box" title={t.basicsTitle} tone="indigo">
+        <div className="grid gap-6 p-5 lg:grid-cols-[10rem_1fr]">
+          <ImagePicker
+            currentUrl={product?.imageUrl ?? null}
+            file={imageFile}
+            removed={imageRemoved}
+            onFileChange={setImageFile}
+            onRemovedChange={setImageRemoved}
+            error={state.fieldErrors.image}
+            labels={t.photo}
+          />
 
-        <div key={fieldsKey} className="grid gap-4 sm:grid-cols-2">
-          <TextField
-            ref={skuRef}
-            name="sku"
-            label={t.sku}
-            info={t.infoSku}
-            defaultValue={v("sku", product?.sku ?? suggestedSku ?? "")}
-            error={state.fieldErrors.sku}
-            required
-            maxLength={40}
-            autoCapitalize="characters"
-          />
-          <TextField
-            name="barcode"
-            label={t.barcode}
-            info={t.infoBarcode}
-            inputMode="numeric"
-            defaultValue={v("barcode", product?.barcode ?? "")}
-            error={state.fieldErrors.barcode}
-            maxLength={32}
-          />
-          <TextField
-            name="nameTh"
-            label={t.nameTh}
-            defaultValue={v("nameTh", product?.nameTh ?? "")}
-            error={state.fieldErrors.nameTh}
-            required
-            maxLength={200}
-          />
-          <TextField
-            name="nameJa"
-            label={t.nameJa}
-            defaultValue={v("nameJa", product?.nameJa ?? "")}
-            error={state.fieldErrors.nameJa}
-            required
-            maxLength={200}
-          />
-          <SelectField
-            name="categoryId"
-            label={t.category}
-            defaultValue={v("categoryId", product?.categoryId ?? "")}
-            error={state.fieldErrors.categoryId}
-            options={[
-              { value: "", label: t.noCategory },
-              ...options.categories
-                .filter((c) => c.isActive || c.id === product?.categoryId)
-                .map((c) => ({
-                  value: c.id,
-                  label: name(c) + (c.isActive ? "" : t.inactiveRate),
-                })),
-            ]}
-          />
+          <div key={fieldsKey} className="grid gap-4 sm:grid-cols-2">
+            <TextField
+              ref={skuRef}
+              name="sku"
+              label={t.sku}
+              info={t.infoSku}
+              defaultValue={v("sku", product?.sku ?? suggestedSku ?? "")}
+              error={state.fieldErrors.sku}
+              required
+              maxLength={40}
+              autoCapitalize="characters"
+            />
+            <TextField
+              name="barcode"
+              label={t.barcode}
+              info={t.infoBarcode}
+              inputMode="numeric"
+              defaultValue={v("barcode", product?.barcode ?? "")}
+              error={state.fieldErrors.barcode}
+              maxLength={32}
+            />
+            <TextField
+              name="nameTh"
+              label={t.nameTh}
+              defaultValue={v("nameTh", product?.nameTh ?? "")}
+              error={state.fieldErrors.nameTh}
+              required
+              maxLength={200}
+            />
+            <TextField
+              name="nameJa"
+              label={t.nameJa}
+              defaultValue={v("nameJa", product?.nameJa ?? "")}
+              error={state.fieldErrors.nameJa}
+              required
+              maxLength={200}
+            />
+            <SelectField
+              name="categoryId"
+              label={t.category}
+              defaultValue={v("categoryId", product?.categoryId ?? "")}
+              error={state.fieldErrors.categoryId}
+              options={[
+                { value: "", label: t.noCategory },
+                ...options.categories
+                  .filter((c) => c.isActive || c.id === product?.categoryId)
+                  .map((c) => ({
+                    value: c.id,
+                    label: name(c) + (c.isActive ? "" : t.inactiveRate),
+                  })),
+              ]}
+            />
+          </div>
+        </div>
+      </Panel>
+
+      <Panel icon="yen" title={t.pricingTitle} tone="emerald">
+        <div key={fieldsKey} className="grid gap-4 p-5 sm:grid-cols-2">
           <SelectField
             name="taxRateId"
             label={t.tax}
@@ -318,6 +332,7 @@ export function ProductForm({
                 label: `${name(r)}${r.isActive ? "" : t.inactiveRate}`,
               }))}
           />
+          <div className="hidden sm:block" />
           <TextField
             name="standardPrice"
             label={byWeight ? t.priceKg : t.price}
@@ -329,19 +344,6 @@ export function ProductForm({
             readOnly={!canEditPrices}
             required
           />
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2" data-testid="sell-by">
-            <p className="text-sm font-semibold">{t.sellBy}</p>
-            <div className="mt-1">
-              <StatusToggle
-                name="soldByWeight"
-                labels={{ active: t.byWeight, inactive: t.byPiece }}
-                info={t.infoWeight}
-                onChange={setByWeight}
-                defaultChecked={byWeight}
-              />
-            </div>
-            <p className="mt-1.5 text-xs text-slate-600">{byWeight ? t.weightNote : t.pieceNote}</p>
-          </div>
           {canViewCost ? (
             <TextField
               name="costPrice"
@@ -357,14 +359,30 @@ export function ProductForm({
               error={state.fieldErrors.costPrice}
               readOnly={!canEditCost}
             />
-          ) : null}
-          <TextField
-            name="lowStockThreshold"
-            label={t.lowStock}
-            inputMode="numeric"
-            defaultValue={v("lowStockThreshold", product ? String(product.lowStockThreshold) : "0")}
-            error={state.fieldErrors.lowStockThreshold}
-          />
+          ) : (
+            <div className="hidden sm:block" />
+          )}
+          <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-3 sm:col-span-2" data-testid="sell-by">
+            <p className="flex items-center gap-1.5 text-sm font-semibold">
+              <Icon name="scale" className="size-4 text-indigo-600" />
+              {t.sellBy}
+            </p>
+            <div className="mt-1">
+              <StatusToggle
+                name="soldByWeight"
+                labels={{ active: t.byWeight, inactive: t.byPiece }}
+                info={t.infoWeight}
+                onChange={setByWeight}
+                defaultChecked={byWeight}
+              />
+            </div>
+            <p className="mt-1.5 text-xs text-slate-600">{byWeight ? t.weightNote : t.pieceNote}</p>
+          </div>
+        </div>
+      </Panel>
+
+      <Panel icon="layers" title={t.stockTitle} tone="sky">
+        <div key={fieldsKey} className="grid gap-4 p-5 sm:grid-cols-2">
           {product ? (
             <div>
               <TextField
@@ -392,7 +410,14 @@ export function ProductForm({
               error={state.fieldErrors.quantity}
             />
           )}
-          <div className="flex items-end pb-2">
+          <TextField
+            name="lowStockThreshold"
+            label={t.lowStock}
+            inputMode="numeric"
+            defaultValue={v("lowStockThreshold", product ? String(product.lowStockThreshold) : "0")}
+            error={state.fieldErrors.lowStockThreshold}
+          />
+          <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 sm:col-span-2">
             <CheckboxField
               name="isActive"
               label={t.active}
@@ -406,14 +431,10 @@ export function ProductForm({
             />
           </div>
         </div>
-      </div>
+      </Panel>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5" data-testid="pack-section">
-        <div className="mb-3 flex items-center gap-2">
-          <h2 className="font-bold">{t.packTitle}</h2>
-          <InfoTip text={t.infoPack} />
-        </div>
-        <div key={fieldsKey} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <Panel icon="gift" title={t.packTitle} tone="amber" testId="pack-section" badge={<InfoTip text={t.infoPack} />}>
+        <div key={fieldsKey} className="grid gap-4 p-5 pb-0 sm:grid-cols-2 lg:grid-cols-4">
           <SelectField
             name="packNameId"
             label={t.packName}
@@ -454,7 +475,7 @@ export function ProductForm({
           />
         </div>
         {options.groups.length > 0 ? (
-          <div className="mt-4 border-t border-slate-100 pt-4">
+          <div className="mx-5 mt-4 border-t border-slate-100 pt-4">
             <p className="mb-2 text-sm font-semibold">{t.packGroupsTitle}</p>
             <div key={fieldsKey} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {options.groups.map((group) => (
@@ -476,38 +497,37 @@ export function ProductForm({
             </div>
           </div>
         ) : null}
-      </section>
+      <div className="h-5" />
+      </Panel>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5">
-        <div className="mb-3 flex items-center gap-2">
-          <h2 className="font-bold">{t.groupsTitle}</h2>
-          <InfoTip text={t.infoGroups} />
+      <Panel icon="users" title={t.groupsTitle} tone="slate" badge={<InfoTip text={t.infoGroups} />}>
+        <div className="p-5">
+          {options.groups.length === 0 ? (
+            <p className="text-sm text-slate-500">{t.noGroups}</p>
+          ) : (
+            <div key={fieldsKey} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {options.groups.map((group) => (
+                <TextField
+                  key={group.id}
+                  name={`groupPrice:${group.id}`}
+                  label={group.name}
+                  prefix="¥"
+                  inputMode="numeric"
+                  placeholder={canEditPrices ? "—" : undefined}
+                  defaultValue={v(
+                    `groupPrice:${group.id}`,
+                    product?.groupPrices[group.id] !== undefined
+                      ? String(product.groupPrices[group.id])
+                      : "",
+                  )}
+                  error={state.fieldErrors[`groupPrice:${group.id}`]}
+                  readOnly={!canEditPrices}
+                />
+              ))}
+            </div>
+          )}
         </div>
-        {options.groups.length === 0 ? (
-          <p className="text-sm text-slate-500">{t.noGroups}</p>
-        ) : (
-          <div key={fieldsKey} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {options.groups.map((group) => (
-              <TextField
-                key={group.id}
-                name={`groupPrice:${group.id}`}
-                label={group.name}
-                prefix="¥"
-                inputMode="numeric"
-                placeholder={canEditPrices ? "—" : undefined}
-                defaultValue={v(
-                  `groupPrice:${group.id}`,
-                  product?.groupPrices[group.id] !== undefined
-                    ? String(product.groupPrices[group.id])
-                    : "",
-                )}
-                error={state.fieldErrors[`groupPrice:${group.id}`]}
-                readOnly={!canEditPrices}
-              />
-            ))}
-          </div>
-        )}
-      </section>
+      </Panel>
 
       <div className="flex flex-wrap items-center gap-3">
         <SubmitButton variant={product ? "primary" : "success"} pendingLabel={t.pending}>

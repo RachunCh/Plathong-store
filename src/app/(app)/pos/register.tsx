@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { InfoTip } from "@/components/info-tip";
 import { buttonClasses } from "@/components/pill-button";
 import { Highlight, SearchCombobox } from "@/components/search-combobox";
-import { Icon, Panel, SubGroup } from "./pos-ui";
+import { Icon, Panel, SubGroup } from "@/components/panel";
 import type { Lang } from "@/lib/language";
 import { isWeightSum, parseQuantity, parseWeight } from "@/lib/quantity";
 import { FREE_REASONS, type FreeReasonCode } from "@/server/sales/free";

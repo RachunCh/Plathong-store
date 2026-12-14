@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
-// Small line icons (24px grid, drawn like the menu icons) and the framed panel the register
-// uses for each group of functions.
+// Small line icons (24px grid, drawn like the menu icons) and the framed panel that groups
+// the functions of a screen (the register, the product form).
 const ICONS = {
   scan: <path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M8 8v8M12 8v8M16 8v8" />,
   cart: (
@@ -63,6 +63,21 @@ const ICONS = {
   ),
   check: <path d="m5 12.5 4.5 4.5L19 7" />,
   close: <path d="m6 6 12 12M18 6 6 18" />,
+  image: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <circle cx="9" cy="10" r="1.6" />
+      <path d="m21 16-5-5-8 8" />
+    </>
+  ),
+  layers: <path d="m12 3 9 5-9 5-9-5 9-5ZM3 13l9 5 9-5M3 17.5l9 5 9-5" />,
+  users: (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20c0-3.4 2.9-5.5 6.5-5.5s6.5 2.1 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c2.2.6 3.5 2.4 3.5 5.2" />
+    </>
+  ),
+  scale: <path d="M12 4v16M6 20h12M5 7h14M5 7l-3 7a3 3 0 0 0 6 0L5 7ZM19 7l-3 7a3 3 0 0 0 6 0l-3-7Z" />,
   gift: <path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-2 0-4-.5-4-2.2S9.5 3 12 7c2.5-4 4-3 4-.2S14 7 12 7Z" />,
 } as const;
 
@@ -102,6 +117,7 @@ export function Panel({
   tone = "indigo",
   badge,
   label,
+  testId,
   children,
   className = "",
 }: {
@@ -110,12 +126,13 @@ export function Panel({
   tone?: Tone;
   badge?: ReactNode;
   label?: string;
+  testId?: string;
   children: ReactNode;
   className?: string;
 }) {
   const colours = TONES[tone];
   return (
-    <section aria-label={label} className={`rounded-2xl border-2 bg-white shadow-sm ${colours.frame} ${className}`}>
+    <section aria-label={label} data-testid={testId} className={`rounded-2xl border-2 bg-white shadow-sm ${colours.frame} ${className}`}>
       <div className={`flex items-center gap-2.5 rounded-t-[0.875rem] border-b px-4 py-2.5 ${colours.header}`}>
         <span className={`grid size-8 place-items-center rounded-lg ${colours.icon}`}>
           <Icon name={icon} className="size-[18px]" />
