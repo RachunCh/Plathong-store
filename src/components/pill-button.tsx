@@ -52,7 +52,9 @@ export function pillClasses(
 // bold text. The colors keep their meaning: success = add, primary = save,
 // danger = delete, search = search/filter. Log in / log out use the pill style
 // above instead.
-export type ButtonVariant = "primary" | "success" | "danger" | "neutral" | "search";
+// "warning" (amber) is for hand-off steps such as shipping; "ghost" (white with a border) is for
+// plain navigation that is not an action, such as going back to a list.
+export type ButtonVariant = "primary" | "success" | "danger" | "neutral" | "search" | "warning" | "ghost";
 
 const SOLID: Record<ButtonVariant, string> = {
   primary: "bg-gradient-to-b from-indigo-500 to-indigo-600",
@@ -60,11 +62,13 @@ const SOLID: Record<ButtonVariant, string> = {
   danger: "bg-gradient-to-b from-red-500 to-red-600",
   neutral: "bg-gradient-to-b from-slate-500 to-slate-600",
   search: "bg-gradient-to-b from-sky-500 to-blue-600",
+  warning: "bg-gradient-to-b from-amber-500 to-orange-600",
+  ghost: "border border-slate-300 bg-white !text-slate-700 hover:bg-slate-50",
 };
 
 export function buttonClasses(variant: ButtonVariant, extra = "") {
   return [
-    "inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-lg px-3 text-xs font-semibold text-white",
+    "inline-flex h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-semibold text-white",
     "ring-1 ring-inset ring-white/15",
     "shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_1px_2px_rgba(15,23,42,0.3)]",
     "transition hover:brightness-110 active:translate-y-px active:shadow-none",

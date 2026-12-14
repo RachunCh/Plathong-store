@@ -8,6 +8,7 @@ import { hasPermission, requireUser } from "@/server/auth/session";
 import { formatTokyoDateTime } from "@/lib/receipt";
 import { getReceipt } from "@/server/sales/receipt";
 import { DeliveryNoteView, ReceiptView } from "./documents";
+import { Icon } from "@/components/panel";
 import { PrintButton } from "./print-button";
 
 export const metadata: Metadata = { title: "Receipt" };
@@ -67,34 +68,31 @@ export default async function SalePage({
       <div className="flex flex-wrap items-center gap-3 print:hidden">
         <PrintButton label={t.print} />
         {sale.delivery ? (
-          <>
-            <Link
-              href={`/sales/${sale.id}`}
-              replace
-              aria-current={view === "receipt" ? "page" : undefined}
-              className={buttonClasses(view === "receipt" ? "search" : "neutral")}
-            >
-              {t.receipt}
-            </Link>
-            <Link
-              href={`/sales/${sale.id}?view=note`}
-              replace
-              aria-current={view === "note" ? "page" : undefined}
-              className={buttonClasses(view === "note" ? "search" : "neutral")}
-            >
-              {t.note}
-            </Link>
-          </>
+          // Which paper is on screen: a pair of tabs, the open one is white and outlined.
+          <div className="inline-flex gap-1 rounded-xl bg-slate-100 p-1" role="group">
+            {([["receipt", `/sales/${sale.id}`, "receipt", t.receipt], ["note", `/sales/${sale.id}?view=note`, "file", t.note]] as const).map(([key, href, icon, label]) => (
+              <Link
+                key={key}
+                href={href}
+                replace
+                aria-current={view === key ? "page" : undefined}
+                className={`inline-flex h-7 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${view === key ? "bg-white text-indigo-700 shadow ring-1 ring-indigo-200" : "text-slate-600 hover:bg-white/70"}`}
+              >
+                <Icon name={icon} className="size-3.5" />
+                {label}
+              </Link>
+            ))}
+          </div>
         ) : null}
         {sale.delivery && sale.status === "completed" && hasPermission(user, "sale.create") ? (
-          <Link href={`/sales/${sale.id}/shipping`} className={buttonClasses("search")}>{t.shipping}</Link>
+          <Link href={`/sales/${sale.id}/shipping`} className={buttonClasses("warning")}><Icon name="truck" className="size-3.5" />{t.shipping}</Link>
         ) : null}
         {sale.status === "completed" && hasPermission(user, "sale.cancel") ? (
-          <Link href={`/sales/${sale.id}/cancel`} className={buttonClasses("danger")}>{t.cancel}</Link>
+          <Link href={`/sales/${sale.id}/cancel`} className={buttonClasses("danger")}><Icon name="ban" className="size-3.5" />{t.cancel}</Link>
         ) : null}
-        {canViewAll ? <Link href="/sales" className={buttonClasses("neutral")}>{t.list}</Link> : null}
+        {canViewAll ? <Link href="/sales" className={buttonClasses("ghost")}><Icon name="list" className="size-3.5" />{t.list}</Link> : null}
         {hasPermission(user, "sale.create") ? (
-          <Link href="/pos" className={buttonClasses("neutral")}>{t.register}</Link>
+          <Link href="/pos" className={buttonClasses("ghost")}><Icon name="cart" className="size-3.5" />{t.register}</Link>
         ) : null}
       </div>
       {sale.cancellation ? (

@@ -662,18 +662,22 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree }: { la
         ) : null}
         <div className="flex flex-wrap items-center justify-center gap-3">
           <a href={`/sales/${done.saleId}`} target="_blank" rel="noopener noreferrer" className={buttonClasses("primary")}>
+            <Icon name="receipt" className="size-3.5" />
             {t.receipt}
           </a>
           {delivery ? (
             <a href={`/sales/${done.saleId}?view=note`} target="_blank" rel="noopener noreferrer" className={buttonClasses("search")}>
+              <Icon name="file" className="size-3.5" />
               {t.deliveryNote}
             </a>
           ) : null}
           <button type="button" onClick={newSale} className={buttonClasses("success")}>
+            <Icon name="plus" className="size-3.5" />
             {t.newSale}
           </button>
           {canCancel ? (
             <a href={`/sales/${done.saleId}/cancel`} className={buttonClasses("danger")}>
+              <Icon name="ban" className="size-3.5" />
               {t.cancelSale}
             </a>
           ) : null}
