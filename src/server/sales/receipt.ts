@@ -2,7 +2,7 @@ import "server-only";
 
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { saleFees, saleItems, saleTaxLines, sales, userProfiles } from "@/db/schema";
+import { saleFees, saleItems, saleRevisions, saleTaxLines, sales, userProfiles } from "@/db/schema";
 import { getStoreDetails, type StoreDetails } from "@/server/settings/service";
 import type { Carrier } from "./delivery";
 
@@ -48,6 +48,13 @@ export type ReceiptData = {
   }[];
   fees: { id: string; nameJa: string; nameTh: string; amount: number; ratePercentage: string }[];
   taxLines: { ratePercentage: string; taxableIncl: number; taxAmount: number }[];
+  // 0 as first made; counts up each time the items of a cash-on-delivery order were changed.
+  revision: number;
+  revisedAt: string | null;
+  // Where the delivery is (null for a pickup).
+  deliveryStatus: "preparing" | "shipped" | "delivered" | null;
+  // The versions before each change (screen only, never on paper): who and when, and the total it was.
+  revisions: { revision: number; editedAt: string; editedByName: string | null; total: number }[];
   // Shown on the screen only (never on the printed paper).
   cancellation: { at: string; reason: string; byName: string | null } | null;
   store: StoreDetails | null;
@@ -81,13 +88,16 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
       freeReason: sales.freeReason,
       freeNote: sales.freeNote,
       cancelledByName: userProfiles.displayName,
+      revision: sales.revision,
+      revisedAt: sales.revisedAt,
+      deliveryStatus: sales.deliveryStatus,
     })
     .from(sales)
     .leftJoin(userProfiles, eq(userProfiles.id, sales.cancelledBy))
     .where(eq(sales.id, id));
   if (!sale) return null;
 
-  const [items, fees, taxLines, store] = await Promise.all([
+  const [items, fees, taxLines, store, revisions] = await Promise.all([
     db
       .select({
         id: saleItems.id,
@@ -127,6 +137,14 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
       .from(saleTaxLines)
       .where(eq(saleTaxLines.saleId, id)),
     getStoreDetails(),
+    sale.revision === 0
+      ? Promise.resolve([] as { revision: number; editedAt: Date; snapshot: unknown; editedByName: string | null }[])
+      : db
+          .select({ revision: saleRevisions.revision, editedAt: saleRevisions.editedAt, snapshot: saleRevisions.snapshot, editedByName: userProfiles.displayName })
+          .from(saleRevisions)
+          .leftJoin(userProfiles, eq(userProfiles.id, saleRevisions.editedBy))
+          .where(eq(saleRevisions.saleId, id))
+          .orderBy(asc(saleRevisions.revision)),
   ]);
 
   return {
@@ -155,6 +173,15 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
           }
         : null,
     free: sale.freeReason ? { reason: sale.freeReason as "gift" | "manufacturer" | "other", note: sale.freeNote } : null,
+    revision: sale.revision,
+    revisedAt: sale.revisedAt ? sale.revisedAt.toISOString() : null,
+    deliveryStatus: sale.deliveryStatus as ReceiptData["deliveryStatus"],
+    revisions: revisions.map((row) => ({
+      revision: row.revision,
+      editedAt: row.editedAt.toISOString(),
+      editedByName: row.editedByName,
+      total: Number((row.snapshot as { total?: number }).total ?? 0),
+    })),
     items: items.map(({ priceSource, packNameJa, packNameTh, packContents, packInKg, ...item }) => ({
       ...item,
       free: priceSource === "free",

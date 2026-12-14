@@ -4,6 +4,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   numeric,
   pgTable,
   primaryKey,
@@ -91,6 +92,12 @@ export const sales = pgTable(
     // note). The free lines are the ones with price_source 'free'.
     freeReason: text("free_reason"),
     freeNote: text("free_note"),
+
+    // A cash-on-delivery order that has not shipped can have its items changed. Each change adds a
+    // revision (0 = as first made); the version before it is kept in sale_revisions.
+    revision: integer("revision").notNull().default(0),
+    revisedAt: timestamp("revised_at", { withTimezone: true }),
+    revisedBy: uuid("revised_by").references(() => userProfiles.id, { onDelete: "restrict" }),
   },
   (table) => [
     index("sales_created_at_idx").on(table.createdAt),
@@ -206,6 +213,26 @@ export const saleItems = pgTable(
     // Price x quantity, rounded to the nearest yen.
     check("sale_items_total_check", sql`${table.lineTotal} = round(${table.unitPrice} * ${table.quantity})`),
   ],
+).enableRLS();
+
+// The version of an order as it was before one change, with who changed it and when. Append-only.
+export const saleRevisions = pgTable(
+  "sale_revisions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    saleId: uuid("sale_id")
+      .notNull()
+      .references(() => sales.id, { onDelete: "restrict" }),
+    // The revision number this snapshot was (0 for the order as first made).
+    revision: integer("revision").notNull(),
+    // Totals, discount, free reason, lines, charges and tax lines of that version.
+    snapshot: jsonb("snapshot").notNull(),
+    editedBy: uuid("edited_by")
+      .notNull()
+      .references(() => userProfiles.id, { onDelete: "restrict" }),
+    editedAt: timestamp("edited_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("sale_revisions_sale_revision_idx").on(table.saleId, table.revision)],
 ).enableRLS();
 
 // The tax shown on the receipt, one row per tax rate. `taxableIncl` is what that rate

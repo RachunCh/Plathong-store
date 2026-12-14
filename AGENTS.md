@@ -181,6 +181,12 @@ form never shows old values.
   preview must be updated whenever a product field is added (the pack columns were); the Example sheet
   rows are tested to be valid.
   Test data for packs: `addPack` in `tests/support/fixtures.ts` and `tests/e2e/helpers.ts`.
+- **Editing a COD order** (`src/server/sales/edit.ts`, `edit-load.ts`, `edit-actions.ts`, `sale.edit`): the ONLY way a
+  sale's lines or amounts change after it is made. It is done in one transaction that first locks the sale, saves the
+  old version in `sale_revisions`, calls `set_config('app.sale_edit', <id>, true)` (the DB triggers in migration 0021 allow
+  deleting that sale's lines and changing its amounts only then, and only for completed + COD + preparing), re-prices with
+  `priceSale` (shared with checkout; `giveBack` counts the order's own stock as available) and writes lines with
+  `writeSaleLines`. Never loosen the triggers elsewhere. Receipts/notes show `revision` ("訂正済み").
 - **Free (¥0) lines** (`sale.free`, Owner/Admin/Staff by default): a cart line carries `free: true`; the
   server prices it at 0 (`price_source = 'free'`, `calc.ts` `free`), needs a sale-level reason
   (`src/server/sales/free.ts`), checks the permission in `checkoutSale` (not only in the UI), still

@@ -496,6 +496,11 @@ export const MESSAGES = {
     ja: "この販売は取り消し済みのため、変更できません",
     en: "This sale is cancelled and can't be changed",
   },
+  sale_not_editable: {
+    th: "แก้ไขรายการนี้ไม่ได้ แก้ไขได้เฉพาะออเดอร์เก็บเงินปลายทาง (COD) ที่ยังอยู่ในสถานะกำลังเตรียมของ",
+    ja: "この注文は変更できません。変更できるのは、準備中の代金引換（代引き）の注文だけです",
+    en: "This order can't be edited: only cash-on-delivery orders that are still being prepared can be",
+  },
   sale_already_shipped: {
     th: "พัสดุนี้ส่งออกจากร้านแล้ว ยกเลิกไม่ได้ ถ้าพัสดุถูกตีกลับมาที่ร้านแล้ว ให้เปลี่ยนสถานะจัดส่งกลับเป็น 'เตรียมจัดส่ง' ก่อน แล้วค่อยยกเลิก",
     ja: "この荷物はすでに店から出ているため取り消せません。荷物が店に戻った場合は、配送状況を「発送準備中」に戻してから取り消してください",

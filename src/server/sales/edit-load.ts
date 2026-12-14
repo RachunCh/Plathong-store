@@ -1,0 +1,119 @@
+import "server-only";
+
+import { asc, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { customers, productPacks, products, saleFees, saleItems, sales } from "@/db/schema";
+import type { EditOrder } from "@/app/(app)/pos/register";
+import type { Carrier, FeeCode } from "./delivery";
+
+// What an order holds of each product's stock (product id -> units; a pack counts its contents), when it
+// can be edited. The editor and the checkout of the edit count it as available, since saving puts it back.
+export async function heldStock(saleId: string): Promise<Map<string, number>> {
+  const [sale] = await db
+    .select({ status: sales.status, paymentMethod: sales.paymentMethod, deliveryStatus: sales.deliveryStatus })
+    .from(sales)
+    .where(eq(sales.id, saleId));
+  const held = new Map<string, number>();
+  if (!sale || sale.status !== "completed" || sale.paymentMethod !== "cod" || sale.deliveryStatus !== "preparing") return held;
+  const items = await db
+    .select({ productId: saleItems.productId, quantity: saleItems.quantity, packContents: saleItems.packContents })
+    .from(saleItems)
+    .where(eq(saleItems.saleId, saleId));
+  for (const item of items) held.set(item.productId, (held.get(item.productId) ?? 0) + item.quantity * (item.packContents ?? 1));
+  return held;
+}
+
+// What the order editor starts with: the order as it is now, only if it can be edited (completed,
+// cash on delivery, still preparing). Only the fields the editor shows are returned.
+export async function loadEditableOrder(id: string): Promise<EditOrder | null> {
+  const [sale] = await db
+    .select({
+      id: sales.id,
+      receiptNumber: sales.receiptNumber,
+      status: sales.status,
+      paymentMethod: sales.paymentMethod,
+      deliveryStatus: sales.deliveryStatus,
+      customerId: sales.customerId,
+      customerName: sales.customerName,
+      customerGroupName: sales.customerGroupName,
+      customerPhone: customers.phone,
+      discountType: sales.discountType,
+      discountValue: sales.discountValue,
+      freeReason: sales.freeReason,
+      freeNote: sales.freeNote,
+      deliveryName: sales.deliveryName,
+      deliveryPhone: sales.deliveryPhone,
+      deliveryPostalCode: sales.deliveryPostalCode,
+      deliveryAddress: sales.deliveryAddress,
+      carrier: sales.carrier,
+    })
+    .from(sales)
+    .leftJoin(customers, eq(customers.id, sales.customerId))
+    .where(eq(sales.id, id));
+  if (!sale || sale.status !== "completed" || sale.paymentMethod !== "cod" || sale.deliveryStatus !== "preparing") return null;
+
+  const [items, fees] = await Promise.all([
+    db
+      .select({
+        productId: saleItems.productId,
+        packId: saleItems.packId,
+        packNameTh: saleItems.packNameTh,
+        packNameJa: saleItems.packNameJa,
+        packContents: saleItems.packContents,
+        packInKg: saleItems.packInKg,
+        priceSource: saleItems.priceSource,
+        quantity: saleItems.quantity,
+        sku: saleItems.sku,
+        nameTh: products.nameTh,
+        nameJa: products.nameJa,
+        soldByWeight: products.soldByWeight,
+        stock: products.stockQuantity,
+        standardPrice: products.standardPrice,
+        packPrice: productPacks.price,
+      })
+      .from(saleItems)
+      .innerJoin(products, eq(products.id, saleItems.productId))
+      .leftJoin(productPacks, eq(productPacks.id, saleItems.packId))
+      .where(eq(saleItems.saleId, id))
+      .orderBy(asc(saleItems.position)),
+    db.select({ code: saleFees.code, amount: saleFees.amount }).from(saleFees).where(eq(saleFees.saleId, id)),
+  ]);
+
+  // What the order itself holds of each product: it is put back when saving, so it counts as available.
+  const held = new Map<string, number>();
+  for (const item of items) held.set(item.productId, (held.get(item.productId) ?? 0) + item.quantity * (item.packContents ?? 1));
+
+  const feeTexts: Record<FeeCode, string> = { shipping: "", cool: "", cod: "" };
+  for (const fee of fees) if (fee.code in feeTexts) feeTexts[fee.code as FeeCode] = String(fee.amount);
+
+  return {
+    saleId: sale.id,
+    receiptNumber: sale.receiptNumber,
+    customer: sale.customerId ? { id: sale.customerId, name: sale.customerName ?? "", phone: sale.customerPhone, groupName: sale.customerGroupName ?? "" } : null,
+    recipient: { name: sale.deliveryName ?? "", phone: sale.deliveryPhone ?? "", postalCode: sale.deliveryPostalCode ?? "", address: sale.deliveryAddress ?? "" },
+    carrier: (sale.carrier ?? "other") as Carrier,
+    lines: items.map((item) => {
+      const available = item.stock + (held.get(item.productId) ?? 0);
+      const isPack = item.packId !== null;
+      return {
+        productId: item.productId,
+        packId: item.packId,
+        packNameTh: item.packNameTh,
+        packNameJa: item.packNameJa,
+        packContents: item.packContents,
+        packInKg: Boolean(item.packInKg),
+        free: item.priceSource === "free",
+        sku: item.sku,
+        nameTh: item.nameTh,
+        nameJa: item.nameJa,
+        soldByWeight: isPack ? false : item.soldByWeight,
+        listPrice: isPack ? (item.packPrice ?? 0) : item.standardPrice,
+        stock: isPack ? Math.floor(available / (item.packContents ?? 1)) : available,
+        qty: String(item.quantity),
+      };
+    }),
+    discount: { kind: sale.discountType as "none" | "amount" | "percent", text: sale.discountType === "none" ? "" : String(sale.discountValue) },
+    fees: feeTexts,
+    free: { reason: (sale.freeReason ?? "gift") as "gift" | "manufacturer" | "other", note: sale.freeNote ?? "" },
+  };
+}

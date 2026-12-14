@@ -11,6 +11,9 @@ import { FREE_REASONS, type FreeReasonCode } from "@/server/sales/free";
 import { lineKey } from "@/server/sales/lines";
 import { REDUCED_TAX_RATE } from "@/server/sales/calc";
 import { type CheckoutResponse, checkoutSale, customerDeliveryDetails, quoteCart } from "@/server/sales/actions";
+import { saveOrderEdit } from "@/server/sales/edit-actions";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { CARRIERS, CARRIER_NAMES, type Carrier, FEE_CODES, FEE_NAMES, type FeeCode, type RecipientField, cleanRecipient, recipientProblems } from "@/server/sales/delivery";
 import type { Quote, QuoteLine, QuoteProblem } from "@/server/sales/quote";
 
@@ -37,7 +40,7 @@ type CustomerSuggestion = { id: string; name: string; phone: string | null; grou
 
 // The cart as the register keeps it: only which product and how many. Prices, tax and
 // totals always come from the server.
-type CartLine = {
+export type CartLine = {
   productId: string;
   // Set when the line is a pack (Box of 10): the quantity then counts packs.
   packId: string | null;
@@ -140,6 +143,12 @@ const text = {
     perUnit: "ราคาต่อหน่วย (per unit)",
     perKg: "ต่อกก. (per kg)",
     perPack: "ต่อแพ็ค (per pack)",
+    editTitle: (no: string) => `แก้ไขออเดอร์ COD เลขที่ ${no} (Editing COD order ${no})`,
+    editInfo: "ราคาทุกรายการจะคำนวณใหม่ตามราคาปัจจุบัน ลูกค้าและที่อยู่จัดส่งเป็นของเดิม ระบบเก็บฉบับก่อนแก้ไขไว้ และคืน/ตัดสต็อกตามส่วนต่าง (Every line is priced again at today's prices. The customer and the delivery stay as they were. The version before is kept, and the stock moves only by the difference)",
+    editBack: "ยกเลิกการแก้ไข (Discard changes)",
+    saveChanges: "บันทึกการแก้ไข (Save changes)",
+    savingChanges: "กำลังบันทึก… (Saving…)",
+    fixedDelivery: "ข้อมูลการจัดส่งเป็นของเดิม แก้ไม่ได้ที่นี่ (The delivery details stay as they were)",
     freeButton: "ฟรี (Free)",
     freeTag: "ฟรี ¥0 (Free)",
     freeTitle: "ของแถม / ให้ฟรี (Free items)",
@@ -262,6 +271,12 @@ const text = {
     perUnit: "単価 (per unit)",
     perKg: "/kg (per kg)",
     perPack: "パック単価 (per pack)",
+    editTitle: (no: string) => `代引き注文 ${no} の変更 (Editing COD order ${no})`,
+    editInfo: "すべての明細は現在の価格で再計算されます。顧客と配送先は変更されません。変更前の内容は保存され、在庫は差分だけ動きます (Every line is priced again at today's prices. The customer and the delivery stay as they were. The version before is kept, and the stock moves only by the difference)",
+    editBack: "変更を破棄 (Discard changes)",
+    saveChanges: "変更を保存 (Save changes)",
+    savingChanges: "保存中… (Saving…)",
+    fixedDelivery: "配送先はここでは変更できません (The delivery details stay as they were)",
     freeButton: "無償 (Free)",
     freeTag: "無償 ¥0 (Free)",
     freeTitle: "無償提供 (Free items)",
@@ -323,31 +338,47 @@ const parseWhole = (value: string): number | null => {
 
 type DiscountKind = "none" | "amount" | "percent";
 
+// Set when the register is used to change the items of an order that was already made (a cash-on-delivery
+// order that has not shipped): the order, its customer and delivery stay as they are, and the cart starts
+// with the order's lines.
+export type EditOrder = {
+  saleId: string;
+  receiptNumber: string;
+  customer: { id: string; name: string; phone: string | null; groupName: string } | null;
+  recipient: { name: string; phone: string; postalCode: string; address: string };
+  carrier: Carrier;
+  lines: CartLine[];
+  discount: { kind: DiscountKind; text: string };
+  fees: Record<FeeCode, string>;
+  free: { reason: FreeReasonCode; note: string };
+};
+
 const segmentGroup = "flex w-full gap-1 rounded-xl bg-slate-100 p-1";
 const segmentButton = (active: boolean) =>
   `flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-center text-sm font-semibold leading-tight transition ${active ? "bg-white text-indigo-700 shadow ring-1 ring-indigo-200" : "text-slate-500 hover:text-ink"}`;
 
-export function Register({ lang, canPickCustomer, canCancel, canGiveFree }: { lang: Lang; canPickCustomer: boolean; canCancel: boolean; canGiveFree: boolean }) {
+export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }: { lang: Lang; canPickCustomer: boolean; canCancel: boolean; canGiveFree: boolean; edit?: EditOrder }) {
   const t = text[lang];
-  const [lines, setLines] = useState<CartLine[]>([]);
+  const router = useRouter();
+  const [lines, setLines] = useState<CartLine[]>(edit?.lines ?? []);
   // The cart as of this very moment. A scanner can send the next code before React has
   // drawn the last one, so changes are read from and written to here first.
-  const linesRef = useRef<CartLine[]>([]);
+  const linesRef = useRef<CartLine[]>(edit?.lines ?? []);
   const commit = (next: CartLine[]) => {
     linesRef.current = next;
     setLines(next);
   };
-  const [customer, setCustomer] = useState<CustomerSuggestion | null>(null);
-  const [discountKind, setDiscountKind] = useState<DiscountKind>("none");
-  const [discountText, setDiscountText] = useState("");
-  const [method, setMethod] = useState<"cash" | "bank_transfer" | "cod">("cash");
-  const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
-  const [recipient, setRecipient] = useState({ name: "", phone: "", postalCode: "", address: "" });
-  const [carrier, setCarrier] = useState<Carrier>("yamato");
-  const [feeTexts, setFeeTexts] = useState<Record<FeeCode, string>>({ shipping: "", cool: "", cod: "" });
+  const [customer, setCustomer] = useState<CustomerSuggestion | null>(edit?.customer ?? null);
+  const [discountKind, setDiscountKind] = useState<DiscountKind>(edit?.discount.kind ?? "none");
+  const [discountText, setDiscountText] = useState(edit?.discount.text ?? "");
+  const [method, setMethod] = useState<"cash" | "bank_transfer" | "cod">(edit ? "cod" : "cash");
+  const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">(edit ? "delivery" : "pickup");
+  const [recipient, setRecipient] = useState(edit?.recipient ?? { name: "", phone: "", postalCode: "", address: "" });
+  const [carrier, setCarrier] = useState<Carrier>(edit?.carrier ?? "yamato");
+  const [feeTexts, setFeeTexts] = useState<Record<FeeCode, string>>(edit?.fees ?? { shipping: "", cool: "", cod: "" });
   const [cashText, setCashText] = useState("");
-  const [freeReason, setFreeReason] = useState<FreeReasonCode>("gift");
-  const [freeNote, setFreeNote] = useState("");
+  const [freeReason, setFreeReason] = useState<FreeReasonCode>(edit?.free.reason ?? "gift");
+  const [freeNote, setFreeNote] = useState(edit?.free.note ?? "");
   const [notice, setNotice] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [paying, setPaying] = useState(false);
@@ -416,7 +447,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree }: { la
     let stale = false;
     const timer = setTimeout(async () => {
       try {
-        const response = await quoteCart({ lines: sendable, customerId, discount, fees });
+        const response = await quoteCart({ lines: sendable, customerId, discount, fees, editSaleId: edit?.saleId });
         if (!stale && response.status === "ok") setAnswer({ key: quoteKey, quote: response.quote });
       } catch {
         // The next change asks again.
@@ -426,7 +457,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree }: { la
       stale = true;
       clearTimeout(timer);
     };
-  }, [quoteKey, sendable, customerId, discount, fees]);
+  }, [quoteKey, sendable, customerId, discount, fees, edit?.saleId]);
 
   // With nothing priceable in the cart (a weight line still waiting for its weight, or a
   // quantity that is not valid) there is nothing to ask the server, so nothing is "updating".
@@ -565,6 +596,28 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree }: { la
     payLock.current = true;
     setPaying(true);
     setFailure(null);
+    if (edit) {
+      try {
+        const response = await saveOrderEdit({
+          saleId: edit.saleId,
+          lines: sendable,
+          discount,
+          free: anyFree ? { reason: freeReason, note: freeNote.trim() } : null,
+          fees,
+        });
+        if (response.status === "ok") {
+          router.push(`/sales/${edit.saleId}?saved=edited`);
+          return;
+        }
+        setFailure(response);
+        setRefresh((value) => value + 1);
+      } catch {
+        setFailure({ status: "error", message: "ERROR" });
+      }
+      payLock.current = false;
+      setPaying(false);
+      return;
+    }
     const key = JSON.stringify({ quoteKey, method, cash, fulfillment, recipient, carrier, freeReason, freeNote });
     // A retry of the same cart reuses the id, so a repeat can never make a second sale.
     if (attempt.current?.key !== key) attempt.current = { key, id: crypto.randomUUID() };
@@ -687,6 +740,15 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree }: { la
   }
 
   return (
+    <>
+    {edit ? (
+      <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-3" data-testid="edit-banner">
+        <span className="grid size-8 place-items-center rounded-lg bg-amber-100 text-amber-700"><Icon name="box" className="size-[18px]" /></span>
+        <p className="min-w-0 flex-1 text-sm font-bold text-amber-950">{t.editTitle(edit.receiptNumber)}</p>
+        <InfoTip text={t.editInfo} />
+        <Link href={`/sales/${edit.saleId}`} className={buttonClasses("ghost")}>{t.editBack}</Link>
+      </div>
+    ) : null}
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_24rem]">
       <div className="space-y-4">
         <div ref={searchArea}>
@@ -888,7 +950,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree }: { la
       </div>
 
       <aside className="space-y-4">
-        {canPickCustomer ? (
+        {canPickCustomer || edit ? (
           <Panel icon="user" title={t.customer} tone="amber">
             <div className="p-4">
             {customer ? (
@@ -898,14 +960,18 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree }: { la
                     <p className="truncate font-semibold" data-testid="customer-name">{customer.name}</p>
                     <p className="text-xs text-slate-500">{customer.groupName}{customer.phone ? ` · ${customer.phone}` : ""}</p>
                   </div>
-                  <button type="button" onClick={() => { setCustomer(null); setFailure(null); }} className={buttonClasses("neutral")}>
-                    {t.clearCustomer}
-                  </button>
+                  {edit ? null : (
+                    <button type="button" onClick={() => { setCustomer(null); setFailure(null); }} className={buttonClasses("neutral")}>
+                      {t.clearCustomer}
+                    </button>
+                  )}
                 </div>
                 {quote?.customerProblem ? (
                   <p role="alert" className="mt-1 text-xs font-semibold text-red-600">{t.customerProblems[quote.customerProblem]}</p>
                 ) : null}
               </div>
+            ) : edit ? (
+              <p className="text-xs text-slate-500">{t.guest}</p>
             ) : (
               <div>
                 <SearchCombobox<CustomerSuggestion>
@@ -937,6 +1003,14 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree }: { la
 
         <Panel icon="truck" title={t.fulfillment} tone="indigo">
           <div className="space-y-3 p-4">
+          {edit ? (
+            <div className="space-y-1 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm" data-testid="edit-delivery">
+              <p className="font-semibold">{recipient.name} · {lang === "th" ? CARRIER_NAMES[carrier].th : CARRIER_NAMES[carrier].ja}</p>
+              <p className="text-slate-600">〒{recipient.postalCode} {recipient.address}</p>
+              <p className="text-slate-600">{recipient.phone}</p>
+              <p className="pt-1 text-xs text-slate-500">{t.fixedDelivery}</p>
+            </div>
+          ) : (
           <div role="radiogroup" aria-label={t.fulfillment} className={segmentGroup}>
             {([["pickup", t.pickup, "store"], ["delivery", t.delivery, "truck"]] as const).map(([value, label, icon]) => (
               <button
@@ -952,9 +1026,11 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree }: { la
               </button>
             ))}
           </div>
+          )}
 
           {delivery ? (
             <div className="space-y-3" data-testid="delivery-form">
+            {edit ? null : (
             <SubGroup icon="pin" title={t.deliveryTitle}>
               {([
                 ["name", t.recipientName, "text", 100],
@@ -991,6 +1067,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree }: { la
               </label>
               {!recipientOk ? <p className="text-xs text-slate-500">{t.deliveryIncomplete}</p> : null}
             </SubGroup>
+            )}
             <SubGroup icon="receipt" title={t.fees}>
               {activeFeeCodes.map((code) => {
                 const typed = feeTexts[code].trim();
@@ -1106,6 +1183,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree }: { la
 
         <Panel icon="wallet" title={t.payment} tone="emerald">
           <div className="space-y-3 p-4">
+          {edit ? null : (
           <div role="radiogroup" aria-label={t.payment} className={segmentGroup}>
             {([["cash", t.cash, "cash"], ["bank_transfer", t.transfer, "bank"], ...(delivery ? ([["cod", t.codTransfer, "box"]] as const) : [])] as const).map(([value, label, icon]) => (
               <button
@@ -1121,6 +1199,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree }: { la
               </button>
             ))}
           </div>
+          )}
           {method === "cod" ? <p className="text-xs text-slate-600">{t.codNote}</p> : null}
           {method === "cash" ? (
             <div className="space-y-2">
@@ -1184,11 +1263,12 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree }: { la
             className={`${buttonClasses("primary")} w-full justify-center disabled:cursor-not-allowed disabled:opacity-50`}
           >
             <Icon name="check" className="size-5" />
-            {paying ? t.paying : updating ? t.updating : t.pay}
+            {edit ? (paying ? t.savingChanges : updating ? t.updating : t.saveChanges) : paying ? t.paying : updating ? t.updating : t.pay}
           </button>
           </div>
         </Panel>
       </aside>
     </div>
+    </>
   );
 }

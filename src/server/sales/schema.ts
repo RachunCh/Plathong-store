@@ -34,6 +34,8 @@ const fulfillment = z.discriminatedUnion("type", [
 
 // What the register sends to ask for the prices of the cart (nothing is saved).
 export const quoteSchema = z.object({
+  // Set by the order editor: the order whose stock is put back when saving.
+  editSaleId: z.uuid().optional(),
   lines,
   customerId: z.uuid().nullable(),
   discount,
@@ -53,6 +55,15 @@ export const checkoutSchema = z.object({
     z.object({ method: z.literal("bank_transfer") }),
     z.object({ method: z.literal("cod") }),
   ]),
+});
+
+// What the order editor sends to save a change (the delivery and the customer stay as they are).
+export const editSchema = z.object({
+  saleId: z.uuid(),
+  lines: lines.min(1),
+  discount,
+  free: z.object({ reason: z.enum(FREE_REASONS), note: z.string().max(300) }).nullable().optional(),
+  fees: fees.default([]),
 });
 
 export type CheckoutRequest = z.infer<typeof checkoutSchema>;

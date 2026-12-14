@@ -22,6 +22,11 @@ const text = {
     shipping: "จัดส่ง (Shipping)",
     list: "รายการขาย (Sales)",
     cancel: "ยกเลิกรายการขาย (Cancel sale)",
+    edit: "แก้ไขสินค้า (Edit items)",
+    savedEdited: "บันทึกการแก้ไขแล้ว (Changes saved)",
+    historyTitle: "ประวัติการแก้ไข (Change history)",
+    historyRow: (n: number) => `ก่อนแก้ไขครั้งที่ ${n} (Before change ${n})`,
+    historyTotal: "ยอดเดิม (Total was)",
     cancelledOn: "ยกเลิกเมื่อ (Cancelled on)",
     by: "โดย (by)",
     reason: "เหตุผล (Reason)",
@@ -34,6 +39,11 @@ const text = {
     shipping: "配送 (Shipping)",
     list: "販売履歴 (Sales)",
     cancel: "販売を取り消す (Cancel sale)",
+    edit: "商品を変更 (Edit items)",
+    savedEdited: "変更を保存しました (Changes saved)",
+    historyTitle: "変更履歴 (Change history)",
+    historyRow: (n: number) => `第${n}回訂正の前 (Before change ${n})`,
+    historyTotal: "変更前の合計 (Total was)",
     cancelledOn: "取消日時 (Cancelled on)",
     by: "取消者 (by)",
     reason: "理由 (Reason)",
@@ -84,6 +94,9 @@ export default async function SalePage({
             ))}
           </div>
         ) : null}
+        {sale.delivery && sale.paymentMethod === "cod" && sale.status === "completed" && sale.deliveryStatus === "preparing" && hasPermission(user, "sale.edit") ? (
+          <Link href={`/sales/${sale.id}/edit`} className={buttonClasses("primary")}><Icon name="list" className="size-3.5" />{t.edit}</Link>
+        ) : null}
         {sale.delivery && sale.status === "completed" && hasPermission(user, "sale.create") ? (
           <Link href={`/sales/${sale.id}/shipping`} className={buttonClasses("warning")}><Icon name="truck" className="size-3.5" />{t.shipping}</Link>
         ) : null}
@@ -95,6 +108,21 @@ export default async function SalePage({
           <Link href="/pos" className={buttonClasses("ghost")}><Icon name="cart" className="size-3.5" />{t.register}</Link>
         ) : null}
       </div>
+      {(await searchParams).saved === "edited" ? (
+        <p role="status" className="mx-auto max-w-xl rounded-xl bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-800 print:hidden">{t.savedEdited}</p>
+      ) : null}
+      {sale.revisions.length > 0 ? (
+        <div className="mx-auto max-w-xl rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950 print:hidden" data-testid="revision-history">
+          <p className="font-semibold">{t.historyTitle}</p>
+          <ul className="mt-1 space-y-0.5">
+            {sale.revisions.map((row) => (
+              <li key={row.revision}>
+                {t.historyRow(row.revision + 1)} · {formatTokyoDateTime(row.editedAt)}{row.editedByName ? ` · ${row.editedByName}` : ""} · {t.historyTotal}: ¥{row.total.toLocaleString("ja-JP")}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {sale.cancellation ? (
         <div className="mx-auto max-w-xl rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900 print:hidden" data-testid="cancellation">
           <p>

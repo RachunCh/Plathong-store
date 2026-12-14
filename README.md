@@ -288,6 +288,18 @@ and a separate `sale.free` entry. The Sales report counts the order at ¥0 and t
 the cost of what was given away as a loss. Migration `0020` adds it and grants the permission to
 Admin and Staff.
 
+**Changing the items of a cash-on-delivery order** (`/sales/<id>/edit`, needs `sale.edit`: **Owner and Admin**
+by default). Only a completed, cash-on-delivery order that is still "Preparing" can be edited (never a pickup
+or bank-transfer order, and not once it has shipped, unless it is set back to Preparing). The editor is the
+register with the order's lines: add, remove, change quantities, mark lines free, change the discount and the
+delivery charges. The customer and the delivery details stay. **Every line is priced again at today's prices**.
+Saving works in one transaction: the version before is kept in `sale_revisions` (who, when, totals and lines, shown
+as "Change history" on the order page), the stock moves only by the difference, and the order keeps its receipt
+number with its revision counted up ("訂正済み" is printed on the receipt and delivery note). It is audited as
+`sale.edit`. The database allows it only for such an order, only when the edit code names that sale
+(`app.sale_edit`); every other change to a sale is still refused. Logic in `src/server/sales/edit.ts`
+(migration `0021`).
+
 **Cancelling a sale** (`/sales/<id>/cancel`, needs `sale.cancel`: **Owner, Admin and Staff** by default, so a
 cashier can fix a mistake; the permission is added by itself on the first start after a deploy): a button on
 the receipt page and on the register's "sale complete" screen. The **reason is required**. The sale is never

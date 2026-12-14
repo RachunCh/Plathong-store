@@ -8,8 +8,10 @@ import type { Lang } from "@/lib/language";
 import { getDeliveryDetails } from "@/server/customers/service";
 import { hasPermission } from "@/server/auth/session";
 import { type MessageCode, text } from "@/server/messages";
-import { type CheckoutError, checkout } from "./checkout";
+import { CHECKOUT_MESSAGES as MESSAGE } from "./error-messages";
+import { checkout } from "./checkout";
 import { type Quote, quoteSale } from "./quote";
+import { heldStock } from "./edit-load";
 import { checkoutSchema, quoteSchema } from "./schema";
 
 export type CheckoutResponse =
@@ -31,28 +33,6 @@ export type CheckoutResponse =
       productId?: string;
     };
 
-const MESSAGE: Record<CheckoutError, MessageCode> = {
-  empty_cart: "sale_empty_cart",
-  too_many_lines: "sale_too_many_lines",
-  invalid_quantity: "sale_invalid_quantity",
-  invalid_price: "sale_invalid_price",
-  sale_too_large: "sale_too_large",
-  invalid_discount: "sale_invalid_discount",
-  discount_too_large: "sale_discount_too_large",
-  product_not_found: "sale_product_missing",
-  product_inactive: "sale_product_inactive",
-  pack_not_found: "sale_pack_missing",
-  customer_not_found: "sale_customer_missing",
-  customer_inactive: "sale_customer_inactive",
-  whole_quantity_only: "sale_whole_quantity_only",
-  out_of_stock: "sale_out_of_stock",
-  cash_too_low: "sale_cash_too_low",
-  invalid_delivery: "sale_invalid_delivery",
-  invalid_fees: "sale_invalid_fees",
-  cod_requires_delivery: "sale_cod_requires_delivery",
-  free_reason_required: "sale_free_reason_required",
-  fee_tax_rate_missing: "sale_fee_tax_rate_missing",
-};
 
 export type QuoteResponse = { status: "ok"; quote: Quote } | { status: "error"; message: string };
 
@@ -62,7 +42,13 @@ export async function quoteCart(request: unknown): Promise<QuoteResponse> {
   if (denied) return { status: "error", message: denied.message };
   const parsed = quoteSchema.safeParse(request);
   if (!parsed.success) return { status: "error", message: text(user.preferredLanguage, "sale_invalid_request") };
-  return { status: "ok", quote: await quoteSale(parsed.data) };
+  // The order editor counts what the order itself holds as available (only for people who may edit it).
+  let giveBack: Map<string, number> | undefined;
+  if (parsed.data.editSaleId) {
+    if (!hasPermission(user, "sale.edit")) return { status: "error", message: text(user.preferredLanguage, "no_permission") };
+    giveBack = await heldStock(parsed.data.editSaleId);
+  }
+  return { status: "ok", quote: await quoteSale({ ...parsed.data, giveBack }) };
 }
 
 export type DeliveryPrefill = { name: string; phone: string; postalCode: string; address: string };

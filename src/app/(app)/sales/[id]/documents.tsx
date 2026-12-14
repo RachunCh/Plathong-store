@@ -74,6 +74,16 @@ function Payment({ sale }: { sale: ReceiptData }) {
   );
 }
 
+// "訂正済み" under the number of an order whose items were changed after it was made (cash on delivery).
+function RevisedNote({ sale }: { sale: ReceiptData }) {
+  if (sale.revision === 0 || !sale.revisedAt) return null;
+  return (
+    <p className="text-xs font-semibold" data-testid="revised-note">
+      訂正済み（第{sale.revision}回 {formatTokyoDateTime(sale.revisedAt)}）
+    </p>
+  );
+}
+
 function CancelledBanner() {
   return (
     <p role="status" className="rounded border-2 border-red-600 px-2 py-1 text-center text-sm font-bold text-red-700">
@@ -110,6 +120,7 @@ export function ReceiptView({ sale }: { sale: ReceiptData }) {
       <div className="text-xs">
         <p>No. <span className="font-mono" data-testid="receipt-no">{sale.receiptNumber}</span></p>
         <p>{formatTokyoDateTime(sale.createdAt)}</p>
+        <RevisedNote sale={sale} />
         {sale.customerName ? <p>お客様: {sale.customerName} 様</p> : null}
         {sale.delivery ? <p>配送: {CARRIER_NAMES[sale.delivery.carrier].ja}</p> : null}
       </div>
@@ -169,6 +180,7 @@ export function DeliveryNoteView({ sale }: { sale: ReceiptData }) {
         <div className="space-y-1 text-right text-sm">
           <p>No. <span className="font-mono" data-testid="receipt-no">{sale.receiptNumber}</span></p>
           <p>{formatTokyoDateTime(sale.createdAt)}</p>
+          <RevisedNote sale={sale} />
           <div className="pt-2">
             <StoreHeader store={sale.store} align="left" />
           </div>

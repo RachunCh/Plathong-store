@@ -83,7 +83,7 @@ export function receiptYear(now: Date): number {
 export const formatReceiptNumber = (year: number, number: number) =>
   `${year}-${String(number).padStart(6, "0")}`;
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 async function findByRequest(tx: Tx, requestId: string): Promise<CheckoutResult | null> {
   const [existing] = await tx
@@ -114,22 +114,41 @@ async function findByRequest(tx: Tx, requestId: string): Promise<CheckoutResult 
     : null;
 }
 
-// Makes a sale in one transaction: every price is looked up here, the products are locked
-// and their stock checked, the stock is taken off, and the sale, its lines, its tax lines
-// and the stock history are saved together. If anything is wrong nothing at all is saved.
-export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
+// What the register (or the order editor) sends, checked before anything is read or locked.
+export type PrepareInput = {
+  lines: LineRequest[];
+  free?: FreeReason | null;
+  fees?: { code: FeeCode; amount: number }[];
+  fulfillment?: CheckoutInput["fulfillment"];
+  paymentMethod: "cash" | "bank_transfer" | "cod";
+};
+
+export type Prepared = {
+  wanted: Map<string, { key: string; productId: string; packId: string | null; free: boolean; milli: number; valid: boolean; quantity: number }>;
+  productIds: string[];
+  packIds: string[];
+  fees: { code: FeeCode; amount: number }[];
+  delivery: { recipient: Recipient; carrier: Carrier } | null;
+  anyFree: boolean;
+  freeNote: string;
+};
+
+type Refusal = { ok: false; result: CheckoutResult };
+const refuse = (error: CheckoutError, extra: { shortages?: Shortage[]; productId?: string } = {}): Refusal => ({ ok: false, result: fail(error, extra) });
+
+export function prepareRequest(input: PrepareInput): Refusal | { ok: true; prepared: Prepared } {
   // The same product (and pack) on two lines is one line. Each quantity is checked as typed (before
   // adding), so a value with too many decimals can't be quietly rounded into a valid one.
   const merged = mergeLines(input.lines);
-  for (const line of merged) if (!line.valid) return fail("invalid_quantity", { productId: line.productId });
+  for (const line of merged) if (!line.valid) return refuse("invalid_quantity", { productId: line.productId });
   const wanted = new Map(merged.map((line) => [line.key, { ...line, quantity: line.milli / 1000 }]));
-  if (wanted.size === 0) return fail("empty_cart");
-  if (wanted.size > MAX_LINES) return fail("too_many_lines");
+  if (wanted.size === 0) return refuse("empty_cart");
+  if (wanted.size > MAX_LINES) return refuse("too_many_lines");
   // Free lines need a reason (gift, for the manufacturer, or other with a note).
   const anyFree = merged.some((line) => line.free);
   const freeNote = input.free?.note.trim() ?? "";
   if (anyFree && (!input.free || !FREE_REASONS.includes(input.free.reason) || (input.free.reason === "other" && freeNote === ""))) {
-    return fail("free_reason_required");
+    return refuse("free_reason_required");
   }
   const productIds = [...new Set(merged.map((line) => line.productId))];
   const packIds = [...new Set(merged.flatMap((line) => (line.packId ? [line.packId] : [])))];
@@ -139,11 +158,11 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
   let delivery: { recipient: Recipient; carrier: Carrier } | null = null;
   if (input.fulfillment?.type === "delivery") {
     const recipient = cleanRecipient(input.fulfillment.recipient);
-    if (!recipient || !CARRIERS.includes(input.fulfillment.carrier)) return fail("invalid_delivery");
+    if (!recipient || !CARRIERS.includes(input.fulfillment.carrier)) return refuse("invalid_delivery");
     delivery = { recipient, carrier: input.fulfillment.carrier };
   } else {
-    if (fees.length > 0) return fail("invalid_fees");
-    if (input.payment.method === "cod") return fail("cod_requires_delivery");
+    if (fees.length > 0) return refuse("invalid_fees");
+    if (input.paymentMethod === "cod") return refuse("cod_requires_delivery");
   }
   const feeCodes = new Set<FeeCode>();
   for (const fee of fees) {
@@ -154,103 +173,197 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
       fee.amount < 1 ||
       fee.amount > MAX_SUBTOTAL ||
       // The cash-on-delivery fee only makes sense when paying that way.
-      (fee.code === "cod" && input.payment.method !== "cod")
+      (fee.code === "cod" && input.paymentMethod !== "cod")
     ) {
-      return fail("invalid_fees");
+      return refuse("invalid_fees");
     }
     feeCodes.add(fee.code);
   }
-  if (wanted.size + fees.length > MAX_LINES) return fail("too_many_lines");
+  if (wanted.size + fees.length > MAX_LINES) return refuse("too_many_lines");
+  return { ok: true, prepared: { wanted, productIds, packIds, fees, delivery, anyFree, freeNote } };
+}
+
+// Looks up every price and checks everything in the transaction: the products are locked, the
+// customer's group prices are used, the stock is checked (`giveBack` is stock that is being put back
+// by the same transaction, as when an order is edited) and the sale is worked out.
+export async function priceSale(
+  tx: Tx,
+  prepared: Prepared,
+  options: { customerId: string | null; discount: Discount; giveBack?: Map<string, number>; afterLock?: () => Promise<CheckoutResult | null> },
+) {
+  const { wanted, productIds, packIds, fees, anyFree, freeNote } = prepared;
+  const input = { customerId: options.customerId, discount: options.discount };
+// Locked in a fixed order, so two cashiers selling the same things can't wait on each
+// other crosswise. Until this transaction ends, nobody else can sell or change these.
+const byId = await loadProducts(tx, productIds, true);
+const packs = await loadPacks(tx, packIds);
+
+// Checked after the lock, so a second copy of a request arriving at the same moment waits for the
+// first and then finds it.
+const early = options.afterLock ? await options.afterLock() : null;
+if (early) return { ok: false as const, result: early };
+
+  for (const line of wanted.values()) {
+    const product = byId.get(line.productId);
+    if (!product) return refuse("product_not_found", { productId: line.productId });
+    if (!product.isActive) return refuse("product_inactive", { productId: line.productId });
+    // A pack that was removed since the register loaded it, or that belongs to another product.
+    if (line.packId && packs.get(line.packId)?.productId !== line.productId) return refuse("pack_not_found", { productId: line.productId });
+  }
+
+  // A customer brings their group's special prices.
+  let customer: SaleCustomer | null = null;
+  if (input.customerId) {
+    const row = await loadCustomer(tx, input.customerId);
+    if (!row) return refuse("customer_not_found");
+    if (!row.isActive) return refuse("customer_inactive");
+    customer = row;
+  }
+  const groupPrices = customer ? await loadGroupPrices(tx, customer.groupId, productIds) : new Map<string, number>();
+  const packGroupPrices = customer ? await loadPackGroupPrices(tx, customer.groupId, packIds) : new Map<string, number>();
+
+  // Quantities, and then the stock: nothing can be sold that isn't on the shelf. A pack takes its
+  // contents out of the product's stock, and a product's loose units and packs share that stock.
+  const usedMilli = new Map<string, number>();
+  for (const line of wanted.values()) {
+    const product = byId.get(line.productId)!;
+    const pack = line.packId ? packs.get(line.packId)! : null;
+    // Packs are counted whole, and so are all products not sold by weight.
+    if ((pack || !product.soldByWeight) && !Number.isInteger(line.quantity)) {
+      return refuse("whole_quantity_only", { productId: line.productId });
+    }
+    usedMilli.set(line.productId, (usedMilli.get(line.productId) ?? 0) + stockMilli(line, pack));
+  }
+  const shortages: Shortage[] = [];
+  for (const [productId, milli] of usedMilli) {
+    const product = byId.get(productId)!;
+    const available = roundQuantity(product.stock + (options.giveBack?.get(productId) ?? 0));
+    if (milli / 1000 > available) {
+      shortages.push({ productId, sku: product.sku, requested: milli / 1000, available });
+    }
+  }
+  if (shortages.length > 0) return refuse("out_of_stock", { shortages });
+
+  const lines = [...wanted.values()].map((wantedLine) => {
+    const product = byId.get(wantedLine.productId)!;
+    const pack: SalePack | null = wantedLine.packId ? packs.get(wantedLine.packId)! : null;
+    const special = pack ? packGroupPrices.get(pack.id) : groupPrices.get(product.id);
+    const standard = pack ? pack.price : product.standardPrice;
+    return {
+      product,
+      pack,
+      quantity: wantedLine.quantity,
+      free: wantedLine.free,
+      unitPrice: wantedLine.free ? 0 : (special ?? standard),
+      priceSource: wantedLine.free ? ("free" as const) : special === undefined ? ("standard" as const) : ("group" as const),
+    };
+  });
+
+  // Delivery charges are taxed at the standard rate, together with the products.
+  const feeRate = fees.length > 0 ? await loadFeeRate(tx) : null;
+  if (fees.length > 0 && !feeRate) return refuse("fee_tax_rate_missing");
+
+  const calculation = calculateSale(
+    [
+      ...lines.map((line) => ({
+        taxRateId: line.product.taxRateId,
+        ratePercentage: line.product.ratePercentage,
+        unitPrice: line.unitPrice,
+        quantity: line.quantity,
+        free: line.free,
+      })),
+      ...fees.map((fee) => ({
+        taxRateId: feeRate!.id,
+        ratePercentage: feeRate!.ratePercentage,
+        unitPrice: fee.amount,
+        quantity: 1,
+      })),
+    ],
+    input.discount,
+  );
+  if (!calculation.ok) return refuse(calculation.error);
+  return { ok: true as const, byId, customer, usedMilli, lines, feeRate, calculation, anyFree, freeNote };
+}
+
+// Writes the lines, the delivery charges and the tax lines of a sale (used when it is made and when an
+// order's items are edited, so the two can never differ).
+export async function writeSaleLines(
+  tx: Tx,
+  saleId: string,
+  priced: Pick<Awaited<ReturnType<typeof priceSale>> & { ok: true }, "lines" | "feeRate" | "calculation"> & { fees: { code: FeeCode; amount: number }[] },
+): Promise<void> {
+  const { lines, fees, feeRate, calculation } = priced;
+  await tx.insert(saleItems).values(
+    lines.map((line, index) => ({
+      saleId: saleId,
+      productId: line.product.id,
+      sku: line.product.sku,
+      nameTh: line.product.nameTh,
+      nameJa: line.product.nameJa,
+      quantity: line.quantity,
+      packId: line.pack?.id ?? null,
+      packNameTh: line.pack?.nameTh ?? null,
+      packNameJa: line.pack?.nameJa ?? null,
+      packContents: line.pack?.contents ?? null,
+      packInKg: line.pack ? line.product.soldByWeight : null,
+      // A pack is counted in packs, never weighed, even when the product is sold by weight.
+      soldByWeight: line.pack ? false : line.product.soldByWeight,
+      // The cost is per unit (or kg); a pack costs that times what is in it.
+      unitCost: line.product.costPrice === null ? null : line.pack ? Math.round(line.product.costPrice * line.pack.contents) : line.product.costPrice,
+      unitPrice: line.unitPrice,
+      priceSource: line.priceSource,
+      lineTotal: calculation.lineTotals[index],
+      taxRateId: line.product.taxRateId,
+      taxRatePercentage: line.product.ratePercentage,
+      position: index + 1,
+    })),
+  );
+  if (fees.length > 0) {
+    await tx.insert(saleFees).values(
+      fees.map((fee, index) => ({
+        saleId: saleId,
+        code: fee.code,
+        nameTh: FEE_NAMES[fee.code].th,
+        nameJa: FEE_NAMES[fee.code].ja,
+        amount: fee.amount,
+        taxRateId: feeRate!.id,
+        taxRatePercentage: feeRate!.ratePercentage,
+        position: index + 1,
+      })),
+    );
+  }
+  // A sale that is entirely free has no tax lines.
+  if (calculation.taxLines.length > 0) {
+    await tx.insert(saleTaxLines).values(
+      calculation.taxLines.map((taxLine) => ({
+        saleId: saleId,
+        taxRateId: taxLine.taxRateId,
+        taxRatePercentage: String(taxLine.ratePercentage),
+        taxableIncl: taxLine.taxableIncl,
+        taxAmount: taxLine.taxAmount,
+      })),
+    );
+  }
+}
+
+// Makes a sale in one transaction: every price is looked up here, the products are locked
+// and their stock checked, the stock is taken off, and the sale, its lines, its tax lines
+// and the stock history are saved together. If anything is wrong nothing at all is saved.
+export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
+  const checked = prepareRequest({ lines: input.lines, free: input.free, fees: input.fees, fulfillment: input.fulfillment, paymentMethod: input.payment.method });
+  if (!checked.ok) return checked.result;
+  const { prepared } = checked;
+  const { delivery, fees, anyFree, freeNote } = prepared;
 
   return db.transaction(async (tx): Promise<CheckoutResult> => {
-    // Locked in a fixed order, so two cashiers selling the same things can't wait on each
-    // other crosswise. Until this transaction ends, nobody else can sell or change these.
-    const byId = await loadProducts(tx, productIds, true);
-    const packs = await loadPacks(tx, packIds);
-
-    // Sent again after it was already paid (checked after the lock, so a second copy
-    // arriving at the same moment waits for the first and then finds it).
-    const repeat = await findByRequest(tx, input.requestId);
-    if (repeat) return repeat;
-
-    for (const line of wanted.values()) {
-      const product = byId.get(line.productId);
-      if (!product) return fail("product_not_found", { productId: line.productId });
-      if (!product.isActive) return fail("product_inactive", { productId: line.productId });
-      // A pack that was removed since the register loaded it, or that belongs to another product.
-      if (line.packId && packs.get(line.packId)?.productId !== line.productId) return fail("pack_not_found", { productId: line.productId });
-    }
-
-    // A customer brings their group's special prices.
-    let customer: SaleCustomer | null = null;
-    if (input.customerId) {
-      const row = await loadCustomer(tx, input.customerId);
-      if (!row) return fail("customer_not_found");
-      if (!row.isActive) return fail("customer_inactive");
-      customer = row;
-    }
-    const groupPrices = customer ? await loadGroupPrices(tx, customer.groupId, productIds) : new Map<string, number>();
-    const packGroupPrices = customer ? await loadPackGroupPrices(tx, customer.groupId, packIds) : new Map<string, number>();
-
-    // Quantities, and then the stock: nothing can be sold that isn't on the shelf. A pack takes its
-    // contents out of the product's stock, and a product's loose units and packs share that stock.
-    const usedMilli = new Map<string, number>();
-    for (const line of wanted.values()) {
-      const product = byId.get(line.productId)!;
-      const pack = line.packId ? packs.get(line.packId)! : null;
-      // Packs are counted whole, and so are all products not sold by weight.
-      if ((pack || !product.soldByWeight) && !Number.isInteger(line.quantity)) {
-        return fail("whole_quantity_only", { productId: line.productId });
-      }
-      usedMilli.set(line.productId, (usedMilli.get(line.productId) ?? 0) + stockMilli(line, pack));
-    }
-    const shortages: Shortage[] = [];
-    for (const [productId, milli] of usedMilli) {
-      const product = byId.get(productId)!;
-      if (milli / 1000 > product.stock) {
-        shortages.push({ productId, sku: product.sku, requested: milli / 1000, available: product.stock });
-      }
-    }
-    if (shortages.length > 0) return fail("out_of_stock", { shortages });
-
-    const lines = [...wanted.values()].map((wantedLine) => {
-      const product = byId.get(wantedLine.productId)!;
-      const pack: SalePack | null = wantedLine.packId ? packs.get(wantedLine.packId)! : null;
-      const special = pack ? packGroupPrices.get(pack.id) : groupPrices.get(product.id);
-      const standard = pack ? pack.price : product.standardPrice;
-      return {
-        product,
-        pack,
-        quantity: wantedLine.quantity,
-        free: wantedLine.free,
-        unitPrice: wantedLine.free ? 0 : (special ?? standard),
-        priceSource: wantedLine.free ? ("free" as const) : special === undefined ? ("standard" as const) : ("group" as const),
-      };
+    const priced = await priceSale(tx, prepared, {
+      customerId: input.customerId,
+      discount: input.discount,
+      // Sent again after it was already paid: nothing new is made.
+      afterLock: () => findByRequest(tx, input.requestId),
     });
-
-    // Delivery charges are taxed at the standard rate, together with the products.
-    const feeRate = fees.length > 0 ? await loadFeeRate(tx) : null;
-    if (fees.length > 0 && !feeRate) return fail("fee_tax_rate_missing");
-
-    const calculation = calculateSale(
-      [
-        ...lines.map((line) => ({
-          taxRateId: line.product.taxRateId,
-          ratePercentage: line.product.ratePercentage,
-          unitPrice: line.unitPrice,
-          quantity: line.quantity,
-          free: line.free,
-        })),
-        ...fees.map((fee) => ({
-          taxRateId: feeRate!.id,
-          ratePercentage: feeRate!.ratePercentage,
-          unitPrice: fee.amount,
-          quantity: 1,
-        })),
-      ],
-      input.discount,
-    );
-    if (!calculation.ok) return fail(calculation.error);
+    if (!priced.ok) return priced.result;
+    const { byId, customer, usedMilli, lines, feeRate, calculation } = priced;
 
     let cashReceived: number | null = null;
     let changeGiven: number | null = null;
@@ -301,57 +414,7 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
       })
       .returning({ id: sales.id });
 
-    await tx.insert(saleItems).values(
-      lines.map((line, index) => ({
-        saleId: sale.id,
-        productId: line.product.id,
-        sku: line.product.sku,
-        nameTh: line.product.nameTh,
-        nameJa: line.product.nameJa,
-        quantity: line.quantity,
-        packId: line.pack?.id ?? null,
-        packNameTh: line.pack?.nameTh ?? null,
-        packNameJa: line.pack?.nameJa ?? null,
-        packContents: line.pack?.contents ?? null,
-        packInKg: line.pack ? line.product.soldByWeight : null,
-        // A pack is counted in packs, never weighed, even when the product is sold by weight.
-        soldByWeight: line.pack ? false : line.product.soldByWeight,
-        // The cost is per unit (or kg); a pack costs that times what is in it.
-        unitCost: line.product.costPrice === null ? null : line.pack ? Math.round(line.product.costPrice * line.pack.contents) : line.product.costPrice,
-        unitPrice: line.unitPrice,
-        priceSource: line.priceSource,
-        lineTotal: calculation.lineTotals[index],
-        taxRateId: line.product.taxRateId,
-        taxRatePercentage: line.product.ratePercentage,
-        position: index + 1,
-      })),
-    );
-    if (fees.length > 0) {
-      await tx.insert(saleFees).values(
-        fees.map((fee, index) => ({
-          saleId: sale.id,
-          code: fee.code,
-          nameTh: FEE_NAMES[fee.code].th,
-          nameJa: FEE_NAMES[fee.code].ja,
-          amount: fee.amount,
-          taxRateId: feeRate!.id,
-          taxRatePercentage: feeRate!.ratePercentage,
-          position: index + 1,
-        })),
-      );
-    }
-    // A sale that is entirely free has no tax lines.
-    if (calculation.taxLines.length > 0) {
-      await tx.insert(saleTaxLines).values(
-        calculation.taxLines.map((taxLine) => ({
-          saleId: sale.id,
-          taxRateId: taxLine.taxRateId,
-          taxRatePercentage: String(taxLine.ratePercentage),
-          taxableIncl: taxLine.taxableIncl,
-          taxAmount: taxLine.taxAmount,
-        })),
-      );
-    }
+    await writeSaleLines(tx, sale.id, { lines, fees, feeRate, calculation });
 
     // One stock movement per product, whatever mix of loose units and packs was sold.
     for (const [productId, milli] of usedMilli) {

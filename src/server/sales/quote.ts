@@ -60,6 +60,9 @@ export type QuoteInput = {
   customerId: string | null;
   discount: Discount;
   fees?: { code: FeeCode; amount: number }[];
+  // Stock the order being edited holds (product id -> units): it is put back when saving, so it counts
+  // as available here.
+  giveBack?: Map<string, number>;
 };
 
 // What the register shows for the cart: every price, the tax and the total, worked out
@@ -119,7 +122,7 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
     else if (line.packId && pack?.productId !== productId) problem = "pack_not_found";
     else if (!line.valid || quantity <= 0) problem = "invalid_quantity";
     else if ((pack || !product.soldByWeight) && !Number.isInteger(quantity)) problem = "whole_quantity_only";
-    else if ((usedMilli.get(productId) ?? 0) / 1000 > product.stock) problem = "out_of_stock";
+    else if ((usedMilli.get(productId) ?? 0) / 1000 > product.stock + (input.giveBack?.get(productId) ?? 0)) problem = "out_of_stock";
     return {
       productId,
       ...packFields,
@@ -133,7 +136,7 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
       priceSource: line.free ? "free" : special === undefined ? "standard" : "group",
       lineTotal: null,
       ratePercentage: Number(product.ratePercentage),
-      stock: product.stock,
+      stock: product.stock + (input.giveBack?.get(productId) ?? 0),
       soldByWeight: pack ? false : product.soldByWeight,
       problem,
     };
