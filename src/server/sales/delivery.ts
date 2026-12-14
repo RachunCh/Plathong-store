@@ -25,6 +25,7 @@ export const FEE_NAMES: Record<FeeCode, { th: string; ja: string; en: string }> 
 
 export const FEE_TAX_RATE = 10;
 
+// The phone is optional (some cash-on-delivery customers have none): empty means "no phone".
 export type Recipient = { name: string; phone: string; postalCode: string; address: string };
 
 export type RecipientField = "name" | "phone" | "postalCode" | "address";
@@ -34,7 +35,8 @@ export function recipientProblems(input: Recipient): RecipientField[] {
   const problems: RecipientField[] = [];
   const name = input.name.trim();
   if (name.length < 1 || name.length > 100) problems.push("name");
-  if (!/^\+?\d{8,15}$/.test(normalizePhone(input.phone))) problems.push("phone");
+  const phone = normalizePhone(input.phone);
+  if (phone !== "" && !/^\+?\d{8,15}$/.test(phone)) problems.push("phone");
   if (!normalizePostalCode(input.postalCode)) problems.push("postalCode");
   const address = input.address.trim();
   if (address.length < 1 || address.length > 300) problems.push("address");
@@ -49,7 +51,7 @@ export function cleanRecipient(input: Recipient): Recipient | null {
   const postalCode = normalizePostalCode(input.postalCode);
   const address = input.address.trim();
   if (name.length < 1 || name.length > 100) return null;
-  if (!/^\+?\d{8,15}$/.test(phone)) return null;
+  if (phone !== "" && !/^\+?\d{8,15}$/.test(phone)) return null;
   if (!postalCode) return null;
   if (address.length < 1 || address.length > 300) return null;
   return { name, phone, postalCode, address };

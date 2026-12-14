@@ -431,7 +431,7 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
         changeGiven,
         fulfillment: delivery ? "delivery" : "pickup",
         deliveryName: delivery?.recipient.name ?? null,
-        deliveryPhone: delivery?.recipient.phone ?? null,
+        deliveryPhone: delivery?.recipient.phone || null,
         deliveryPostalCode: delivery?.recipient.postalCode ?? null,
         deliveryAddress: delivery?.recipient.address ?? null,
         carrier: delivery?.carrier ?? null,

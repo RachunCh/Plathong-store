@@ -175,7 +175,7 @@ export function DeliveryNoteView({ sale }: { sale: ReceiptData }) {
           <p className="text-lg font-bold">{delivery.name} 様</p>
           <p className="text-sm">〒{delivery.postalCode}</p>
           <p className="text-sm">{delivery.address}</p>
-          <p className="text-sm">TEL {delivery.phone}</p>
+          {delivery.phone ? <p className="text-sm">TEL {delivery.phone}</p> : null}
         </div>
         <div className="space-y-1 text-right text-sm">
           <p>No. <span className="font-mono" data-testid="receipt-no">{sale.receiptNumber}</span></p>

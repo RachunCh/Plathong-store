@@ -501,6 +501,28 @@ async function fillRecipient(page: Page, values: { name?: string; phone?: string
 }
 
 test.describe("home delivery", () => {
+  test("the recipient's phone is optional: a cash-on-delivery order without one can be paid, edited, and prints no TEL line", async ({ page }) => {
+    await addProduct({ sku: "FOOD", price: 540, stock: 10, taxPercentage: 8 });
+    await loginAs(page, "admin");
+    await openPos(page);
+    await scan(page, "FOOD");
+    await deliveryRadio(page).click();
+    await page.getByRole("radio", { name: /Cash on delivery/ }).click();
+    await fillRecipient(page, { phone: "" });
+    await expect(page.getByTestId("pay-blockers")).toHaveCount(0);
+    await pay(page).click();
+    await expect(page.getByTestId("receipt-number")).toBeVisible();
+    expect(await sql("select delivery_name, delivery_phone from sales")).toEqual([{ delivery_name: "IIDA YUPAWAN", delivery_phone: null }]);
+
+    const [sale] = await sql<{ id: string }>("select id from sales");
+    await page.goto(`/sales/${sale.id}?view=note`);
+    await expect(page.getByTestId("recipient")).toContainText("IIDA YUPAWAN");
+    await expect(page.getByTestId("recipient")).not.toContainText("TEL");
+    // The order can still be edited.
+    await page.goto(`/sales/${sale.id}/edit`);
+    await expect(page.getByTestId("edit-banner")).toBeVisible();
+  });
+
   test("pickup is the default; a delivery needs the recipient before it can be paid, then saves address, carrier and charges", async ({ page }) => {
     await addProduct({ sku: "FOOD", price: 540, stock: 10, taxPercentage: 8 });
     await loginAs(page, "staff");
@@ -513,7 +535,7 @@ test.describe("home delivery", () => {
     await deliveryRadio(page).click();
     await page.getByRole("radio", { name: /Bank transfer/ }).click();
     await expect(page.getByTestId("delivery-form")).toBeVisible();
-    await expect(page.getByText(/Fill in name, phone/)).toBeVisible();
+    await expect(page.getByText(/Fill in name, a 7-digit postal code/)).toBeVisible();
     await expect(pay(page)).toBeDisabled();
 
     await fillRecipient(page);
@@ -706,12 +728,11 @@ test.describe("why the Pay button is off", () => {
     await expect(pay(page)).toBeDisabled();
     await expect(blockers(page)).toContainText("Can't pay yet");
     await expect(blockers(page)).toContainText("The recipient is incomplete");
-    for (const missing of ["name", "phone", "7-digit postal code", "address"]) await expect(blockers(page)).toContainText(missing);
+    for (const missing of ["name", "7-digit postal code", "address"]) await expect(blockers(page)).toContainText(missing);
+    await expect(blockers(page)).not.toContainText("(phone)"); // the phone is optional
 
     await field(page, /Recipient name/).fill("IIDA YUPAWAN");
     await expect(blockers(page)).not.toContainText("(name)");
-    await expect(blockers(page)).toContainText("phone");
-    await field(page, /Recipient phone/).fill("0436-23-1542");
     await field(page, /Postal code/).fill("2900051");
     await expect(blockers(page)).toContainText("address");
     await expect(blockers(page)).not.toContainText("postal code");

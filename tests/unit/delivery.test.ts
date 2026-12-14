@@ -19,10 +19,14 @@ describe("cleanRecipient", () => {
     expect(cleanRecipient({ ...valid, phone: "+66 81 234 5678" })?.phone).toBe("+66812345678");
   });
 
+  it("the phone is optional: none is fine, a wrong one is not", () => {
+    expect(cleanRecipient({ ...valid, phone: "" })).toMatchObject({ phone: "" });
+    expect(cleanRecipient({ ...valid, phone: "  -  " })).toMatchObject({ phone: "" });
+  });
+
   it.each([
     ["no name", { name: "   " }],
     ["a name over 100 characters", { name: "x".repeat(101) }],
-    ["no phone", { phone: "" }],
     ["a phone with letters", { phone: "12ab5678" }],
     ["a too short phone", { phone: "1234567" }],
     ["a postal code with 6 digits", { postalCode: "290005" }],
@@ -40,7 +44,8 @@ describe("recipientProblems", () => {
 
   it("names every missing or malformed detail, and nothing when all is well", () => {
     expect(recipientProblems(good)).toEqual([]);
-    expect(recipientProblems({ name: "", phone: "", postalCode: "", address: "" })).toEqual(["name", "phone", "postalCode", "address"]);
+    expect(recipientProblems({ name: "", phone: "", postalCode: "", address: "" })).toEqual(["name", "postalCode", "address"]);
+    expect(recipientProblems({ ...good, phone: "" })).toEqual([]); // the phone is optional
     expect(recipientProblems({ ...good, phone: "12" })).toEqual(["phone"]);
     expect(recipientProblems({ ...good, postalCode: "290-005" })).toEqual(["postalCode"]);
     expect(recipientProblems({ ...good, name: "   ", address: " " })).toEqual(["name", "address"]);

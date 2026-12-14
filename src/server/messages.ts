@@ -457,9 +457,9 @@ export const MESSAGES = {
     en: "The cash received is less than the total",
   },
   sale_invalid_delivery: {
-    th: "กรุณากรอกข้อมูลจัดส่งให้ครบ: ชื่อผู้รับ เบอร์โทร รหัสไปรษณีย์ (เช่น 290-0051) และที่อยู่ และเลือกบริษัทขนส่ง",
-    ja: "配送先を入力してください：受取人名、電話番号、郵便番号（例：290-0051）、住所、配送業者",
-    en: "Fill in the delivery details: recipient name, phone, postal code (e.g. 290-0051), address and carrier",
+    th: "กรุณากรอกข้อมูลจัดส่งให้ครบ: ชื่อผู้รับ รหัสไปรษณีย์ (เช่น 290-0051) และที่อยู่ และเลือกบริษัทขนส่ง (เบอร์โทรไม่บังคับ แต่ถ้ากรอกต้องถูกต้อง)",
+    ja: "配送先を入力してください：受取人名、郵便番号（例：290-0051）、住所、配送業者（電話番号は任意ですが、入力する場合は正しい形式で）",
+    en: "Fill in the delivery details: recipient name, postal code (e.g. 290-0051), address and carrier (the phone is optional, but must be valid if given)",
   },
   sale_invalid_fees: {
     th: "ค่าบริการจัดส่งไม่ถูกต้อง (ใช้ได้เฉพาะการจัดส่ง ค่าบริการเก็บเงินปลายทางใช้ได้เฉพาะแบบชำระเงินปลายทาง)",

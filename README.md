@@ -238,7 +238,7 @@ refuses anything beyond the stock and saves the sale, its lines, tax lines, the 
 history and the audit entry in one transaction: any problem saves nothing. Each attempt
 carries a request id, so paying twice by accident makes one sale. Receipt numbers are
 `2026-000123`, restarting each year in Japan time. Each sale is **store pickup** or **home delivery** (migration 0014): a delivery asks for the
-recipient's name, phone, postal code (`290-0051`) and address, and a carrier (Yamato,
+recipient's name, postal code (`290-0051`) and address (the phone is optional: some cash-on-delivery customers have none; if given it must be valid and is kept as empty/null otherwise), and a carrier (Yamato,
 Sagawa, Japan Post, other); the address can be saved on the customer and fills the form.
 Delivery charges (shipping, cool delivery, cash-on-delivery fee) are typed in at the register
 as tax-included amounts at 10% and are part of the per-rate tax. A delivery can be paid by
@@ -247,7 +247,7 @@ counter). Stock is deducted when the order is made. The tracking number and stat
 filled in later (the database allows exactly those changes on a delivery).
 
 When the Pay button is off, a yellow box right above it lists why (empty cart, a weight not typed, the
-recipient's missing name / phone / postal code / address for a delivery or cash on delivery, a bad discount
+recipient's missing name / postal code / address for a delivery or cash on delivery, a bad discount
 or charge, not enough cash), so the register never just looks broken.
 
 **Products sold by weight** (fresh vegetables, meat). On the product form (Products → Add / Edit) the

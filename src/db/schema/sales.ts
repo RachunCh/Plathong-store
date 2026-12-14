@@ -113,7 +113,9 @@ export const sales = pgTable(
       sql`(${table.fulfillment} = 'pickup' and ${table.deliveryName} is null and ${table.deliveryPhone} is null and ${table.deliveryPostalCode} is null
             and ${table.deliveryAddress} is null and ${table.carrier} is null and ${table.trackingNumber} is null and ${table.deliveryStatus} is null
             and ${table.shippedAt} is null and ${table.deliveredAt} is null)
-        or (${table.fulfillment} = 'delivery' and length(trim(coalesce(${table.deliveryName}, ''))) > 0 and length(trim(coalesce(${table.deliveryPhone}, ''))) > 0
+        or (${table.fulfillment} = 'delivery' and length(trim(coalesce(${table.deliveryName}, ''))) > 0
+            -- the phone is optional (null), but never an empty string
+            and (${table.deliveryPhone} is null or length(trim(${table.deliveryPhone})) > 0)
             and ${table.deliveryPostalCode} ~ '^[0-9]{3}-[0-9]{4}$' and length(trim(coalesce(${table.deliveryAddress}, ''))) > 0
             and ${table.carrier} is not null and ${table.deliveryStatus} is not null)`,
     ),

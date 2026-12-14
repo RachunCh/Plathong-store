@@ -122,7 +122,6 @@ describe("what is refused", () => {
 
   it.each([
     ["no recipient name", { name: " " }],
-    ["no phone", { phone: "" }],
     ["a bad phone", { phone: "abc" }],
     ["a bad postal code", { postalCode: "123" }],
     ["no address", { address: "" }],
@@ -131,6 +130,12 @@ describe("what is refused", () => {
     expect(await send([[id, 1]], { fulfillment: delivery("yamato", patch) })).toEqual({ ok: false, error: "invalid_delivery" });
     expect(await stockOf(id)).toBe(5);
     expect(await count("sales")).toBe(0);
+  });
+
+  it("a delivery without a phone number is fine: the phone is saved as empty (null)", async () => {
+    const id = await addProduct({ price: 500, stock: 5 });
+    expect(await send([[id, 1]], { fulfillment: delivery("yamato", { phone: "" }), fees: [{ code: "cod", amount: 330 }], payment: { method: "cod" } })).toMatchObject({ ok: true });
+    expect(await rows("select delivery_name, delivery_phone from sales")).toEqual([{ delivery_name: "IIDA YUPAWAN", delivery_phone: null }]);
   });
 
   it("an unknown carrier", async () => {

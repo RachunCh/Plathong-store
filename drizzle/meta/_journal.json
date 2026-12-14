@@ -155,6 +155,13 @@
       "when": 1797225025247,
       "tag": "0021_sale_edit",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797232108247,
+      "tag": "0022_delivery_phone_optional",
+      "breakpoints": true
     }
   ]
 }
