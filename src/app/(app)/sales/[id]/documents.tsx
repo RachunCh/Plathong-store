@@ -30,6 +30,8 @@ type Money = (value: number) => string;
 
 // Amounts without the ¥ sign, as the A4 delivery note prints them.
 const plainAmount: Money = (value) => value.toLocaleString("ja-JP");
+// The delivery note puts 円 after the figures of its total and summary; the lines stay plain numbers.
+const yenAfter: Money = (value) => `${value.toLocaleString("ja-JP")}円`;
 
 function Totals({ sale, money = yen }: { sale: ReceiptData; money?: Money }) {
   const summary = taxSummary(sale.taxLines);
@@ -213,7 +215,7 @@ export function DeliveryNoteView({ sale }: { sale: ReceiptData }) {
 
       <div className="flex items-baseline justify-between rounded border border-slate-400 px-4 py-2">
         <span className="text-sm">{sale.paymentMethod === "cod" ? "代引きご請求金額 (税込)" : "合計金額 (税込)"}</span>
-        <span className="text-2xl font-bold tabular-nums" data-testid="note-total">{plainAmount(sale.total)}</span>
+        <span className="text-2xl font-bold tabular-nums" data-testid="note-total">{yenAfter(sale.total)}</span>
       </div>
 
       <table className="w-full border-collapse text-sm" data-testid="note-lines">
@@ -255,8 +257,8 @@ export function DeliveryNoteView({ sale }: { sale: ReceiptData }) {
       </table>
 
       <div className="ml-auto w-72 space-y-3">
-        <Totals sale={sale} money={plainAmount} />
-        <Payment sale={sale} money={plainAmount} />
+        <Totals sale={sale} money={yenAfter} />
+        <Payment sale={sale} money={yenAfter} />
         <FreeNote sale={sale} />
       </div>
 
