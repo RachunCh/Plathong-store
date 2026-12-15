@@ -96,6 +96,19 @@ describe("finding a set at the register", () => {
     expect(await suggestSets("   ")).toEqual([]);
   });
 
+  it("lists every switched-on set when the word set is typed (set, เซ็ต, เซ็ท, セット), also by its first letters", async () => {
+    const noodles = await addProduct({ sku: "NOOD", stock: 10 });
+    await addSet({ nameTh: "ชุดซุป", nameJa: "スープ", items: [{ productId: noodles, price: 250 }] });
+    await addSet({ nameTh: "ชุดข้าว", nameJa: "ご飯", items: [{ productId: noodles, price: 100 }] });
+    await addSet({ nameTh: "ชุดปิด", nameJa: "終了", active: false, items: [{ productId: noodles, price: 100 }] });
+    for (const query of ["set", "SET", "Set ", "เซ็ต", "เซ็ท", "เซต", "セット", "ｾｯﾄ", "เซ็"]) {
+      expect((await suggestSets(query)).map((set) => set.nameJa).sort(), query).toEqual(["スープ", "ご飯"].sort());
+    }
+    // Ordinary words still match by name only.
+    expect(await suggestSets("se")).toEqual([]);
+    expect(await suggestSets("setx")).toEqual([]);
+  });
+
   it("has none available when the stock or a product is short", async () => {
     const noodles = await addProduct({ sku: "NOOD", stock: 0 });
     const eggs = await addProduct({ sku: "EGG", stock: 7 });

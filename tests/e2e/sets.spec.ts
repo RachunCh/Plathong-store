@@ -159,6 +159,23 @@ test.describe("selling a set at the register", () => {
     expect(await stockOf("EGG")).toBe(50);
   });
 
+  test("typing set, เซ็ต, เซ็ท or セット lists every set that is on", async ({ page }) => {
+    const { eggs } = await shop();
+    await addSet({ nameTh: "ชุดไข่", nameJa: "卵セット", items: [{ productId: eggs, price: 90 }] });
+    await addSet({ nameTh: "ชุดปิด", nameJa: "終了セット", active: false, items: [{ productId: eggs, price: 50 }] });
+    await loginAs(page, "staff");
+    await page.goto("/pos");
+    for (const word of ["set", "เซ็ต", "เซ็ท", "セット"]) {
+      await registerSearch(page).fill(word);
+      await expect(page.getByTestId("set-suggestion"), word).toHaveCount(2);
+      await expect(page.getByRole("listbox")).toContainText("ชุดซุป");
+      await expect(page.getByRole("listbox")).toContainText("ชุดไข่");
+      await expect(page.getByRole("listbox")).not.toContainText("ชุดปิด");
+    }
+    await page.getByRole("listbox").getByRole("option", { name: /ชุดไข่/ }).click();
+    await expect(page.getByTestId("cart-set")).toHaveCount(1);
+  });
+
   test("a set that is switched off isn't found, one without stock says so, and the + button stops at the stock", async ({ page }) => {
     const { soup } = await shop();
     await addSet({ nameTh: "ชุดปิด", nameJa: "終了セット", active: false, items: [{ productId: (await sql<{ id: string }>("select id from products where sku = 'EGG'"))[0].id, price: 50 }] });

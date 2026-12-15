@@ -164,17 +164,31 @@ export type SetSuggestion = {
   items: { sku: string; nameTh: string; nameJa: string; quantity: number; price: number }[];
 };
 
-// Live suggestions for the register: the switched-on sets whose name matches what was typed.
-export async function suggestSets(query: string, limit = 4): Promise<SetSuggestion[]> {
+// The word "set" in the languages staff type it in (Thai has two spellings of the last letter, with or
+// without the tone mark). Typing it (or the first 3 letters of it) lists every set.
+const SET_WORDS = ["set", "เซ็ต", "เซ็ท", "เซต", "เซท", "セット"];
+const LIST_ALL_LIMIT = 50;
+const NAME_MATCH_LIMIT = 4;
+export const asksForAllSets = (normalizedQuery: string) =>
+  SET_WORDS.some((word) => normalizedQuery === word || (normalizedQuery.length >= 3 && word.startsWith(normalizedQuery)));
+
+// Live suggestions for the register: the switched-on sets whose name matches what was typed, or all of
+// them when the word "set" is typed.
+export async function suggestSets(query: string): Promise<SetSuggestion[]> {
   const normalized = normalizeQuery(query);
   if (!normalized) return [];
   const pattern = `%${escapeLike(normalized)}%`;
+  const all = asksForAllSets(normalized);
   const matches = await db
     .select({ id: productSets.id, nameTh: productSets.nameTh, nameJa: productSets.nameJa })
     .from(productSets)
-    .where(sql`${productSets.isActive} and (${fold(productSets.nameTh)} like ${pattern} or ${fold(productSets.nameJa)} like ${pattern})`)
+    .where(
+      all
+        ? eq(productSets.isActive, true)
+        : sql`${productSets.isActive} and (${fold(productSets.nameTh)} like ${pattern} or ${fold(productSets.nameJa)} like ${pattern})`,
+    )
     .orderBy(asc(sql`lower(${productSets.nameTh})`))
-    .limit(limit);
+    .limit(all ? LIST_ALL_LIMIT : NAME_MATCH_LIMIT);
   if (matches.length === 0) return [];
 
   const rows = await db

@@ -103,13 +103,13 @@ test.describe("the receipt", () => {
     await expect(note.getByTestId("recipient")).toContainText("〒290-0051");
     await expect(note.getByTestId("recipient")).toContainText("千葉県市原市君塚2-13-11 パールグレイ1階");
     await expect(note.getByTestId("recipient")).toContainText("TEL 0436231542");
-    await expect(note.getByTestId("note-total")).toHaveText("2,320"); // the delivery note prints amounts without the ¥ sign
+    await expect(note.getByTestId("note-total")).toHaveText("2,320円"); // the delivery note prints 円 after its totals, never the ¥ sign
     await expect(view).toContainText("代引きご請求金額");
     await expect(note.getByTestId("note-lines")).toContainText("送料");
     await expect(note.getByTestId("note-lines")).toContainText("代引き手数料");
     await expect(note.getByTestId("note-lines")).toContainText("990");
     await expect(note.getByTestId("payment")).toContainText("代金引換");
-    await expect(note.getByTestId("tax-10")).toContainText("120"); // 1,320 incl: tax 120
+    await expect(note.getByTestId("tax-10")).toContainText("120円"); // 1,320 incl: tax 120
     await expect(view).toContainText("配送業者: ヤマト運輸");
     await expect(view).toContainText("T9040001055774");
 
