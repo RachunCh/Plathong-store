@@ -10,11 +10,12 @@ const section = (page: Page, name: RegExp) => nav(page).getByRole("button", { na
 const entry = (page: Page, name: RegExp) => nav(page).getByRole("link", { name });
 
 test.describe("the grouped menu", () => {
-  test("Dashboard and POS stand alone; the rest sit in sections that are all open to begin with", async ({ page }) => {
+  test("Dashboard, POS and Sales stand alone; the rest sit in sections that are all open to begin with", async ({ page }) => {
     await loginAs(page, "owner");
     await expect(entry(page, /\(Dashboard\)/)).toBeVisible();
     await expect(entry(page, /\(POS\)/)).toBeVisible();
-    for (const name of [/Sales & reports/, /\(Products\)/, /\(Customers\)/, /\(Settings\)/]) {
+    await expect(entry(page, /\(Sales\)$/)).toBeVisible();
+    for (const name of [/\(Reports\)/, /\(Products\)/, /\(Customers\)/, /\(Settings\)/]) {
       await expect(section(page, name)).toHaveAttribute("aria-expanded", "true");
     }
     for (const name of [/\(Sales\)$/, /\(Sales Report\)/, /\(Profit Report\)/, /\(Categories\)/, /\(Pack Names\)/, /\(Customer Groups\)/, /\(Tax Rates\)/, /\(Store Details\)/, /\(Users\)/, /\(Roles & Permissions\)/, /\(Audit Log\)/]) {

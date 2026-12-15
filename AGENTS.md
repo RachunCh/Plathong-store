@@ -160,8 +160,8 @@ form never shows old values.
   the result screen with a fresh empty one). Pages are rendered fresh on every visit, so other lists stay current.
   Add an e2e that opens the screen again by CLICKING the menu (a full `page.goto` hides the problem) and check the
   test fails without the key. Already done: POS, Receive Stock, Import products, Edit order (keyed by revision).
-- **Menu** (`src/app/(app)/nav.ts`, `src/components/nav-links.tsx`): Dashboard and POS stand alone; every other
-  page belongs to a section in `GROUPS` (Sales & reports, Products, Customers, Settings). A new page needs a `NAV`
+- **Menu** (`src/app/(app)/nav.ts`, `src/components/nav-links.tsx`): Dashboard, POS and Sales stand alone; every other
+  page belongs to a section in `GROUPS` (Products, Customers, Reports, Settings; Dashboard, POS and Sales stand alone at the top). A new page needs a `NAV`
   entry (permission, info text) AND a place in `GROUPS` (and an icon in `ICON_PATHS`), or it lands at the end
   of the menu with no section. Sections are foldable (kept in the browser), start open, and the section of
   the current page is open; a section with one visible entry shows just the entry.

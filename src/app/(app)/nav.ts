@@ -256,15 +256,15 @@ const NAV: NavDefinition[] = [
 // Menu items are filtered by permission on the server, so restricted entries
 // are never sent to the browser. Pages must still check permissions themselves.
 // `badges` maps a menu path to a count shown next to it.
-// The menu is grouped: Dashboard and POS stand alone at the top (most used), the rest sit in a few
+// The menu is grouped: Dashboard, POS and Sales stand alone at the top (most used), the rest sit in a few
 // sections that can be folded. The order here is the order in the menu.
 const GROUPS = [
-  { id: "sales", th: "การขายและรายงาน", ja: "販売とレポート", en: "Sales & reports", items: ["/sales", "/reports/sales", "/reports/products", "/reports/profit"] },
   { id: "products", th: "สินค้า", ja: "商品", en: "Products", items: ["/products", "/sets", "/stock/receive", "/categories", "/pack-names"] },
   { id: "customers", th: "ลูกค้า", ja: "顧客", en: "Customers", items: ["/customers", "/customer-groups"] },
+  { id: "reports", th: "รายงาน", ja: "レポート", en: "Reports", items: ["/reports/sales", "/reports/products", "/reports/profit"] },
   { id: "system", th: "ตั้งค่าระบบ", ja: "システム設定", en: "Settings", items: ["/tax-rates", "/settings", "/users", "/roles", "/audit"] },
 ] as const;
-const TOP = ["/dashboard", "/pos"];
+const TOP = ["/dashboard", "/pos", "/sales"];
 const ORDER = [...TOP, ...GROUPS.flatMap((group) => group.items)];
 const groupOf = new Map<string, string>(GROUPS.flatMap((group) => group.items.map((href) => [href, group.id] as const)));
 

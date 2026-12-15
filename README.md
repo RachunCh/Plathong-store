@@ -349,7 +349,7 @@ up to 366 days) and leave **cancelled sales out of every figure** (they are only
   **pickup vs delivery**, **by tax rate** (sales, tax and before-tax per rate, for accounting) and the
   top 10 products. **Download CSV** (`/api/reports/sales`): one row per day plus a total row, a column
   per tax rate and per payment method. There is no cost or profit figure anywhere in it.
-- **Sales by Product** (`/reports/products`, menu: Sales & reports → Sales by Product, permission
+- **Sales by Product** (`/reports/products`, menu: Reports → Sales by Product, permission
   `report.sales`): how many of each product were sold in the period, in the product's own unit
   (pieces, or kg; a pack counts what it holds), with the part given away free, the packs sold, the
   units sold inside sets, the number of receipts and the sales amount (before any discount on the whole
