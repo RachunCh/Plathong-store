@@ -44,4 +44,9 @@ body {
   body {
     background: #fff;
   }
+  /* Grey text prints faint (and unreadable on a till printer): everything printed is black. */
+  body,
+  body * {
+    color: #000 !important;
+  }
 }

@@ -48,7 +48,7 @@ function Totals({ sale, money = yen }: { sale: ReceiptData; money?: Money }) {
       ) : null}
       <Row label="合計 (税込)" value={money(sale.total)} strong testId="total" />
       {summary.map((row) => (
-        <div key={row.rate} className="text-xs text-slate-700" data-testid={`tax-${row.rate}`}>
+        <div key={row.rate} className="text-xs text-black" data-testid={`tax-${row.rate}`}>
           <Row label={`${row.rate}%対象 (税抜)`} value={money(row.excl)} />
           <Row label={`消費税 ${row.rate}%`} value={money(row.tax)} />
         </div>
@@ -93,7 +93,7 @@ function RevisedNote({ sale }: { sale: ReceiptData }) {
 
 function CancelledBanner() {
   return (
-    <p role="status" className="rounded border-2 border-red-600 px-2 py-1 text-center text-sm font-bold text-red-700">
+    <p role="status" className="rounded border-2 border-black px-2 py-1 text-center text-sm font-bold text-black">
       取消済み (Cancelled)
     </p>
   );
@@ -127,7 +127,7 @@ function SetTitle({ set }: { set: NonNullable<SaleItem["set"]> }) {
   return (
     <>
       セット: {set.nameJa} × {set.count}
-      <span className="block text-xs font-normal text-slate-500">เซ็ต: {set.nameTh}</span>
+      <span className="block text-xs font-normal text-black">เซ็ต: {set.nameTh}</span>
     </>
   );
 }
@@ -136,7 +136,7 @@ function SetTitle({ set }: { set: NonNullable<SaleItem["set"]> }) {
 export function ReceiptView({ sale }: { sale: ReceiptData }) {
   const anyReduced = [...sale.items, ...sale.fees].some((line) => isReduced(line.ratePercentage));
   return (
-    <article className="print-receipt mx-auto w-full max-w-[80mm] space-y-3 bg-white p-3 text-slate-900 shadow-sm print:p-0 print:shadow-none" data-testid="receipt">
+    <article className="print-receipt mx-auto w-full max-w-[80mm] space-y-3 bg-white p-3 text-black shadow-sm print:p-0 print:shadow-none" data-testid="receipt">
       {sale.status === "cancelled" ? <CancelledBanner /> : null}
       <StoreHeader store={sale.store} align="center" />
       <p className="text-center text-sm font-semibold">レシート</p>
@@ -158,7 +158,7 @@ export function ReceiptView({ sale }: { sale: ReceiptData }) {
               {isReduced(item.ratePercentage) ? "※" : ""}{item.nameJa}
               {item.free ? <span className="ml-1 rounded border border-slate-500 px-1 text-xs font-semibold">無償</span> : null}
             </p>
-            <p className="text-xs text-slate-500">{item.nameTh}</p>
+            <p className="text-xs text-black">{item.nameTh}</p>
             <div className="flex justify-between gap-2 text-xs">
               <span>
                 {formatQuantity(item.quantity)}{item.soldByWeight ? " kg" : ""}
@@ -179,8 +179,8 @@ export function ReceiptView({ sale }: { sale: ReceiptData }) {
       <Totals sale={sale} />
       <Payment sale={sale} />
       <FreeNote sale={sale} />
-      {anyReduced ? <p className="text-xs text-slate-600">{reducedNote}</p> : null}
-      <p className="text-center text-xs text-slate-500">ありがとうございました</p>
+      {anyReduced ? <p className="text-xs text-black">{reducedNote}</p> : null}
+      <p className="text-center text-xs text-black">ありがとうございました</p>
     </article>
   );
 }
@@ -191,13 +191,13 @@ export function DeliveryNoteView({ sale }: { sale: ReceiptData }) {
   const anyReduced = [...sale.items, ...sale.fees].some((line) => isReduced(line.ratePercentage));
   if (!delivery) return null;
   return (
-    <article className="print-a4 mx-auto w-full max-w-[210mm] space-y-5 bg-white p-8 text-slate-900 shadow-sm print:max-w-none print:p-0 print:shadow-none" data-testid="delivery-note">
+    <article className="print-a4 mx-auto w-full max-w-[210mm] space-y-5 bg-white p-8 text-black shadow-sm print:max-w-none print:p-0 print:shadow-none" data-testid="delivery-note">
       {sale.status === "cancelled" ? <CancelledBanner /> : null}
       <h2 className="text-center text-2xl font-bold tracking-widest">納品書</h2>
 
       <div className="grid grid-cols-2 gap-6">
         <div className="space-y-1" data-testid="recipient">
-          <p className="text-xs text-slate-500">お届け先</p>
+          <p className="text-xs text-black">お届け先</p>
           <p className="text-lg font-bold">{delivery.name} 様</p>
           <p className="text-sm">〒{delivery.postalCode}</p>
           <p className="text-sm">{delivery.address}</p>
@@ -237,8 +237,8 @@ export function DeliveryNoteView({ sale }: { sale: ReceiptData }) {
             <tr key={item.id} className="border-b border-slate-200">
               <td className={`py-1 ${item.set ? "pl-3" : ""}`}>
                 {isReduced(item.ratePercentage) ? "※" : ""}{item.nameJa}{item.pack ? `（${item.pack.nameJa}）` : ""}
-                <span className="block text-xs text-slate-500">{item.nameTh}{item.pack ? ` (${item.pack.nameTh})` : ""}</span>
-                {item.free ? <span className="block text-xs font-semibold text-slate-700">無償</span> : null}
+                <span className="block text-xs text-black">{item.nameTh}{item.pack ? ` (${item.pack.nameTh})` : ""}</span>
+                {item.free ? <span className="block text-xs font-semibold text-black">無償</span> : null}
               </td>
               <td className="py-1 text-right tabular-nums">{formatQuantity(item.quantity)}{item.soldByWeight ? " kg" : ""}</td>
               <td className="py-1 text-right tabular-nums">{plainAmount(item.unitPrice)}{item.soldByWeight ? "/kg" : ""}</td>
@@ -262,7 +262,7 @@ export function DeliveryNoteView({ sale }: { sale: ReceiptData }) {
         <FreeNote sale={sale} />
       </div>
 
-      <div className="text-xs text-slate-700">
+      <div className="text-xs text-black">
         <p>配送業者: {CARRIER_NAMES[delivery.carrier].ja}{delivery.trackingNumber ? `　お問い合わせ番号: ${delivery.trackingNumber}` : ""}</p>
         {anyReduced ? <p>{reducedNote}</p> : null}
       </div>
