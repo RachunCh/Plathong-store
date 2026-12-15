@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addProduct, button, loginAs, reset, sql } from "./helpers";
+import { addPack, addProduct, button, loginAs, reset, sql } from "./helpers";
 
 test.beforeEach(async () => {
   await reset();
@@ -103,13 +103,13 @@ test.describe("the receipt", () => {
     await expect(note.getByTestId("recipient")).toContainText("〒290-0051");
     await expect(note.getByTestId("recipient")).toContainText("千葉県市原市君塚2-13-11 パールグレイ1階");
     await expect(note.getByTestId("recipient")).toContainText("TEL 0436231542");
-    await expect(note.getByTestId("note-total")).toHaveText("¥2,320");
+    await expect(note.getByTestId("note-total")).toHaveText("2,320"); // the delivery note prints amounts without the ¥ sign
     await expect(view).toContainText("代引きご請求金額");
     await expect(note.getByTestId("note-lines")).toContainText("送料");
     await expect(note.getByTestId("note-lines")).toContainText("代引き手数料");
-    await expect(note.getByTestId("note-lines")).toContainText("¥990");
+    await expect(note.getByTestId("note-lines")).toContainText("990");
     await expect(note.getByTestId("payment")).toContainText("代金引換");
-    await expect(note.getByTestId("tax-10")).toContainText("¥120"); // 1,320 incl: tax ¥120
+    await expect(note.getByTestId("tax-10")).toContainText("120"); // 1,320 incl: tax 120
     await expect(view).toContainText("配送業者: ヤマト運輸");
     await expect(view).toContainText("T9040001055774");
 
@@ -117,6 +117,35 @@ test.describe("the receipt", () => {
     await note.getByRole("link", { name: /\(Receipt\)/ }).click();
     await expect(note.getByTestId("receipt")).toBeVisible();
     await expect(note.getByTestId("delivery-note")).toHaveCount(0);
+  });
+
+  test("on the delivery note a pack's name sits beside the product name (no extra line), and amounts have no ¥ sign", async ({ page }) => {
+    const beans = await addProduct({ sku: "BEAN", nameTh: "ถั่ว", nameJa: "豆", price: 350, stock: 30, taxPercentage: 8 });
+    await addPack({ productId: beans, contents: 10, price: 3000 }); // a box (箱 / กล่อง) of 10
+    await loginAs(page, "staff");
+    await openRegister(page);
+    await page.getByRole("combobox", { name: /Scan or search a product/ }).fill("BEAN");
+    await page.getByRole("listbox").getByRole("option").nth(1).click(); // the pack
+    await page.getByRole("radio", { name: /Home delivery/ }).click();
+    const form = page.getByTestId("delivery-form");
+    await form.getByLabel(/Recipient name/).fill("Taro");
+    await form.getByLabel(/Postal code/).fill("2900051");
+    await form.getByLabel(/Address/).fill("千葉県市原市");
+    await page.getByRole("radio", { name: /Cash on delivery/ }).click();
+    await pay(page).click();
+    await expect(page.getByTestId("receipt-number")).toBeVisible();
+    const [sale] = await sql<{ id: string }>("select id from sales order by created_at desc limit 1");
+
+    await page.goto(`/sales/${sale.id}?view=note`);
+    const lines = page.getByTestId("note-lines");
+    await expect(lines).toContainText("※豆（箱）");          // the Japanese name, then the pack name
+    await expect(lines).toContainText("ถั่ว (กล่อง)");        // the Thai name, then the pack name
+    await expect(lines).not.toContainText("(10)");            // no separate line with the contents
+    await expect(lines).toContainText("3,000/箱");
+    await expect(page.getByTestId("delivery-note")).not.toContainText("¥");
+    // The receipt keeps its own format.
+    await page.goto(`/sales/${sale.id}`);
+    await expect(page.getByTestId("receipt-lines")).toContainText("¥3,000");
   });
 
   test("a pickup sale asked for as a delivery note shows the receipt instead", async ({ page }) => {

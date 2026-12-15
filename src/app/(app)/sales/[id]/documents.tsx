@@ -26,24 +26,29 @@ function StoreHeader({ store, align }: { store: ReceiptData["store"]; align: "ce
   );
 }
 
-function Totals({ sale }: { sale: ReceiptData }) {
+type Money = (value: number) => string;
+
+// Amounts without the ¥ sign, as the A4 delivery note prints them.
+const plainAmount: Money = (value) => value.toLocaleString("ja-JP");
+
+function Totals({ sale, money = yen }: { sale: ReceiptData; money?: Money }) {
   const summary = taxSummary(sale.taxLines);
   return (
     <div className="space-y-1 text-sm">
       {sale.discountAmount > 0 ? (
         <>
-          <Row label="小計" value={yen(sale.subtotal)} />
+          <Row label="小計" value={money(sale.subtotal)} />
           <Row
             label={sale.discountType === "percent" ? `値引き (${sale.discountValue}%)` : "値引き"}
-            value={`-${yen(sale.discountAmount)}`}
+            value={`-${money(sale.discountAmount)}`}
           />
         </>
       ) : null}
-      <Row label="合計 (税込)" value={yen(sale.total)} strong testId="total" />
+      <Row label="合計 (税込)" value={money(sale.total)} strong testId="total" />
       {summary.map((row) => (
         <div key={row.rate} className="text-xs text-slate-700" data-testid={`tax-${row.rate}`}>
-          <Row label={`${row.rate}%対象 (税抜)`} value={yen(row.excl)} />
-          <Row label={`消費税 ${row.rate}%`} value={yen(row.tax)} />
+          <Row label={`${row.rate}%対象 (税抜)`} value={money(row.excl)} />
+          <Row label={`消費税 ${row.rate}%`} value={money(row.tax)} />
         </div>
       ))}
     </div>
@@ -59,17 +64,17 @@ function Row({ label, value, strong, testId }: { label: string; value: string; s
   );
 }
 
-function Payment({ sale }: { sale: ReceiptData }) {
+function Payment({ sale, money = yen }: { sale: ReceiptData; money?: Money }) {
   return (
     <div className="space-y-1 text-sm" data-testid="payment">
       <Row label="お支払い" value={PAYMENT[sale.paymentMethod]} />
       {sale.paymentMethod === "cash" && sale.cashReceived !== null && sale.changeGiven !== null ? (
         <>
-          <Row label="お預り" value={yen(sale.cashReceived)} />
-          <Row label="お釣り" value={yen(sale.changeGiven)} />
+          <Row label="お預り" value={money(sale.cashReceived)} />
+          <Row label="お釣り" value={money(sale.changeGiven)} />
         </>
       ) : null}
-      {sale.paymentMethod === "cod" ? <Row label="代引きご請求額" value={yen(sale.total)} strong /> : null}
+      {sale.paymentMethod === "cod" ? <Row label="代引きご請求額" value={money(sale.total)} strong /> : null}
     </div>
   );
 }
@@ -189,7 +194,7 @@ export function DeliveryNoteView({ sale }: { sale: ReceiptData }) {
 
       <div className="flex items-baseline justify-between rounded border border-slate-400 px-4 py-2">
         <span className="text-sm">{sale.paymentMethod === "cod" ? "代引きご請求金額 (税込)" : "合計金額 (税込)"}</span>
-        <span className="text-2xl font-bold tabular-nums" data-testid="note-total">{yen(sale.total)}</span>
+        <span className="text-2xl font-bold tabular-nums" data-testid="note-total">{plainAmount(sale.total)}</span>
       </div>
 
       <table className="w-full border-collapse text-sm" data-testid="note-lines">
@@ -205,30 +210,29 @@ export function DeliveryNoteView({ sale }: { sale: ReceiptData }) {
           {sale.items.map((item) => (
             <tr key={item.id} className="border-b border-slate-200">
               <td className="py-1">
-                {isReduced(item.ratePercentage) ? "※" : ""}{item.nameJa}
-                <span className="block text-xs text-slate-500">{item.nameTh}</span>
-                {item.pack ? <span className="block text-xs text-slate-600">{packText(item.pack)}</span> : null}
+                {isReduced(item.ratePercentage) ? "※" : ""}{item.nameJa}{item.pack ? `（${item.pack.nameJa}）` : ""}
+                <span className="block text-xs text-slate-500">{item.nameTh}{item.pack ? ` (${item.pack.nameTh})` : ""}</span>
                 {item.free ? <span className="block text-xs font-semibold text-slate-700">無償</span> : null}
               </td>
               <td className="py-1 text-right tabular-nums">{formatQuantity(item.quantity)}{item.soldByWeight ? " kg" : ""}</td>
-              <td className="py-1 text-right tabular-nums">{yen(item.unitPrice)}{item.soldByWeight ? "/kg" : item.pack ? `/${item.pack.nameJa}` : ""}</td>
-              <td className="py-1 text-right tabular-nums">{yen(item.lineTotal)}</td>
+              <td className="py-1 text-right tabular-nums">{plainAmount(item.unitPrice)}{item.soldByWeight ? "/kg" : item.pack ? `/${item.pack.nameJa}` : ""}</td>
+              <td className="py-1 text-right tabular-nums">{plainAmount(item.lineTotal)}</td>
             </tr>
           ))}
           {sale.fees.map((fee) => (
             <tr key={fee.id} className="border-b border-slate-200">
               <td className="py-1">{isReduced(fee.ratePercentage) ? "※" : ""}{fee.nameJa}</td>
               <td className="py-1 text-right">1</td>
-              <td className="py-1 text-right tabular-nums">{yen(fee.amount)}</td>
-              <td className="py-1 text-right tabular-nums">{yen(fee.amount)}</td>
+              <td className="py-1 text-right tabular-nums">{plainAmount(fee.amount)}</td>
+              <td className="py-1 text-right tabular-nums">{plainAmount(fee.amount)}</td>
             </tr>
           ))}
         </tbody>
       </table>
 
       <div className="ml-auto w-72 space-y-3">
-        <Totals sale={sale} />
-        <Payment sale={sale} />
+        <Totals sale={sale} money={plainAmount} />
+        <Payment sale={sale} money={plainAmount} />
         <FreeNote sale={sale} />
       </div>
 

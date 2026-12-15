@@ -89,7 +89,7 @@ test.describe("changing the items of a cash-on-delivery order", () => {
     // The delivery note says it was revised too.
     await page.goto(`/sales/${id}?view=note`);
     await expect(page.getByTestId("delivery-note").getByTestId("revised-note")).toBeVisible();
-    await expect(page.getByTestId("note-total")).toHaveText("¥600");
+    await expect(page.getByTestId("note-total")).toHaveText("600"); // no ¥ sign on the delivery note
   });
 
   test("opening Edit items again after a save shows the editor with the current order, not the old success screen", async ({ page }) => {
