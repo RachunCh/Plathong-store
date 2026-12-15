@@ -239,7 +239,7 @@ export function DeliveryNoteView({ sale }: { sale: ReceiptData }) {
                 {item.free ? <span className="block text-xs font-semibold text-slate-700">無償</span> : null}
               </td>
               <td className="py-1 text-right tabular-nums">{formatQuantity(item.quantity)}{item.soldByWeight ? " kg" : ""}</td>
-              <td className="py-1 text-right tabular-nums">{plainAmount(item.unitPrice)}{item.soldByWeight ? "/kg" : item.pack ? `/${item.pack.nameJa}` : ""}</td>
+              <td className="py-1 text-right tabular-nums">{plainAmount(item.unitPrice)}{item.soldByWeight ? "/kg" : ""}</td>
               <td className="py-1 text-right tabular-nums">{plainAmount(item.lineTotal)}</td>
             </tr>,
           ])}

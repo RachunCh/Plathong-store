@@ -141,7 +141,8 @@ test.describe("the receipt", () => {
     await expect(lines).toContainText("※豆（箱）");          // the Japanese name, then the pack name
     await expect(lines).toContainText("ถั่ว (กล่อง)");        // the Thai name, then the pack name
     await expect(lines).not.toContainText("(10)");            // no separate line with the contents
-    await expect(lines).toContainText("3,000/箱");
+    await expect(lines).toContainText("3,000");
+    await expect(lines).not.toContainText("3,000/");          // the unit price carries no pack name after it
     await expect(page.getByTestId("delivery-note")).not.toContainText("¥");
     // The receipt keeps its own format.
     await page.goto(`/sales/${sale.id}`);
