@@ -349,6 +349,13 @@ up to 366 days) and leave **cancelled sales out of every figure** (they are only
   **pickup vs delivery**, **by tax rate** (sales, tax and before-tax per rate, for accounting) and the
   top 10 products. **Download CSV** (`/api/reports/sales`): one row per day plus a total row, a column
   per tax rate and per payment method. There is no cost or profit figure anywhere in it.
+- **Sales by Product** (`/reports/products`, menu: Sales & reports → Sales by Product, permission
+  `report.sales`): how many of each product were sold in the period, in the product's own unit
+  (pieces, or kg; a pack counts what it holds), with the part given away free, the packs sold, the
+  units sold inside sets, the number of receipts and the sales amount (before any discount on the whole
+  sale). Sort by quantity, sales or SKU; search a product to see only it with its quantity for each day;
+  at most 500 products are shown and the **Download CSV** (`/api/reports/products`) has all of them. No cost
+  or profit figures. The Sales report's "top products" has a button that opens this page for the same period.
 - **Profit report** (`/reports/profit`, permission `report.profit`: **Owner only**; it can't be ticked
   for anyone else on the Roles screen, and the page also checks the Owner role itself, so even a
   changed database row can't open it). Profit before tax (the real profit) with its margin, and the

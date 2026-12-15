@@ -70,6 +70,19 @@ const NAV: NavDefinition[] = [
     },
   },
   {
+    href: "/reports/products",
+    th: "ยอดขายตามสินค้า",
+    ja: "商品別売上",
+    en: "Sales by Product",
+    permission: "report.sales",
+    available: true,
+    info: {
+      th: "ดูว่าสินค้าแต่ละชิ้นขายได้กี่ชิ้น (หรือกี่กก.) ในช่วงวันที่ที่เลือก (เวลาญี่ปุ่น) แยกจำนวนที่แจกฟรี ขายเป็นแพ็ค และขายในเซ็ต เรียงตามจำนวนหรือยอดขายได้ ค้นหาสินค้าเพื่อดูเฉพาะชิ้นนั้นพร้อมยอดรายวัน ไม่รวมบิลที่ยกเลิก ดาวน์โหลด CSV ได้ ไม่มีข้อมูลต้นทุนหรือกำไร",
+      ja: "選んだ期間（日本時間）に、商品ごとに何個（または何kg）売れたかを表示します。無償・パック販売・セット内の数量も分けて表示し、数量順・売上順に並べ替えられます。商品を検索して1つの商品だけの日別の数量も確認できます。取消した販売は含みません。CSVをダウンロードできます。原価や利益は含まれません。",
+      en: "How many of each product were sold (pieces, or kg) in the chosen period (Japan time), with the part given away free, sold as packs and sold in sets. Sort by quantity or sales; search a product to see only it with its daily figures. Cancelled sales are left out. Download a CSV. No cost or profit figures.",
+    },
+  },
+  {
     href: "/reports/profit",
     th: "รายงานกำไร",
     ja: "利益レポート",
@@ -246,7 +259,7 @@ const NAV: NavDefinition[] = [
 // The menu is grouped: Dashboard and POS stand alone at the top (most used), the rest sit in a few
 // sections that can be folded. The order here is the order in the menu.
 const GROUPS = [
-  { id: "sales", th: "การขายและรายงาน", ja: "販売とレポート", en: "Sales & reports", items: ["/sales", "/reports/sales", "/reports/profit"] },
+  { id: "sales", th: "การขายและรายงาน", ja: "販売とレポート", en: "Sales & reports", items: ["/sales", "/reports/sales", "/reports/products", "/reports/profit"] },
   { id: "products", th: "สินค้า", ja: "商品", en: "Products", items: ["/products", "/sets", "/stock/receive", "/categories", "/pack-names"] },
   { id: "customers", th: "ลูกค้า", ja: "顧客", en: "Customers", items: ["/customers", "/customer-groups"] },
   { id: "system", th: "ตั้งค่าระบบ", ja: "システム設定", en: "Settings", items: ["/tax-rates", "/settings", "/users", "/roles", "/audit"] },

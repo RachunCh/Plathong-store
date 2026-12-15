@@ -1,3 +1,4 @@
+import type { ProductSalesReport } from "./products";
 import type { SalesReport } from "./sales";
 
 // One row per day, for the accountant: the sales, the total, the discount, the tax of each rate
@@ -53,5 +54,15 @@ export function salesReportCsv(report: SalesReport): string {
     ].map(cell).join(","),
   );
   // The BOM makes Excel open it as UTF-8.
+  return `\uFEFF${lines.join("\r\n")}\r\n`;
+}
+
+// Sales by product, one row per product: the quantity sold (in the product's unit) and its parts, for a spreadsheet.
+export function productSalesCsv(report: ProductSalesReport): string {
+  const header = ["SKU", "Name (Thai)", "Name (Japanese)", "Quantity sold", "Unit", "Of which free", "Packs sold", "Units sold in sets", "Sales (receipts)", "Sales amount (tax included)"];
+  const lines = [header.map(cell).join(",")];
+  for (const row of report.rows) {
+    lines.push([row.sku, row.nameTh, row.nameJa, row.quantity, row.byWeight ? "kg" : "pcs", row.free, row.packs, row.inSets, row.orders, row.revenue].map(cell).join(","));
+  }
   return `\uFEFF${lines.join("\r\n")}\r\n`;
 }

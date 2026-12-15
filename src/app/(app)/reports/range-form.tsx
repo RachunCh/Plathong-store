@@ -33,9 +33,11 @@ const text = {
 const KEYS: PresetKey[] = ["today", "yesterday", "thisWeek", "thisMonth", "lastMonth"];
 
 // The period picker shared by the reports: two days and shortcuts, all plain links and a GET form.
-export function RangeForm({ lang, basePath, range, clamped }: { lang: Lang; basePath: string; range: ReportRange; clamped: boolean }) {
+export function RangeForm({ lang, basePath, range, clamped, extra = {} }: { lang: Lang; basePath: string; range: ReportRange; clamped: boolean; extra?: Record<string, string> }) {
   const t = text[lang];
   const shortcuts = presets(tokyoDay());
+  // Other settings of the report (a chosen product, the sort order) are kept when the period changes.
+  const kept = Object.entries(extra).map(([key, value]) => `&${key}=${encodeURIComponent(value)}`).join("");
   const field = "mt-1 h-10 w-full rounded-xl border border-line bg-white px-3 outline-none focus:border-accent focus:ring-4 focus:ring-accent/15";
   return (
     <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 print:hidden">
@@ -46,7 +48,7 @@ export function RangeForm({ lang, basePath, range, clamped }: { lang: Lang; base
           return (
             <Link
               key={key}
-              href={`${basePath}?from=${preset.from}&to=${preset.to}`}
+              href={`${basePath}?from=${preset.from}&to=${preset.to}${kept}`}
               aria-current={active ? "true" : undefined}
               className={buttonClasses(active ? "search" : "neutral")}
             >
@@ -56,6 +58,7 @@ export function RangeForm({ lang, basePath, range, clamped }: { lang: Lang; base
         })}
       </div>
       <form method="get" className="flex flex-wrap items-end gap-3">
+        {Object.entries(extra).map(([key, value]) => <input key={key} type="hidden" name={key} value={value} />)}
         <div className="w-full sm:w-44">
           <label className="block text-sm font-semibold" htmlFor="from">{t.from}</label>
           <input id="from" name="from" type="date" defaultValue={range.from} className={field} />

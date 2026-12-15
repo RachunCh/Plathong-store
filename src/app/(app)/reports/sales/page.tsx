@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { NoAccess } from "@/components/page-chrome";
+import Link from "next/link";
 import { buttonClasses } from "@/components/pill-button";
 import { formatQuantity, yen } from "@/lib/receipt";
 import { hasPermission, requireUser } from "@/server/auth/session";
@@ -36,6 +37,7 @@ const text = {
     name: "ชื่อ (Name)",
     quantity: "จำนวน (Quantity)",
     revenue: "ยอดขาย (Sales)",
+    allProducts: "ดูทุกสินค้า (All products)",
     topNote: "ยอดขายต่อสินค้า ก่อนหักส่วนลดท้ายบิล (Per product, before any discount on the whole sale)",
     cash: "เงินสด (Cash)",
     bank_transfer: "โอนเงิน (Bank transfer)",
@@ -71,6 +73,7 @@ const text = {
     name: "商品名 (Name)",
     quantity: "数量 (Quantity)",
     revenue: "売上 (Sales)",
+    allProducts: "すべての商品 (All products)",
     topNote: "商品別。会計全体の値引き前 (Per product, before any discount on the whole sale)",
     cash: "現金 (Cash)",
     bank_transfer: "銀行振込 (Bank transfer)",
@@ -203,7 +206,10 @@ export default async function SalesReportPage({ searchParams }: { searchParams: 
       </section>
 
       <section className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-        <h2 className="px-4 pt-4 font-bold">{t.top}</h2>
+        <div className="flex items-center justify-between gap-3 px-4 pt-4">
+          <h2 className="font-bold">{t.top}</h2>
+          <Link href={`/reports/products?from=${range.from}&to=${range.to}`} className={`${buttonClasses("search")} print:hidden`}>{t.allProducts}</Link>
+        </div>
         <p className="px-4 text-xs text-slate-500">{t.topNote}</p>
         <table className="w-full min-w-[32rem] text-left text-sm" data-testid="products">
           <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
