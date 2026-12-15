@@ -42,6 +42,8 @@ export type ReceiptData = {
     free: boolean;
     // Set when a pack was sold (Box of 10): quantity then counts packs.
     pack: { nameJa: string; nameTh: string; contents: number; inKg: boolean } | null;
+    // Set when the line is part of a set (Soup set x 2); its lines are next to each other.
+    set: { nameJa: string; nameTh: string; count: number } | null;
     unitPrice: number;
     lineTotal: number;
     ratePercentage: string;
@@ -110,6 +112,9 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
         packNameTh: saleItems.packNameTh,
         packContents: saleItems.packContents,
         packInKg: saleItems.packInKg,
+        setNameJa: saleItems.setNameJa,
+        setNameTh: saleItems.setNameTh,
+        setCount: saleItems.setCount,
         unitPrice: saleItems.unitPrice,
         lineTotal: saleItems.lineTotal,
         ratePercentage: saleItems.taxRatePercentage,
@@ -182,9 +187,10 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
       editedByName: row.editedByName,
       total: Number((row.snapshot as { total?: number }).total ?? 0),
     })),
-    items: items.map(({ priceSource, packNameJa, packNameTh, packContents, packInKg, ...item }) => ({
+    items: items.map(({ priceSource, packNameJa, packNameTh, packContents, packInKg, setNameJa, setNameTh, setCount, ...item }) => ({
       ...item,
       free: priceSource === "free",
+      set: setNameJa !== null && setNameTh !== null && setCount !== null ? { nameJa: setNameJa, nameTh: setNameTh, count: setCount } : null,
       pack:
         packNameJa !== null && packNameTh !== null && packContents !== null
           ? { nameJa: packNameJa, nameTh: packNameTh, contents: packContents, inKg: Boolean(packInKg) }

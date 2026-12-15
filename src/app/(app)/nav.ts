@@ -38,9 +38,9 @@ const NAV: NavDefinition[] = [
     permission: "sale.create",
     available: true,
     info: {
-      th: "สแกนบาร์โค้ดหรือค้นหาสินค้าเพื่อใส่ตะกร้า เลือกลูกค้า (ถ้ามี) เพื่อใช้ราคากลุ่ม ใส่ส่วนลด รับเงินสดพร้อมคำนวณเงินทอน หรือบันทึกการโอนเงิน ขายเกินสต็อกไม่ได้ ราคาและภาษีคำนวณที่เซิร์ฟเวอร์",
-      ja: "バーコードをスキャン、または商品を検索してカートに入れます。顧客を選ぶとグループ価格が適用されます。割引、現金（お釣り計算）、銀行振込に対応。在庫を超える販売はできません。価格と税はサーバーで計算されます。",
-      en: "Scan or search products into the cart. Pick a customer (optional) for their group prices, add a discount, take cash with change, or record a bank transfer. Selling more than the stock is not possible. Prices and tax are worked out on the server.",
+      th: "สแกนบาร์โค้ดหรือค้นหาสินค้าเพื่อใส่ตะกร้า (พิมพ์ชื่อเซ็ตเพื่อขายเป็นเซ็ต) เลือกลูกค้า (ถ้ามี) เพื่อใช้ราคากลุ่ม ใส่ส่วนลด รับเงินสดพร้อมคำนวณเงินทอน หรือบันทึกการโอนเงิน ขายเกินสต็อกไม่ได้ ราคาและภาษีคำนวณที่เซิร์ฟเวอร์",
+      ja: "バーコードをスキャン、または商品を検索してカートに入れます（セット名を入力するとセットで販売できます）。顧客を選ぶとグループ価格が適用されます。割引、現金（お釣り計算）、銀行振込に対応。在庫を超える販売はできません。価格と税はサーバーで計算されます。",
+      en: "Scan or search products into the cart (type a set's name to sell the set). Pick a customer (optional) for their group prices, add a discount, take cash with change, or record a bank transfer. Selling more than the stock is not possible. Prices and tax are worked out on the server.",
     },
   },
   {
@@ -119,6 +119,19 @@ const NAV: NavDefinition[] = [
       th: "หมวดหมู่เป็นรายการเดียว (ไม่ซ้อนกัน) ชื่อไทยและญี่ปุ่นต้องไม่ซ้ำ ปิดใช้งานแทนการลบ เพื่อให้สินค้าเดิมยังอยู่",
       ja: "カテゴリは1階層です。タイ語名・日本語名は重複できません。削除ではなく無効にすると、既存の商品はそのまま残ります。",
       en: "A flat list (no nesting). Thai and Japanese names must be unique. Deactivate instead of deleting so existing products keep their category.",
+    },
+  },
+  {
+    href: "/sets",
+    th: "เซ็ตสินค้า",
+    ja: "セット商品",
+    en: "Product Sets",
+    permission: "product.manage",
+    available: true,
+    info: {
+      th: "เซ็ตคือสินค้าหลายอย่างที่ขายรวมกันในราคาพิเศษ เลือกสินค้า ใส่จำนวนในเซ็ต (ค่าเริ่มต้น 1) และราคาของสินค้าแต่ละชิ้นในเซ็ต (รวมภาษี) ไม่มีวันหมดอายุและไม่มีราคากลุ่มลูกค้า ใช้สวิตช์เปิด/ปิดแทนการลบ พนักงานหน้าร้านพิมพ์ชื่อเซ็ตในช่องค้นหาเพื่อขาย ระบบตัดสต็อกและคิดภาษีของสินค้าแต่ละชิ้นตามปกติ",
+      ja: "セットとは、複数の商品を特別価格でまとめて販売するものです。商品を選び、セット内の数量（初期値1）と、セット内での各商品の価格（税込）を入力します。有効期限やグループ価格はなく、削除ではなく有効/無効で切り替えます。レジではセット名を検索して販売します。在庫と税は商品ごとに通常どおり処理されます。",
+      en: "A set is several products sold together at special prices. Choose the products, the quantity of each in the set (default 1) and its tax-included price inside the set. There is no expiry and no group price; switch a set on or off instead of deleting it. At the register staff type the set's name into the search box. Stock and tax are handled per product as usual.",
     },
   },
   {
@@ -234,7 +247,7 @@ const NAV: NavDefinition[] = [
 // sections that can be folded. The order here is the order in the menu.
 const GROUPS = [
   { id: "sales", th: "การขายและรายงาน", ja: "販売とレポート", en: "Sales & reports", items: ["/sales", "/reports/sales", "/reports/profit"] },
-  { id: "products", th: "สินค้า", ja: "商品", en: "Products", items: ["/products", "/stock/receive", "/categories", "/pack-names"] },
+  { id: "products", th: "สินค้า", ja: "商品", en: "Products", items: ["/products", "/sets", "/stock/receive", "/categories", "/pack-names"] },
   { id: "customers", th: "ลูกค้า", ja: "顧客", en: "Customers", items: ["/customers", "/customer-groups"] },
   { id: "system", th: "ตั้งค่าระบบ", ja: "システム設定", en: "Settings", items: ["/tax-rates", "/settings", "/users", "/roles", "/audit"] },
 ] as const;

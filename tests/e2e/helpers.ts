@@ -82,6 +82,15 @@ export async function addPack(options: { productId: string; contents: number; pr
   return row.id;
 }
 
+// A set of products sold together: each item is a product, how many one set holds, and its price in the set.
+export async function addSet(options: { nameTh: string; nameJa?: string; active?: boolean; items: { productId: string; quantity?: number; price: number }[] }): Promise<string> {
+  const [set] = await sql<{ id: string }>("insert into product_sets (name_th, name_ja, is_active) values ($1,$2,$3) returning id", [options.nameTh, options.nameJa ?? options.nameTh, options.active ?? true]);
+  for (const [index, item] of options.items.entries()) {
+    await sql("insert into product_set_items (set_id, product_id, quantity, price, position) values ($1,$2,$3,$4,$5)", [set.id, item.productId, item.quantity ?? 1, item.price, index + 1]);
+  }
+  return set.id;
+}
+
 export async function addGroup(name: string): Promise<string> {
   const [row] = await sql<{ id: string }>("insert into customer_groups (name) values ($1) returning id", [name]);
   return row.id;

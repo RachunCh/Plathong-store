@@ -14,10 +14,12 @@ import { type CheckoutResponse, checkoutSale, customerDeliveryDetails, quoteCart
 import { saveOrderEdit } from "@/server/sales/edit-actions";
 import Link from "next/link";
 import { CARRIERS, CARRIER_NAMES, type Carrier, FEE_CODES, FEE_NAMES, type FeeCode, type RecipientField, cleanRecipient, recipientProblems } from "@/server/sales/delivery";
-import type { Quote, QuoteLine, QuoteProblem } from "@/server/sales/quote";
+import type { Quote, QuoteLine, QuoteProblem, QuoteSet } from "@/server/sales/quote";
+import type { SetSuggestion } from "@/server/sets/service";
 
 // Matches what /api/products/suggest-sale returns: a product, or one of its packs (own id).
-type Suggestion = {
+type ProductSuggestion = {
+  kind?: undefined;
   id: string;
   productId: string;
   packId: string | null;
@@ -34,6 +36,9 @@ type Suggestion = {
   soldByWeight: boolean;
   imageUrl: string | null;
 };
+
+// The search finds products, packs and sets (a set by its name).
+type Suggestion = ProductSuggestion | SetSuggestion;
 
 type CustomerSuggestion = { id: string; name: string; phone: string | null; groupName: string };
 
@@ -61,6 +66,18 @@ export type CartLine = {
   qty: string;
 };
 
+// A set in the cart: which set and how many; its prices come from the server. `items` is what one set holds,
+// shown until the server has priced it.
+export type CartSet = {
+  setId: string;
+  nameTh: string;
+  nameJa: string;
+  qty: string;
+  // How many sets the stock allowed when it was added.
+  available: number;
+  items: { sku: string; nameTh: string; nameJa: string; quantity: number; price: number }[];
+};
+
 const lineId = (line: { productId: string; packId: string | null; free?: boolean }) => lineKey(line.productId, line.packId, line.free === true);
 const packLabel = (lang: Lang, pack: { packNameTh: string | null; packNameJa: string | null; packContents: number | null; packInKg: boolean }) =>
   `${lang === "th" ? pack.packNameTh : pack.packNameJa} (${pack.packContents}${pack.packInKg ? " kg" : ""})`;
@@ -78,6 +95,17 @@ const text = {
     several: "มีสินค้าที่ตรงหลายรายการ กรุณาเลือกจากรายการ (Several products match; choose one from the list)",
     outOfStock: (sku: string) => `${sku} หมดสต็อก ขายไม่ได้ (is out of stock and can't be sold)`,
     noMore: (sku: string, n: number) => `${sku} มีเหลือ ${n} เท่านั้น (only ${n} left)`,
+    setTag: "เซ็ต (Set)",
+    setOutOfStock: (name: string) => `เซ็ต ${name} สต็อกไม่พอ ขายไม่ได้ (set ${name} is out of stock)`,
+    setNoMore: (name: string, n: number) => `เซ็ต ${name} ขายได้อีก ${n} เซ็ตเท่านั้น (only ${n} sets left)`,
+    setHolds: "ในเซ็ต (In the set)",
+    setProblems: {
+      set_not_found: "เซ็ตนี้ถูกลบแล้ว เอาออกจากตะกร้า (This set was removed; remove it from the cart)",
+      set_inactive: "เซ็ตนี้ปิดขายแล้ว เอาออกจากตะกร้า (This set is no longer for sale; remove it)",
+      set_unavailable: "สินค้าในเซ็ตถูกปิดขายหรือเปลี่ยนเป็นสินค้าชั่งน้ำหนัก เอาเซ็ตออก (A product in the set is no longer for sale; remove the set)",
+      invalid_quantity: "จำนวนไม่ถูกต้อง (Invalid quantity)",
+      out_of_stock: "สต็อกสินค้าในเซ็ตไม่พอ (Not enough stock for this set)",
+    },
     cart: "ตะกร้า (Cart)",
     cartEmpty: "ยังไม่มีสินค้า สแกนหรือค้นหาเพื่อเพิ่ม (Nothing yet; scan or search to add)",
     remove: "เอาออก (Remove)",
@@ -211,6 +239,17 @@ const text = {
     several: "複数の商品が一致します。一覧から選んでください (Several products match; choose one from the list)",
     outOfStock: (sku: string) => `${sku} は在庫がなく販売できません (is out of stock and can't be sold)`,
     noMore: (sku: string, n: number) => `${sku} は残り${n}です (only ${n} left)`,
+    setTag: "セット (Set)",
+    setOutOfStock: (name: string) => `セット ${name} は在庫が足りず販売できません (set ${name} is out of stock)`,
+    setNoMore: (name: string, n: number) => `セット ${name} は残り${n}セットです (only ${n} sets left)`,
+    setHolds: "セット内容 (In the set)",
+    setProblems: {
+      set_not_found: "このセットは削除されました。カートから外してください (This set was removed; remove it from the cart)",
+      set_inactive: "このセットは販売停止中です。カートから外してください (This set is no longer for sale; remove it)",
+      set_unavailable: "セット内の商品が販売停止または計り売りになりました。セットを外してください (A product in the set is no longer for sale; remove the set)",
+      invalid_quantity: "数量が正しくありません (Invalid quantity)",
+      out_of_stock: "セット内の商品の在庫が足りません (Not enough stock for this set)",
+    },
     cart: "カート (Cart)",
     cartEmpty: "商品がありません。スキャンまたは検索して追加 (Nothing yet; scan or search to add)",
     remove: "削除 (Remove)",
@@ -360,6 +399,7 @@ export type EditOrder = {
   recipient: { name: string; phone: string; postalCode: string; address: string };
   carrier: Carrier;
   lines: CartLine[];
+  sets: CartSet[];
   discount: { kind: DiscountKind; text: string };
   fees: Record<FeeCode, string>;
   free: { reason: FreeReasonCode; note: string };
@@ -378,6 +418,13 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
   const commit = (next: CartLine[]) => {
     linesRef.current = next;
     setLines(next);
+  };
+  // The sets in the cart, kept the same way.
+  const [cartSets, setCartSets] = useState<CartSet[]>(edit?.sets ?? []);
+  const setsRef = useRef<CartSet[]>(edit?.sets ?? []);
+  const commitSets = (next: CartSet[]) => {
+    setsRef.current = next;
+    setCartSets(next);
   };
   const [customer, setCustomer] = useState<CustomerSuggestion | null>(edit?.customer ?? null);
   const [discountKind, setDiscountKind] = useState<DiscountKind>(edit?.discount.kind ?? "none");
@@ -419,6 +466,14 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
         .filter((line): line is { productId: string; packId: string | null; free: boolean; quantity: number } => line.quantity !== null),
     [lines],
   );
+  const sendableSets = useMemo(
+    () =>
+      cartSets.flatMap((set) => {
+        const count = parseWhole(set.qty);
+        return count !== null && count >= 1 ? [{ setId: set.setId, quantity: count }] : [];
+      }),
+    [cartSets],
+  );
   const discountValue = discountKind === "none" ? null : parseWhole(discountText);
   const discountInvalid = discountKind !== "none" && discountText.trim() !== "" && (discountValue === null || discountValue < 1 || (discountKind === "percent" && discountValue > 100));
   const discount = useMemo(
@@ -453,15 +508,15 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [feeKey],
   );
-  const quoteKey = JSON.stringify({ sendable, customerId, discount, fees, refresh });
+  const quoteKey = JSON.stringify({ sendable, sendableSets, customerId, discount, fees, refresh });
 
   // The server prices the cart (after a short pause) every time something changes.
   useEffect(() => {
-    if (sendable.length === 0) return;
+    if (sendable.length === 0 && sendableSets.length === 0) return;
     let stale = false;
     const timer = setTimeout(async () => {
       try {
-        const response = await quoteCart({ lines: sendable, customerId, discount, fees, editSaleId: edit?.saleId });
+        const response = await quoteCart({ lines: sendable, sets: sendableSets, customerId, discount, fees, editSaleId: edit?.saleId });
         if (!stale && response.status === "ok") setAnswer({ key: quoteKey, quote: response.quote });
       } catch {
         // The next change asks again.
@@ -471,16 +526,18 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
       stale = true;
       clearTimeout(timer);
     };
-  }, [quoteKey, sendable, customerId, discount, fees, edit?.saleId]);
+  }, [quoteKey, sendable, sendableSets, customerId, discount, fees, edit?.saleId]);
 
   // With nothing priceable in the cart (a weight line still waiting for its weight, or a
   // quantity that is not valid) there is nothing to ask the server, so nothing is "updating".
-  const quote = sendable.length > 0 && answer ? answer.quote : null;
-  const updating = sendable.length > 0 && (!answer || answer.key !== quoteKey);
+  const anythingToPrice = sendable.length > 0 || sendableSets.length > 0;
+  const quote = anythingToPrice && answer ? answer.quote : null;
+  const updating = anythingToPrice && (!answer || answer.key !== quoteKey);
   const byLine = new Map<string, QuoteLine>((quote?.lines ?? []).map((line) => [lineId(line), line]));
+  const bySet = new Map<string, QuoteSet>((quote?.sets ?? []).map((set) => [set.setId, set]));
 
   // ---- the cart ----
-  function addProduct(product: Suggestion) {
+  function addProduct(product: ProductSuggestion) {
     setFailure(null);
     const packId = product.packId;
     // A pack takes its contents out of the stock, so only whole packs that are on the shelf can be sold.
@@ -527,12 +584,53 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
     );
   }
 
+  function addSet(item: SetSuggestion) {
+    setFailure(null);
+    const name = lang === "th" ? item.nameTh : item.nameJa;
+    if (item.available <= 0) {
+      setNotice(t.setOutOfStock(name));
+      return;
+    }
+    const current = setsRef.current;
+    const existing = current.find((set) => set.setId === item.id);
+    const next = (existing ? (parseWhole(existing.qty) ?? 0) : 0) + 1;
+    if (next > item.available) {
+      setNotice(t.setNoMore(name, item.available));
+      return;
+    }
+    setNotice(null);
+    commitSets(
+      existing
+        ? current.map((set) => (set.setId === item.id ? { ...set, qty: String(next), available: item.available } : set))
+        : [...current, { setId: item.id, nameTh: item.nameTh, nameJa: item.nameJa, qty: "1", available: item.available, items: item.items }],
+    );
+  }
+  const setSetQty = (setId: string, qty: string) => {
+    setFailure(null);
+    commitSets(setsRef.current.map((set) => (set.setId === setId ? { ...set, qty } : set)));
+  };
+  const stepSet = (set: CartSet, delta: number) => {
+    const next = (parseWhole(set.qty) ?? 0) + delta;
+    if (next < 1) return;
+    if (next > set.available) {
+      setNotice(t.setNoMore(lang === "th" ? set.nameTh : set.nameJa, set.available));
+      return;
+    }
+    setNotice(null);
+    setSetQty(set.setId, String(next));
+  };
+  const removeSet = (setId: string) => {
+    setFailure(null);
+    commitSets(setsRef.current.filter((set) => set.setId !== setId));
+  };
+  const addSuggestion = (item: Suggestion) => (item.kind === "set" ? addSet(item) : addProduct(item));
+
   function onEnter(query: string, found: Suggestion[]): boolean {
     const wanted = query.normalize("NFKC").trim();
-    const exact = found.find((item) => item.sku.toLowerCase() === wanted.toLowerCase() || item.barcode === wanted);
+    const exact = found.find((item) => item.kind !== "set" && (item.sku.toLowerCase() === wanted.toLowerCase() || item.barcode === wanted));
     const pick = exact ?? (found.length === 1 ? found[0] : undefined);
     if (pick) {
-      addProduct(pick);
+      addSuggestion(pick);
       return true;
     }
     setNotice(found.length === 0 ? t.notFound : t.several);
@@ -581,7 +679,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
   // Only a cash payment has to cover the total here; a transfer or cash on delivery takes nothing at the counter.
   const cashOk = method !== "cash" || total === 0 || (cash !== null && total !== null && cash >= total);
   const change = method === "cash" && total !== 0 && cash !== null && total !== null && cash >= total ? cash - total : null;
-  const quantitiesValid = lines.every((line) => quantityOf(line) !== null);
+  const quantitiesValid = lines.every((line) => quantityOf(line) !== null) && cartSets.every((set) => (parseWhole(set.qty) ?? 0) >= 1);
   const recipientOk = cleanRecipient(recipient) !== null;
   const deliveryOk = !delivery || (recipientOk && !feeInvalid);
   const canPay =
@@ -591,10 +689,10 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
   const blockers: string[] = [];
   if (!done && !paying && !updating && !canPay) {
     const waitingForWeight = lines.some((line) => line.soldByWeight && line.qty.trim() === "");
-    if (lines.length === 0) blockers.push(t.blocks.cart);
+    if (lines.length === 0 && cartSets.length === 0) blockers.push(t.blocks.cart);
     if (waitingForWeight) blockers.push(t.blocks.weight);
-    if (lines.some((line) => !(line.soldByWeight && line.qty.trim() === "") && quantityOf(line) === null)) blockers.push(t.blocks.quantity);
-    if (lines.length > 0 && quantitiesValid && quote && !quote.ready) blockers.push(t.blocks.items);
+    if (lines.some((line) => !(line.soldByWeight && line.qty.trim() === "") && quantityOf(line) === null) || cartSets.some((set) => (parseWhole(set.qty) ?? 0) < 1)) blockers.push(t.blocks.quantity);
+    if ((lines.length > 0 || cartSets.length > 0) && quantitiesValid && quote && !quote.ready) blockers.push(t.blocks.items);
     if (delivery) {
       const missing = recipientProblems(recipient);
       if (missing.length > 0) blockers.push(t.blocks.recipient(missing.map((field: RecipientField) => t.recipientFields[field]).join(", ")));
@@ -615,6 +713,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
         const response = await saveOrderEdit({
           saleId: edit.saleId,
           lines: sendable,
+          sets: sendableSets,
           discount,
           free: anyFree ? { reason: freeReason, note: freeNote.trim() } : null,
           fees,
@@ -641,6 +740,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
       const response = await checkoutSale({
         requestId: attempt.current.id,
         lines: sendable,
+        sets: sendableSets,
         customerId,
         discount,
         free: anyFree ? { reason: freeReason, note: freeNote.trim() } : null,
@@ -691,6 +791,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
 
   function newSale() {
     commit([]);
+    commitSets([]);
     setCustomer(null);
     setDiscountKind("none");
     setDiscountText("");
@@ -802,10 +903,31 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
                 hideLabel
                 autoFocus
                 clearOnSelect
-                onSelect={addProduct}
+                onSelect={addSuggestion}
                 onEnter={onEnter}
                 renderItem={(item, query) => {
                   const primary = lang === "th" ? item.nameTh : item.nameJa;
+                  if (item.kind === "set") {
+                    return (
+                      <div className={`flex items-center gap-3 ${item.available <= 0 ? "opacity-60" : ""}`} data-testid="set-suggestion">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold">
+                            <Highlight value={primary} query={query} />
+                            <span className="ml-1.5 rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-800">{t.setTag}</span>
+                          </p>
+                          <p className="truncate text-xs text-slate-500">
+                            {item.items.map((entry) => `${lang === "th" ? entry.nameTh : entry.nameJa} × ${entry.quantity}`).join(" + ")}
+                          </p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p className="text-sm font-semibold">{yen(item.price)}</p>
+                          <p className={`text-xs ${item.available <= 0 ? "font-semibold text-red-600" : "text-slate-500"}`}>
+                            {item.available <= 0 ? t.out : `${t.stock} ${item.available}`}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  }
                   const out = item.packId ? item.stockQuantity < (item.packContents ?? 1) : item.stockQuantity <= 0;
                   return (
                     <div className={`flex items-center gap-3 ${out ? "opacity-60" : ""} ${item.packId ? "ml-4 border-l-2 border-amber-300 pl-3" : ""}`}>
@@ -845,9 +967,9 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
           title={t.cart}
           tone="sky"
           label={t.cart}
-          badge={lines.length > 0 ? <span className="rounded-full bg-sky-600 px-2 py-0.5 text-xs font-bold text-white">{lines.length}</span> : null}
+          badge={lines.length + cartSets.length > 0 ? <span className="rounded-full bg-sky-600 px-2 py-0.5 text-xs font-bold text-white">{lines.length + cartSets.length}</span> : null}
         >
-          {lines.length === 0 ? (
+          {lines.length === 0 && cartSets.length === 0 ? (
             <div className="flex flex-col items-center gap-2 px-5 py-8 text-center text-sm text-slate-500">
               <span className="grid size-12 place-items-center rounded-full bg-sky-50 text-sky-500"><Icon name="cart" className="size-6" /></span>
               {t.cartEmpty}
@@ -986,6 +1108,75 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
                       type="button"
                       aria-label={`${t.remove} ${line.sku}${line.packId ? ` ${lang === "th" ? line.packNameTh : line.packNameJa}` : ""}`}
                       onClick={() => removeLine(lineId(line))}
+                      className="grid size-9 cursor-pointer place-items-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
+                    >
+                      <Icon name="close" />
+                    </button>
+                  </li>
+                );
+              })}
+              {cartSets.map((set) => {
+                const priced = bySet.get(set.setId);
+                const count = parseWhole(set.qty);
+                const name = lang === "th" ? set.nameTh : set.nameJa;
+                const other = lang === "th" ? set.nameJa : set.nameTh;
+                const problem = count === null || count < 1 ? "invalid_quantity" : (priced?.problem ?? null);
+                const problemText = !problem ? null : t.setProblems[problem];
+                const shown = priced && priced.items.length > 0
+                  ? priced.items.map((item) => ({ key: item.sku, name: lang === "th" ? item.nameTh : item.nameJa, quantity: item.quantity, price: item.unitPrice }))
+                  : set.items.map((item) => ({ key: item.sku, name: lang === "th" ? item.nameTh : item.nameJa, quantity: item.quantity * (count ?? 1), price: item.price }));
+                return (
+                  <li key={`set-${set.setId}`} data-testid="cart-set" data-set={set.nameJa} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+                    <div className="min-w-0 flex-1 basis-48">
+                      <p className="truncate text-sm font-semibold">
+                        {name}
+                        <span data-testid="set-tag" className="ml-1.5 rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-800">{t.setTag}</span>
+                      </p>
+                      <p className="truncate text-xs text-slate-500">{other}</p>
+                      <ul className="mt-1 space-y-0.5 border-l-2 border-violet-200 pl-2 text-xs text-slate-600" aria-label={t.setHolds}>
+                        {shown.map((item) => (
+                          <li key={item.key} data-testid="set-item" className="flex justify-between gap-3">
+                            <span className="truncate">{item.quantity} × {item.name}</span>
+                            <span className="shrink-0 tabular-nums">{yen(item.price)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      {problemText ? <p role="alert" className="text-xs font-semibold text-red-600">{problemText}</p> : null}
+                    </div>
+                    <div className="flex items-center gap-1" role="group" aria-label={t.qty}>
+                      <button
+                        type="button"
+                        aria-label={`${t.minus} ${set.nameJa}`}
+                        disabled={(count ?? 0) <= 1}
+                        onClick={() => stepSet(set, -1)}
+                        className="grid size-9 cursor-pointer place-items-center rounded-lg bg-slate-100 text-lg font-bold hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        −
+                      </button>
+                      <input
+                        aria-label={`${t.qty} ${set.nameJa}`}
+                        inputMode="numeric"
+                        value={set.qty}
+                        onChange={(event) => setSetQty(set.setId, event.target.value)}
+                        className={`h-9 w-20 rounded-lg border px-2 text-center ${problem ? "border-red-400 bg-red-50" : "border-line"}`}
+                      />
+                      <button
+                        type="button"
+                        aria-label={`${t.plus} ${set.nameJa}`}
+                        disabled={(count ?? 0) + 1 > set.available}
+                        onClick={() => stepSet(set, 1)}
+                        className="grid size-9 cursor-pointer place-items-center rounded-lg bg-slate-100 text-lg font-bold hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        +
+                      </button>
+                    </div>
+                    <p className={`w-24 text-right font-semibold ${updating ? "opacity-40" : ""}`} data-testid="set-total">
+                      {priced?.total != null ? yen(priced.total) : "—"}
+                    </p>
+                    <button
+                      type="button"
+                      aria-label={`${t.remove} ${set.nameJa}`}
+                      onClick={() => removeSet(set.setId)}
                       className="grid size-9 cursor-pointer place-items-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
                     >
                       <Icon name="close" />

@@ -219,6 +219,48 @@ export const productPackGroupPrices = pgTable(
   ],
 ).enableRLS();
 
+// A set: several products sold together at prices of their own (Soup set: 1 noodles at ¥300 + 2 eggs at
+// ¥80). There is no expiry and no group price; a set is just switched on or off. The register adds
+// the whole set by its name, and the sale keeps one line per product at the set's price.
+export const productSets = pgTable(
+  "product_sets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    nameTh: text("name_th").notNull(),
+    nameJa: text("name_ja").notNull(),
+    isActive: boolean("is_active").notNull().default(true),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("product_sets_name_th_lower_idx").on(sql`lower(${table.nameTh})`),
+    uniqueIndex("product_sets_name_ja_lower_idx").on(sql`lower(${table.nameJa})`),
+    check("product_sets_names_check", sql`length(trim(${table.nameTh})) > 0 and length(trim(${table.nameJa})) > 0`),
+  ],
+).enableRLS();
+
+// What a set holds: each product once, how many of it one set contains, and its tax-included price
+// inside the set (per unit).
+export const productSetItems = pgTable(
+  "product_set_items",
+  {
+    setId: uuid("set_id")
+      .notNull()
+      .references(() => productSets.id, { onDelete: "cascade" }),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "restrict" }),
+    quantity: integer("quantity").notNull(),
+    price: integer("price").notNull(),
+    position: integer("position").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.setId, table.productId] }),
+    index("product_set_items_product_idx").on(table.productId),
+    check("product_set_items_quantity_check", sql`${table.quantity} between 1 and 99`),
+    check("product_set_items_price_check", sql`${table.price} > 0`),
+  ],
+).enableRLS();
+
 // Append-only: a database trigger (see migrations) rejects UPDATE and DELETE.
 export const stockMovements = pgTable(
   "stock_movements",

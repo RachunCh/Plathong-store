@@ -97,6 +97,8 @@ export async function resetTestData(run: Runner, options: ResetOptions): Promise
 
     if (options.products === "delete") {
       await run.query(`delete from product_group_prices`);
+      // A set holds products (its items are removed with it), so it goes before them.
+      await run.query(`delete from product_sets`);
       await run.query(`delete from products`);
     } else if (options.products === "zero") {
       await run.query(`update products set stock_quantity = 0`);

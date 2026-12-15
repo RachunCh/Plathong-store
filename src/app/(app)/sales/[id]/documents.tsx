@@ -114,6 +114,22 @@ function FreeNote({ sale }: { sale: ReceiptData }) {
 // "箱 (10)" or "袋 (0.25 kg)": the pack's name and what is in it.
 const packText = (pack: NonNullable<ReceiptData["items"][number]["pack"]>) => `${pack.nameJa} (${formatQuantity(pack.contents)}${pack.inKg ? " kg" : ""})`;
 
+type SaleItem = ReceiptData["items"][number];
+
+// The first line of each set (its lines are next to each other) gets the set's name above it.
+const startsSet = (items: SaleItem[], index: number) =>
+  items[index].set !== null && (index === 0 || items[index - 1].set?.nameJa !== items[index].set?.nameJa || items[index - 1].set?.count !== items[index].set?.count);
+
+// "セット: 麺セット × 2" and the Thai name under it.
+function SetTitle({ set }: { set: NonNullable<SaleItem["set"]> }) {
+  return (
+    <>
+      セット: {set.nameJa} × {set.count}
+      <span className="block text-xs font-normal text-slate-500">เซ็ต: {set.nameTh}</span>
+    </>
+  );
+}
+
 // The narrow receipt (about 80 mm wide, like a till roll).
 export function ReceiptView({ sale }: { sale: ReceiptData }) {
   const anyReduced = [...sale.items, ...sale.fees].some((line) => isReduced(line.ratePercentage));
@@ -131,8 +147,11 @@ export function ReceiptView({ sale }: { sale: ReceiptData }) {
       </div>
 
       <ul className="divide-y divide-dashed divide-slate-300 border-y border-dashed border-slate-400 text-sm" data-testid="receipt-lines">
-        {sale.items.map((item) => (
-          <li key={item.id} className="py-1">
+        {sale.items.flatMap((item, index) => [
+          ...(startsSet(sale.items, index) ? [
+            <li key={`${item.id}-set`} data-testid="set-title" className="bg-slate-100 px-1 py-1 text-xs font-semibold"><SetTitle set={item.set!} /></li>,
+          ] : []),
+          <li key={item.id} className={`py-1 ${item.set ? "pl-3" : ""}`}>
             <p className="font-medium">
               {isReduced(item.ratePercentage) ? "※" : ""}{item.nameJa}
               {item.free ? <span className="ml-1 rounded border border-slate-500 px-1 text-xs font-semibold">無償</span> : null}
@@ -145,8 +164,8 @@ export function ReceiptView({ sale }: { sale: ReceiptData }) {
               </span>
               <span className="text-sm tabular-nums">{yen(item.lineTotal)}</span>
             </div>
-          </li>
-        ))}
+          </li>,
+        ])}
         {sale.fees.map((fee) => (
           <li key={fee.id} className="flex justify-between gap-2 py-1">
             <span>{isReduced(fee.ratePercentage) ? "※" : ""}{fee.nameJa}</span>
@@ -207,9 +226,14 @@ export function DeliveryNoteView({ sale }: { sale: ReceiptData }) {
           </tr>
         </thead>
         <tbody>
-          {sale.items.map((item) => (
+          {sale.items.flatMap((item, index) => [
+            ...(startsSet(sale.items, index) ? [
+              <tr key={`${item.id}-set`} data-testid="set-title" className="border-b border-slate-200 bg-slate-100">
+                <td colSpan={4} className="px-1 py-1 text-xs font-semibold"><SetTitle set={item.set!} /></td>
+              </tr>,
+            ] : []),
             <tr key={item.id} className="border-b border-slate-200">
-              <td className="py-1">
+              <td className={`py-1 ${item.set ? "pl-3" : ""}`}>
                 {isReduced(item.ratePercentage) ? "※" : ""}{item.nameJa}{item.pack ? `（${item.pack.nameJa}）` : ""}
                 <span className="block text-xs text-slate-500">{item.nameTh}{item.pack ? ` (${item.pack.nameTh})` : ""}</span>
                 {item.free ? <span className="block text-xs font-semibold text-slate-700">無償</span> : null}
@@ -217,8 +241,8 @@ export function DeliveryNoteView({ sale }: { sale: ReceiptData }) {
               <td className="py-1 text-right tabular-nums">{formatQuantity(item.quantity)}{item.soldByWeight ? " kg" : ""}</td>
               <td className="py-1 text-right tabular-nums">{plainAmount(item.unitPrice)}{item.soldByWeight ? "/kg" : item.pack ? `/${item.pack.nameJa}` : ""}</td>
               <td className="py-1 text-right tabular-nums">{plainAmount(item.lineTotal)}</td>
-            </tr>
-          ))}
+            </tr>,
+          ])}
           {sale.fees.map((fee) => (
             <tr key={fee.id} className="border-b border-slate-200">
               <td className="py-1">{isReduced(fee.ratePercentage) ? "※" : ""}{fee.nameJa}</td>

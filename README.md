@@ -177,6 +177,18 @@ Each sale line keeps the pack's name, contents and price as they were, the recei
 "箱 (10)", and the cost of a pack is the product's cost times its contents. Migration `0019`
 adds the tables and the starter names.
 
+**Product sets.** A set is several products sold together at special prices (for example a Soup set:
+1 noodles at ¥250 and 2 eggs at ¥80 each). On **Products → Product Sets** (`/sets`, needs
+`product.manage`) you give the set a Thai and a Japanese name, pick the products (search, quantity
+starts at 1, the price starts at the regular price) and set each product's price inside the set
+(tax-included whole yen). A set has no expiry and no customer-group price: switch it on or off instead
+of deleting it. At the register, staff type the set's name in the search box and add it; the server
+prices each product at the set's price, takes each product's stock and the sale keeps one line per
+product with the set's name (the receipt and delivery note show "セット: name × n" above them).
+A set can't be sold when it is off, a product in it is off or now sold by weight, or the stock is
+short. Cancelling puts the stock back, and the items of a cash-on-delivery order can be edited with
+sets too. Migration `0023` adds the tables.
+
 `/products/[id]/stock` shows a product's stock and its history (anyone who can
 view products). With the `inventory.adjust` permission you can record a **stock
 in** (adds to the stock) or an **adjustment** (sets the stock to the counted

@@ -170,6 +170,13 @@ export const saleItems = pgTable(
     packContents: numeric("pack_contents", { precision: 9, scale: 3, mode: "number" }),
     // The contents are kg (the product was sold by weight), so the receipt can say "0.25 kg".
     packInKg: boolean("pack_in_kg"),
+    // Set when the line came from a set (Soup set): its name as it was, and how many sets were sold. Then
+    // `quantity` is what one set holds of the product times `set_count`, and the price is the set's price.
+    // No foreign key on set_id: the set may be changed later.
+    setId: uuid("set_id"),
+    setNameTh: text("set_name_th"),
+    setNameJa: text("set_name_ja"),
+    setCount: integer("set_count"),
     // Up to 3 decimals for products sold by weight (0.786 kg).
     quantity: numeric("quantity", { precision: 9, scale: 3, mode: "number" }).notNull(),
     // Copied from the product: the price is per kg and the quantity is a weight in kg.
@@ -197,6 +204,8 @@ export const saleItems = pgTable(
       table.saleId,
       table.productId,
       sql`coalesce(${table.packId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
+      // The same product bought loose and inside a set is two lines.
+      sql`coalesce(${table.setId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
       // A free line and a paid line of the same product are two lines.
       sql`(${table.priceSource} = 'free')`,
     ),
@@ -211,7 +220,14 @@ export const saleItems = pgTable(
       "sale_items_price_check",
       sql`(${table.priceSource} = 'free' and ${table.unitPrice} = 0) or (${table.priceSource} <> 'free' and ${table.unitPrice} > 0)`,
     ),
-    check("sale_items_source_check", sql`${table.priceSource} in ('standard', 'group', 'free')`),
+    check("sale_items_source_check", sql`${table.priceSource} in ('standard', 'group', 'free', 'set')`),
+    // A line from a set has all the set's fields and the price source "set"; no other line has any.
+    check(
+      "sale_items_set_check",
+      sql`(${table.setId} is null and ${table.setNameTh} is null and ${table.setNameJa} is null and ${table.setCount} is null and ${table.priceSource} <> 'set')
+        or (${table.setId} is not null and ${table.setNameTh} is not null and ${table.setNameJa} is not null and ${table.setCount} > 0 and ${table.priceSource} = 'set'
+            and ${table.packId} is null and not ${table.soldByWeight})`,
+    ),
     // Price x quantity, rounded to the nearest yen.
     check("sale_items_total_check", sql`${table.lineTotal} = round(${table.unitPrice} * ${table.quantity})`),
   ],

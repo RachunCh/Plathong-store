@@ -8,6 +8,9 @@ import type { Carrier, FeeCode } from "./delivery";
 
 // What an order holds of each product's stock (product id -> units; a pack counts its contents), when it
 // can be edited. The editor and the checkout of the edit count it as available, since saving puts it back.
+// How many of a set the editor lets be added with the + button; the server still checks the stock.
+const EDIT_SET_LIMIT = 9999;
+
 export async function heldStock(saleId: string): Promise<Map<string, number>> {
   const [sale] = await db
     .select({ status: sales.status, paymentMethod: sales.paymentMethod, deliveryStatus: sales.deliveryStatus })
@@ -62,6 +65,11 @@ export async function loadEditableOrder(id: string): Promise<EditOrder | null> {
         packNameJa: saleItems.packNameJa,
         packContents: saleItems.packContents,
         packInKg: saleItems.packInKg,
+        setId: saleItems.setId,
+        setNameTh: saleItems.setNameTh,
+        setNameJa: saleItems.setNameJa,
+        setCount: saleItems.setCount,
+        unitPrice: saleItems.unitPrice,
         priceSource: saleItems.priceSource,
         quantity: saleItems.quantity,
         sku: saleItems.sku,
@@ -94,7 +102,25 @@ export async function loadEditableOrder(id: string): Promise<EditOrder | null> {
     customer: sale.customerId ? { id: sale.customerId, name: sale.customerName ?? "", phone: sale.customerPhone, groupName: sale.customerGroupName ?? "" } : null,
     recipient: { name: sale.deliveryName ?? "", phone: sale.deliveryPhone ?? "", postalCode: sale.deliveryPostalCode ?? "", address: sale.deliveryAddress ?? "" },
     carrier: (sale.carrier ?? "other") as Carrier,
-    lines: items.map((item) => {
+    // The sets of the order, each as one entry with what one set holds; the editor prices them again.
+    sets: [
+      ...items
+        .filter((item) => item.setId !== null)
+        .reduce((all, item) => {
+          const entry = all.get(item.setId!) ?? {
+            setId: item.setId!,
+            nameTh: item.setNameTh ?? "",
+            nameJa: item.setNameJa ?? "",
+            qty: String(item.setCount ?? 1),
+            available: EDIT_SET_LIMIT,
+            items: [] as EditOrder["sets"][number]["items"],
+          };
+          entry.items.push({ sku: item.sku, nameTh: item.nameTh, nameJa: item.nameJa, quantity: item.quantity / (item.setCount ?? 1), price: item.unitPrice });
+          return all.set(item.setId!, entry);
+        }, new Map<string, EditOrder["sets"][number]>())
+        .values(),
+    ],
+    lines: items.filter((item) => item.setId === null).map((item) => {
       const available = item.stock + (held.get(item.productId) ?? 0);
       const isPack = item.packId !== null;
       return {

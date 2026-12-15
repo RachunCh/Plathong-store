@@ -9,6 +9,9 @@ const lines = z
   .array(z.object({ productId: z.uuid(), packId: z.uuid().nullable().optional(), free: z.boolean().optional(), quantity: z.number().positive().max(MAX_QUANTITY) }))
   .max(MAX_LINES);
 
+// The sets bought: which set and how many (never a price).
+const sets = z.array(z.object({ setId: z.uuid(), quantity: z.number().positive().max(MAX_QUANTITY) })).max(MAX_LINES);
+
 const discount = z.discriminatedUnion("type", [
   z.object({ type: z.literal("none") }),
   z.object({ type: z.literal("amount"), value: z.number().int().min(1).max(MAX_SUBTOTAL) }),
@@ -37,6 +40,7 @@ export const quoteSchema = z.object({
   // Set by the order editor: the order whose stock is put back when saving.
   editSaleId: z.uuid().optional(),
   lines,
+  sets: sets.default([]),
   customerId: z.uuid().nullable(),
   discount,
   fees: fees.default([]),
@@ -44,7 +48,8 @@ export const quoteSchema = z.object({
 
 export const checkoutSchema = z.object({
   requestId: z.uuid(),
-  lines: lines.min(1),
+  lines,
+  sets: sets.default([]),
   customerId: z.uuid().nullable(),
   discount,
   free: z.object({ reason: z.enum(FREE_REASONS), note: z.string().max(300) }).nullable().optional(),
@@ -55,15 +60,16 @@ export const checkoutSchema = z.object({
     z.object({ method: z.literal("bank_transfer") }),
     z.object({ method: z.literal("cod") }),
   ]),
-});
+}).refine((request) => request.lines.length + request.sets.length > 0, { path: ["lines"] });
 
 // What the order editor sends to save a change (the delivery and the customer stay as they are).
 export const editSchema = z.object({
   saleId: z.uuid(),
-  lines: lines.min(1),
+  lines,
+  sets: sets.default([]),
   discount,
   free: z.object({ reason: z.enum(FREE_REASONS), note: z.string().max(300) }).nullable().optional(),
   fees: fees.default([]),
-});
+}).refine((request) => request.lines.length + request.sets.length > 0, { path: ["lines"] });
 
 export type CheckoutRequest = z.infer<typeof checkoutSchema>;

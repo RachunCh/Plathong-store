@@ -5,8 +5,9 @@ import { productImageUrl } from "@/server/storage";
 import { type SalePack, type SaleProduct, loadCustomer, loadFeeRate, loadGroupPrices, loadPackGroupPrices, loadPacks, loadPacksByProduct, loadProducts } from "./cart";
 import { bundleSplit } from "./bundles";
 import { type LineRequest, mergeLines, stockMilli } from "./lines";
+import { type SetRequest, loadSets, mergeSets } from "./sets";
 import type { FeeCode } from "./delivery";
-import { type Discount, MAX_LINES, calculateSale } from "./calc";
+import { type Discount, MAX_LINES, MAX_QUANTITY, calculateSale } from "./calc";
 
 export type QuoteProblem =
   | "product_not_found"
@@ -15,6 +16,30 @@ export type QuoteProblem =
   | "invalid_quantity"
   | "whole_quantity_only"
   | "out_of_stock";
+
+export type QuoteSetProblem = "set_not_found" | "set_inactive" | "set_unavailable" | "invalid_quantity" | "out_of_stock";
+
+// A set in the cart, worked out into its products at the set's prices.
+export type QuoteSet = {
+  setId: string;
+  nameTh: string;
+  nameJa: string;
+  count: number;
+  items: {
+    productId: string;
+    sku: string;
+    nameTh: string;
+    nameJa: string;
+    // What the whole order takes of this product from this set (one set's quantity times the count).
+    quantity: number;
+    unitPrice: number;
+    lineTotal: number | null;
+    ratePercentage: number;
+  }[];
+  // Null while the set can't be priced.
+  total: number | null;
+  problem: QuoteSetProblem | null;
+};
 
 export type QuoteLine = {
   productId: string;
@@ -45,6 +70,7 @@ export type QuoteLine = {
 
 export type Quote = {
   lines: QuoteLine[];
+  sets: QuoteSet[];
   customer: { id: string; name: string; groupName: string } | null;
   customerProblem: "customer_not_found" | "customer_inactive" | null;
   subtotal: number | null;
@@ -61,6 +87,7 @@ export type Quote = {
 
 export type QuoteInput = {
   lines: LineRequest[];
+  sets?: SetRequest[];
   customerId: string | null;
   discount: Discount;
   fees?: { code: FeeCode; amount: number }[];
@@ -77,7 +104,11 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
   const ids = [...new Set(merged.map((line) => line.productId))];
   const packIds = [...new Set(merged.flatMap((line) => (line.packId ? [line.packId] : [])))];
 
-  const found = await loadProducts(db, ids, false);
+  const mergedSets = mergeSets((input.sets ?? []).slice(0, MAX_LINES));
+  const setsById = await loadSets(db, mergedSets.map((set) => set.setId));
+  const setProductIds = [...setsById.values()].flatMap((set) => set.items.map((item) => item.productId));
+
+  const found = await loadProducts(db, [...new Set([...ids, ...setProductIds])], false);
   const foundPacks = await loadPacks(db, packIds);
   const productPackOf = await loadPacksByProduct(db, ids);
   const allPackIds = [...new Set([...packIds, ...[...productPackOf.values()].map((pack) => pack.id)])];
@@ -103,6 +134,31 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
     const pack = line.packId ? (foundPacks.get(line.packId) ?? null) : null;
     usedMilli.set(line.productId, (usedMilli.get(line.productId) ?? 0) + stockMilli(line, pack));
   }
+
+  // What the sets take out of the stock too.
+  for (const set of mergedSets) {
+    for (const item of setsById.get(set.setId)?.items ?? []) {
+      usedMilli.set(item.productId, (usedMilli.get(item.productId) ?? 0) + item.quantity * set.count * 1000);
+    }
+  }
+
+  const quoteSets: QuoteSet[] = mergedSets.map((set) => {
+    const definition = setsById.get(set.setId);
+    const items: QuoteSet["items"] = (definition?.items ?? []).flatMap((item) => {
+      const product = found.get(item.productId);
+      return product
+        ? [{ productId: product.id, sku: product.sku, nameTh: product.nameTh, nameJa: product.nameJa, quantity: item.quantity * set.count, unitPrice: item.price, lineTotal: null, ratePercentage: Number(product.ratePercentage) }]
+        : [];
+    });
+    let problem: QuoteSetProblem | null = null;
+    if (!definition) problem = "set_not_found";
+    else if (!definition.isActive) problem = "set_inactive";
+    else if (!set.valid) problem = "invalid_quantity";
+    else if (definition.items.length === 0 || definition.items.some((item) => { const product = found.get(item.productId); return !product || !product.isActive || product.soldByWeight; })) problem = "set_unavailable";
+    else if (definition.items.some((item) => item.quantity * set.count > MAX_QUANTITY)) problem = "invalid_quantity";
+    else if (definition.items.some((item) => (usedMilli.get(item.productId) ?? 0) / 1000 > found.get(item.productId)!.stock + (input.giveBack?.get(item.productId) ?? 0))) problem = "out_of_stock";
+    return { setId: set.setId, nameTh: definition?.nameTh ?? "", nameJa: definition?.nameJa ?? "", count: set.count, items, total: null, problem };
+  });
 
   const lines: QuoteLine[] = merged.map((line) => {
     const { productId } = line;
@@ -168,6 +224,7 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
           ...(line.bundle.rest > 0 ? [{ unitPrice: line.unitPrice, quantity: line.bundle.rest }] : []),
         ]
       : [{ unitPrice: line.unitPrice, quantity: line.quantity }];
+  const pricedSets = quoteSets.filter((set) => set.problem === null || set.problem === "out_of_stock");
   const calcLines = [
     ...pricing.flatMap((line) =>
       partsOf(line).map((part) => ({
@@ -176,6 +233,15 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
         unitPrice: part.unitPrice,
         quantity: part.quantity,
         free: line.free,
+      })),
+    ),
+    ...pricedSets.flatMap((set) =>
+      set.items.map((item) => ({
+        taxRateId: String(item.ratePercentage),
+        ratePercentage: item.ratePercentage,
+        unitPrice: item.unitPrice,
+        quantity: item.quantity,
+        free: false,
       })),
     ),
     ...(feeRate
@@ -195,6 +261,13 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
       const count = partsOf(line).length;
       line.lineTotal = totals.slice(at, at + count).reduce((sum, value) => sum + value, 0);
       at += count;
+    }
+    for (const set of pricedSets) {
+      set.items.forEach((item, index) => {
+        item.lineTotal = totals[at + index];
+      });
+      set.total = set.items.reduce((sum, item) => sum + (item.lineTotal ?? 0), 0);
+      at += set.items.length;
     }
   };
 
@@ -226,12 +299,13 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
   }
 
   const ready =
-    lines.length > 0 &&
+    lines.length + quoteSets.length > 0 &&
     lines.every((line) => line.problem === null) &&
+    quoteSets.every((set) => set.problem === null) &&
     customerProblem === null &&
     discountProblem === null &&
     feeProblem === null &&
     calculation.ok;
 
-  return { lines, customer, customerProblem, subtotal, discountAmount, total, taxLines, discountProblem, feeProblem, ready };
+  return { lines, sets: quoteSets, customer, customerProblem, subtotal, discountAmount, total, taxLines, discountProblem, feeProblem, ready };
 }

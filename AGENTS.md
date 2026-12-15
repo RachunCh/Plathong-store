@@ -195,6 +195,15 @@ form never shows old values.
   preview must be updated whenever a product field is added (the pack columns were); the Example sheet
   rows are tested to be valid.
   Test data for packs: `addPack` in `tests/support/fixtures.ts` and `tests/e2e/helpers.ts`.
+- **Product sets** (`product_sets` + `product_set_items`, `/sets` with `product.manage`, `src/server/sets/*`): a
+  cart/request carries `sets: [{ setId, quantity }]` NEXT TO `lines` (never a price; `src/server/sales/sets.ts`
+  `mergeSets`/`loadSets`). `priceSale` and `quoteSale` both expand a set into one priced line per product at the set's
+  price (`price_source = 'set'`; no group price, no auto pack price, never free, whole products only) and add its
+  products to the stock check/locks; `editSale` must lock a set's products too. A sale line keeps `set_id`/`set_name_*`/
+  `set_count` as a snapshot with no foreign key, `quantity` = what one set holds x `set_count`, and the unique line index
+  includes `set_id`. A change to set pricing must be made in both `quote.ts` and `checkout.ts` and covered by
+  `tests/integration/set-sales.test.ts`. The register search (`/api/products/suggest-sale`) returns sets (`kind: "set"`)
+  first, then products. Test data: `addSet` in `tests/support/fixtures.ts` and `tests/e2e/helpers.ts`.
 - **Editing a COD order** (`src/server/sales/edit.ts`, `edit-load.ts`, `edit-actions.ts`, `sale.edit`): the ONLY way a
   sale's lines or amounts change after it is made. It is done in one transaction that first locks the sale, saves the
   old version in `sale_revisions`, calls `set_config('app.sale_edit', <id>, true)` (the DB triggers in migration 0021 allow

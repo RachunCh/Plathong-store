@@ -7,8 +7,9 @@ import { type SaleCustomer, type SalePack, loadCustomer, loadFeeRate, loadGroupP
 import { bundleSplit } from "./bundles";
 import { FREE_REASONS, type FreeReason } from "./free";
 import { type LineRequest, mergeLines, stockMilli } from "./lines";
+import { type MergedSet, type SetRequest, loadSets, mergeSets } from "./sets";
 import { roundQuantity } from "@/server/stock/schema";
-import { type CalcError, type Discount, MAX_LINES, MAX_SUBTOTAL, calculateSale, changeFor } from "./calc";
+import { type CalcError, type Discount, MAX_LINES, MAX_QUANTITY, MAX_SUBTOTAL, calculateSale, changeFor } from "./calc";
 import { CARRIERS, type Carrier, FEE_CODES, FEE_NAMES, type FeeCode, type Recipient, cleanRecipient } from "./delivery";
 
 export type CheckoutInput = {
@@ -17,6 +18,8 @@ export type CheckoutInput = {
   // What the customer is buying: a product, optionally one of its packs, and how many. There are no
   // prices here on purpose: the server looks every price up itself.
   lines: LineRequest[];
+  // The sets bought (a set and how many of it); each is worked out into its products at the set's prices.
+  sets?: SetRequest[];
   customerId: string | null;
   discount: Discount;
   // Why the free lines (the ones with `free: true`) are given away. Required when there is one.
@@ -39,6 +42,9 @@ export type CheckoutError =
   | "product_not_found"
   | "product_inactive"
   | "pack_not_found"
+  | "set_not_found"
+  | "set_inactive"
+  | "set_unavailable"
   | "customer_not_found"
   | "customer_inactive"
   | "whole_quantity_only"
@@ -65,6 +71,8 @@ export type CheckoutResult =
       packs: string | null;
       // How many lines were given away free.
       freeLines: number;
+      // The sets sold, "name×count" (for the audit log).
+      sets: string | null;
       // True when this request had already been paid (a repeat send); nothing new was made.
       replayed: boolean;
     }
@@ -110,6 +118,7 @@ async function findByRequest(tx: Tx, requestId: string): Promise<CheckoutResult 
         weights: null,
         packs: null,
         freeLines: 0,
+        sets: null,
         replayed: true,
       }
     : null;
@@ -118,6 +127,7 @@ async function findByRequest(tx: Tx, requestId: string): Promise<CheckoutResult 
 // What the register (or the order editor) sends, checked before anything is read or locked.
 export type PrepareInput = {
   lines: LineRequest[];
+  sets?: SetRequest[];
   free?: FreeReason | null;
   fees?: { code: FeeCode; amount: number }[];
   fulfillment?: CheckoutInput["fulfillment"];
@@ -128,6 +138,7 @@ export type Prepared = {
   wanted: Map<string, { key: string; productId: string; packId: string | null; free: boolean; milli: number; valid: boolean; quantity: number }>;
   productIds: string[];
   packIds: string[];
+  sets: MergedSet[];
   fees: { code: FeeCode; amount: number }[];
   delivery: { recipient: Recipient; carrier: Carrier } | null;
   anyFree: boolean;
@@ -143,8 +154,10 @@ export function prepareRequest(input: PrepareInput): Refusal | { ok: true; prepa
   const merged = mergeLines(input.lines);
   for (const line of merged) if (!line.valid) return refuse("invalid_quantity", { productId: line.productId });
   const wanted = new Map(merged.map((line) => [line.key, { ...line, quantity: line.milli / 1000 }]));
-  if (wanted.size === 0) return refuse("empty_cart");
-  if (wanted.size > MAX_LINES) return refuse("too_many_lines");
+  const sets = mergeSets(input.sets ?? []);
+  for (const set of sets) if (!set.valid) return refuse("invalid_quantity");
+  if (wanted.size === 0 && sets.length === 0) return refuse("empty_cart");
+  if (wanted.size + sets.length > MAX_LINES) return refuse("too_many_lines");
   // Free lines need a reason (gift, for the manufacturer, or other with a note).
   const anyFree = merged.some((line) => line.free);
   const freeNote = input.free?.note.trim() ?? "";
@@ -180,8 +193,8 @@ export function prepareRequest(input: PrepareInput): Refusal | { ok: true; prepa
     }
     feeCodes.add(fee.code);
   }
-  if (wanted.size + fees.length > MAX_LINES) return refuse("too_many_lines");
-  return { ok: true, prepared: { wanted, productIds, packIds, fees, delivery, anyFree, freeNote } };
+  if (wanted.size + sets.length + fees.length > MAX_LINES) return refuse("too_many_lines");
+  return { ok: true, prepared: { wanted, productIds, packIds, sets, fees, delivery, anyFree, freeNote } };
 }
 
 // Looks up every price and checks everything in the transaction: the products are locked, the
@@ -194,9 +207,12 @@ export async function priceSale(
 ) {
   const { wanted, productIds, packIds, fees, anyFree, freeNote } = prepared;
   const input = { customerId: options.customerId, discount: options.discount };
+// The sets come first: the products inside them are locked together with the others.
+const setsById = await loadSets(tx, prepared.sets.map((set) => set.setId));
+const setProductIds = [...new Set([...setsById.values()].flatMap((set) => set.items.map((item) => item.productId)))];
 // Locked in a fixed order, so two cashiers selling the same things can't wait on each
 // other crosswise. Until this transaction ends, nobody else can sell or change these.
-const byId = await loadProducts(tx, productIds, true);
+const byId = await loadProducts(tx, [...new Set([...productIds, ...setProductIds])], true);
 const packs = await loadPacks(tx, packIds);
 
 // Checked after the lock, so a second copy of a request arriving at the same moment waits for the
@@ -210,6 +226,18 @@ if (early) return { ok: false as const, result: early };
     if (!product.isActive) return refuse("product_inactive", { productId: line.productId });
     // A pack that was removed since the register loaded it, or that belongs to another product.
     if (line.packId && packs.get(line.packId)?.productId !== line.productId) return refuse("pack_not_found", { productId: line.productId });
+  }
+
+  // A set must exist, be on, and hold only products that can still be sold by the piece.
+  for (const set of prepared.sets) {
+    const found = setsById.get(set.setId);
+    if (!found) return refuse("set_not_found");
+    if (!found.isActive) return refuse("set_inactive");
+    if (found.items.length === 0 || found.items.some((item) => { const product = byId.get(item.productId); return !product || !product.isActive || product.soldByWeight; })) {
+      return refuse("set_unavailable");
+    }
+    // One line of the sale per product must stay within the largest quantity.
+    if (found.items.some((item) => item.quantity * set.count > MAX_QUANTITY)) return refuse("invalid_quantity");
   }
 
   // A customer brings their group's special prices.
@@ -238,6 +266,12 @@ if (early) return { ok: false as const, result: early };
     }
     usedMilli.set(line.productId, (usedMilli.get(line.productId) ?? 0) + stockMilli(line, pack));
   }
+  // What the sets take out of the stock: what one set holds, times how many sets.
+  for (const set of prepared.sets) {
+    for (const item of setsById.get(set.setId)!.items) {
+      usedMilli.set(item.productId, (usedMilli.get(item.productId) ?? 0) + item.quantity * set.count * 1000);
+    }
+  }
   const shortages: Shortage[] = [];
   for (const [productId, milli] of usedMilli) {
     const product = byId.get(productId)!;
@@ -254,7 +288,9 @@ if (early) return { ok: false as const, result: early };
     quantity: number;
     free: boolean;
     unitPrice: number;
-    priceSource: "standard" | "group" | "free";
+    priceSource: "standard" | "group" | "free" | "set";
+    // Set when the line comes from a set: the set as it is now, and how many sets were bought.
+    set?: { id: string; nameTh: string; nameJa: string; count: number };
   };
   const expanded: PricedLine[] = [];
   for (const wantedLine of wanted.values()) {
@@ -277,10 +313,26 @@ if (early) return { ok: false as const, result: early };
     expanded.push({ product, pack: offer, quantity: split.packs, free: false, unitPrice: specialPack ?? offer.price, priceSource: specialPack === undefined ? "standard" : "group" });
     if (split.rest > 0) expanded.push({ ...line, quantity: split.rest });
   }
-  // A product's pack bought as a pack and by the piece is one line of the sale.
+  // The products of each set, at the set's price for each.
+  for (const set of prepared.sets) {
+    const found = setsById.get(set.setId)!;
+    for (const item of found.items) {
+      expanded.push({
+        product: byId.get(item.productId)!,
+        pack: null,
+        quantity: item.quantity * set.count,
+        free: false,
+        unitPrice: item.price,
+        priceSource: "set",
+        set: { id: found.id, nameTh: found.nameTh, nameJa: found.nameJa, count: set.count },
+      });
+    }
+  }
+  if (expanded.length + fees.length > MAX_LINES) return refuse("too_many_lines");
+  // A product's pack bought as a pack and by the piece is one line of the sale (a set's line is its own).
   const merged = new Map<string, PricedLine>();
   for (const line of expanded) {
-    const key = `${line.product.id}|${line.pack?.id ?? ""}|${line.free}`;
+    const key = `${line.product.id}|${line.pack?.id ?? ""}|${line.free}|${line.set?.id ?? ""}`;
     const existing = merged.get(key);
     if (existing) existing.quantity += line.quantity;
     else merged.set(key, { ...line });
@@ -333,6 +385,10 @@ export async function writeSaleLines(
       packNameTh: line.pack?.nameTh ?? null,
       packNameJa: line.pack?.nameJa ?? null,
       packContents: line.pack?.contents ?? null,
+      setId: line.set?.id ?? null,
+      setNameTh: line.set?.nameTh ?? null,
+      setNameJa: line.set?.nameJa ?? null,
+      setCount: line.set?.count ?? null,
       packInKg: line.pack ? line.product.soldByWeight : null,
       // A pack is counted in packs, never weighed, even when the product is sold by weight.
       soldByWeight: line.pack ? false : line.product.soldByWeight,
@@ -378,7 +434,7 @@ export async function writeSaleLines(
 // and their stock checked, the stock is taken off, and the sale, its lines, its tax lines
 // and the stock history are saved together. If anything is wrong nothing at all is saved.
 export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
-  const checked = prepareRequest({ lines: input.lines, free: input.free, fees: input.fees, fulfillment: input.fulfillment, paymentMethod: input.payment.method });
+  const checked = prepareRequest({ lines: input.lines, sets: input.sets, free: input.free, fees: input.fees, fulfillment: input.fulfillment, paymentMethod: input.payment.method });
   if (!checked.ok) return checked.result;
   const { prepared } = checked;
   const { delivery, fees, anyFree, freeNote } = prepared;
@@ -474,6 +530,8 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
           .map((line) => `${line.product.sku}:${line.quantity}`)
           .join(",") || null,
       freeLines: lines.filter((line) => line.free).length,
+      sets:
+        [...new Map(lines.flatMap((line) => (line.set ? [[line.set.id, `${line.set.nameJa}×${line.set.count}`] as const] : []))).values()].join(",") || null,
       packs:
         lines
           .filter((line) => line.pack)

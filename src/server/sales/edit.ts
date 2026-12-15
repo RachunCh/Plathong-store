@@ -10,12 +10,15 @@ import { loadProducts } from "./cart";
 import type { Carrier, FeeCode } from "./delivery";
 import type { FreeReason } from "./free";
 import type { LineRequest } from "./lines";
+import { type SetRequest, loadSets } from "./sets";
 
 export type EditInput = {
   saleId: string;
   // The whole new order: every line it should have now (the old lines are replaced), priced again
   // by the server at today's prices. There are never prices in this request.
   lines: LineRequest[];
+  // The sets the order should hold now (each set and how many of it).
+  sets?: SetRequest[];
   discount: Discount;
   fees: { code: FeeCode; amount: number }[];
   free?: FreeReason | null;
@@ -39,8 +42,8 @@ export type EditResult =
 const failure = (error: EditError, extra: { shortages?: Shortage[]; productId?: string } = {}): EditResult => ({ ok: false, error, ...extra });
 
 // "SKU:qty,SKU:qty" for the audit log.
-const describe = (lines: { sku: string; quantity: number; packNameJa?: string | null; free?: boolean }[]) =>
-  lines.map((line) => `${line.sku}${line.packNameJa ? `(${line.packNameJa})` : ""}${line.free ? "[free]" : ""}:${line.quantity}`).join(",");
+const describe = (lines: { sku: string; quantity: number; packNameJa?: string | null; free?: boolean; setNameJa?: string | null }[]) =>
+  lines.map((line) => `${line.sku}${line.packNameJa ? `(${line.packNameJa})` : ""}${line.free ? "[free]" : ""}${line.setNameJa ? `[set ${line.setNameJa}]` : ""}:${line.quantity}`).join(",");
 
 // Changes the items of a cash-on-delivery order that has not shipped. In one transaction: the version
 // as it is now is saved in sale_revisions, the old lines go back into stock, the new lines are priced
@@ -83,6 +86,7 @@ export async function editSale(input: EditInput): Promise<EditResult> {
     // The delivery stays as it is; the request is checked like a new cash-on-delivery order.
     const checked = prepareRequest({
       lines: input.lines,
+      sets: input.sets,
       free: input.free,
       fees: input.fees,
       paymentMethod: "cod",
@@ -111,6 +115,7 @@ export async function editSale(input: EditInput): Promise<EditResult> {
         packContents: saleItems.packContents,
         packNameJa: saleItems.packNameJa,
         priceSource: saleItems.priceSource,
+        setNameJa: saleItems.setNameJa,
       })
       .from(saleItems)
       .where(eq(saleItems.saleId, sale.id))
@@ -123,7 +128,8 @@ export async function editSale(input: EditInput): Promise<EditResult> {
     }
 
     // Every product touched, old or new, is locked in one go (a fixed order), so the stock below is exact.
-    const touched = [...new Set([...oldUsed.keys(), ...prepared.productIds])];
+    const newSets = await loadSets(tx, prepared.sets.map((set) => set.setId));
+    const touched = [...new Set([...oldUsed.keys(), ...prepared.productIds, ...[...newSets.values()].flatMap((set) => set.items.map((item) => item.productId))])];
     const lockedBefore = await loadProducts(tx, touched, true);
 
     const priced = await priceSale(tx, prepared, {
@@ -159,6 +165,7 @@ export async function editSale(input: EditInput): Promise<EditResult> {
         items: oldLinesFull.map((item) => ({
           sku: item.sku, nameTh: item.nameTh, nameJa: item.nameJa, quantity: item.quantity, soldByWeight: item.soldByWeight,
           packNameTh: item.packNameTh, packNameJa: item.packNameJa, packContents: item.packContents, packInKg: item.packInKg,
+          setNameTh: item.setNameTh, setNameJa: item.setNameJa, setCount: item.setCount,
           unitPrice: item.unitPrice, priceSource: item.priceSource, lineTotal: item.lineTotal, taxRatePercentage: item.taxRatePercentage,
         })),
         fees: oldFees.map((fee) => ({ code: fee.code, nameTh: fee.nameTh, nameJa: fee.nameJa, amount: fee.amount, taxRatePercentage: fee.taxRatePercentage })),
@@ -215,7 +222,7 @@ export async function editSale(input: EditInput): Promise<EditResult> {
       before: { total: sale.total, lines: describe(oldItems.map((item) => ({ ...item, free: item.priceSource === "free" }))) },
       after: {
         total: calculation.total,
-        lines: describe(lines.map((line) => ({ sku: line.product.sku, quantity: line.quantity, packNameJa: line.pack?.nameJa, free: line.free }))),
+        lines: describe(lines.map((line) => ({ sku: line.product.sku, quantity: line.quantity, packNameJa: line.pack?.nameJa, free: line.free, setNameJa: line.set?.nameJa }))),
       },
       freeLines: lines.filter((line) => line.free).length,
     };

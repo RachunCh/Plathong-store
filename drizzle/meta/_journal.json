@@ -162,6 +162,13 @@
       "when": 1797232108247,
       "tag": "0022_delivery_phone_optional",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797311391380,
+      "tag": "0023_product_sets",
+      "breakpoints": true
     }
   ]
 }

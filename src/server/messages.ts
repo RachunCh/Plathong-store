@@ -446,6 +446,46 @@ export const MESSAGES = {
     ja: "カートの商品のパックが変更または削除されました。その商品をカートから外して、もう一度追加してください",
     en: "A pack in the cart was changed or removed; remove that product and add it again",
   },
+  sale_set_missing: {
+    th: "เซ็ตในตะกร้าถูกลบแล้ว กรุณาเอาเซ็ตนั้นออกจากตะกร้า",
+    ja: "カートのセットは削除されました。カートから外してください",
+    en: "A set in the cart no longer exists; remove it from the cart",
+  },
+  sale_set_inactive: {
+    th: "เซ็ตในตะกร้าถูกปิดขายแล้ว กรุณาเอาออกจากตะกร้า",
+    ja: "カートのセットは販売停止中です。カートから外してください",
+    en: "A set in the cart is no longer for sale; remove it from the cart",
+  },
+  sale_set_unavailable: {
+    th: "เซ็ตในตะกร้ามีสินค้าที่ปิดขายหรือเปลี่ยนเป็นสินค้าชั่งน้ำหนักแล้ว กรุณาเอาเซ็ตออกจากตะกร้า",
+    ja: "カートのセットに、販売停止または計り売りになった商品があります。セットをカートから外してください",
+    en: "A set in the cart holds a product that is no longer for sale (or is now sold by weight); remove the set",
+  },
+  set_empty: {
+    th: "กรุณาเลือกสินค้าอย่างน้อย 1 รายการในเซ็ต",
+    ja: "セットに商品を1つ以上選んでください",
+    en: "Choose at least one product for the set",
+  },
+  set_too_many: {
+    th: "เซ็ตมีสินค้าได้ไม่เกิน 50 รายการ",
+    ja: "セットに入れられる商品は50個までです",
+    en: "A set can hold up to 50 products",
+  },
+  set_duplicate_product: {
+    th: "มีสินค้าซ้ำในเซ็ต",
+    ja: "同じ商品がセットに重複しています",
+    en: "The same product is in the set twice",
+  },
+  set_product_invalid: {
+    th: "สินค้านี้ใส่ในเซ็ตไม่ได้ (ปิดขายอยู่ ชั่งขาย หรือไม่พบ)",
+    ja: "この商品はセットに入れられません（販売停止・計り売り・または見つかりません）",
+    en: "This product can't be in a set (inactive, sold by weight, or not found)",
+  },
+  set_invalid_quantity: {
+    th: "จำนวนต้องเป็นจำนวนเต็ม 1-99",
+    ja: "数量は1〜99の整数で入力してください",
+    en: "Quantity must be a whole number from 1 to 99",
+  },
   sale_out_of_stock: {
     th: "สต็อกไม่พอ ไม่ได้บันทึกการขาย (จำนวนที่เหลือแสดงด้านล่าง)",
     ja: "在庫が足りないため、販売を保存しませんでした（残数は下記）",
