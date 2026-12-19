@@ -24,6 +24,7 @@ const ICON_PATHS: Record<string, string> = {
   "/dashboard": "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
   "/sales": "M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01",
   "/reports/sales": "M4 20V10M10 20V4M16 20v-8M22 20H2",
+  "/reports/manufacturer": "M3 21h18M5 21V10l5 3V10l5 3V5h4v16M9 17h.01M13 17h.01",
   "/reports/products": "M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6M20 16v-9",
   "/reports/profit": "M3 17l6-6 4 4 8-8M15 7h6v6",
   "/settings": "M3 10l1-5h16l1 5M3 10a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 4 0 2.5 2.5 0 0 0 4 0 2.5 2.5 0 0 0 5 0M5 10v10h14V10M10 20v-5h4v5",

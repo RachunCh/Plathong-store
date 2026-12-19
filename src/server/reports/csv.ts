@@ -1,3 +1,4 @@
+import type { ManufacturerReport } from "./manufacturer";
 import type { ProductSalesReport } from "./products";
 import type { SalesReport } from "./sales";
 
@@ -63,6 +64,16 @@ export function productSalesCsv(report: ProductSalesReport): string {
   const lines = [header.map(cell).join(",")];
   for (const row of report.rows) {
     lines.push([row.sku, row.nameTh, row.nameJa, row.quantity, row.byWeight ? "kg" : "pcs", row.free, row.packs, row.inSets, row.orders, row.revenue].map(cell).join(","));
+  }
+  return `\uFEFF${lines.join("\r\n")}\r\n`;
+}
+
+// What was given for the manufacturer, one row per product: the quantity (in the product's unit) and the orders it was in.
+export function manufacturerReportCsv(report: ManufacturerReport): string {
+  const header = ["SKU", "Name (Thai)", "Name (Japanese)", "Quantity", "Unit", "Orders"];
+  const lines = [header.map(cell).join(",")];
+  for (const row of report.products) {
+    lines.push([row.sku, row.nameTh, row.nameJa, row.quantity, row.byWeight ? "kg" : "pcs", row.orders].map(cell).join(","));
   }
   return `\uFEFF${lines.join("\r\n")}\r\n`;
 }

@@ -193,7 +193,7 @@ const text = {
     freeInfo: "รายการที่กดฟรีจะคิดเงิน 0 เยน แต่ยังตัดสต็อกและมีใบเสร็จตามปกติ ต้องระบุเหตุผลและหมายเหตุ (Lines marked free cost ¥0 but still come off the stock and appear on the receipt. A reason and a note are required)",
     freeReason: "เหตุผล (Reason)",
     freeNote: "หมายเหตุ ต้องระบุ (Note, required)",
-    freeReasons: { gift: "ของแถม (Gift)", manufacturer: "ให้ผู้ผลิต (For the manufacturer)", other: "อื่น ๆ (Other)" },
+    freeReasons: { gift: "ของแถม (Gift)", manufacturer: "เพื่อนำไปผลิต (For the manufacturer)", other: "อื่น ๆ (Other)" },
     enterWeight: "ใส่น้ำหนักที่ชั่งได้ (Enter the weight)",
     weightHint: "ชั่งแล้วพิมพ์น้ำหนักเป็นกก. เช่น 0.435 หรือรวมหลายถุงด้วย + เช่น 0.435+0.52 แล้วกด Enter (Type the weight in kg, e.g. 0.435, or add bags with +, e.g. 0.435+0.52, then press Enter)",
     weightTotal: "รวม (Total)",

@@ -382,6 +382,12 @@ up to 366 days) and leave **cancelled sales out of every figure** (they are only
   sale). Sort by quantity, sales or SKU; search a product to see only it with its quantity for each day;
   at most 500 products are shown and the **Download CSV** (`/api/reports/products`) has all of them. No cost
   or profit figures. The Sales report's "top products" has a button that opens this page for the same period.
+- **For the Manufacturer** (`/reports/manufacturer`, menu: Reports → For the Manufacturer, permission `report.sales`):
+  for a period (Japan-time days) how many orders were made with the free reason "for the manufacturer" (Thai label
+  เพื่อนำไปผลิต), how many different products went out in them and **how many of each** (in the product's own unit, a
+  pack counts what it holds), plus the list of those orders with their notes and a link to each. Only the lines marked
+  free count (a paid line in the same order does not); cancelled sales are left out. **Download CSV**
+  (`/api/reports/manufacturer`) has one row per product. No cost or profit figures. Code: `src/server/reports/manufacturer.ts`.
 - **Profit report** (`/reports/profit`, permission `report.profit`: **Owner only**; it can't be ticked
   for anyone else on the Roles screen, and the page also checks the Owner role itself, so even a
   changed database row can't open it). Profit before tax (the real profit) with its margin, and the

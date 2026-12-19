@@ -83,6 +83,19 @@ const NAV: NavDefinition[] = [
     },
   },
   {
+    href: "/reports/manufacturer",
+    th: "สินค้าเพื่อนำไปผลิต",
+    ja: "メーカー提供",
+    en: "For the Manufacturer",
+    permission: "report.sales",
+    available: true,
+    info: {
+      th: "ดูว่าในช่วงวันที่ที่เลือก (เวลาญี่ปุ่น) มีออเดอร์ที่เลือกเหตุผล \"เพื่อนำไปผลิต\" กี่ออเดอร์ มีสินค้ากี่ชนิด และแต่ละชนิดกี่ชิ้น (หรือกี่กก.) พร้อมรายการออเดอร์และหมายเหตุ ไม่รวมบิลที่ยกเลิก ดาวน์โหลด CSV ได้ ไม่มีข้อมูลต้นทุน",
+      ja: "選んだ期間（日本時間）に、理由「メーカー提供」で作った注文の数、商品の種類、商品ごとの数量（個またはkg）を表示します。注文一覧とメモも確認できます。取消した販売は含みません。CSVをダウンロードできます。原価は含まれません。",
+      en: "In the chosen period (Japan time): how many orders were made with the reason \"for the manufacturer\", how many different products went out and how many of each (pieces, or kg), with the list of orders and their notes. Cancelled sales are left out. Download a CSV. No cost figures.",
+    },
+  },
+  {
     href: "/reports/profit",
     th: "รายงานกำไร",
     ja: "利益レポート",
@@ -261,7 +274,7 @@ const NAV: NavDefinition[] = [
 const GROUPS = [
   { id: "products", th: "สินค้า", ja: "商品", en: "Products", items: ["/products", "/sets", "/stock/receive", "/categories", "/pack-names"] },
   { id: "customers", th: "ลูกค้า", ja: "顧客", en: "Customers", items: ["/customers", "/customer-groups"] },
-  { id: "reports", th: "รายงาน", ja: "レポート", en: "Reports", items: ["/reports/sales", "/reports/products", "/reports/profit"] },
+  { id: "reports", th: "รายงาน", ja: "レポート", en: "Reports", items: ["/reports/sales", "/reports/products", "/reports/manufacturer", "/reports/profit"] },
   { id: "system", th: "ตั้งค่าระบบ", ja: "システム設定", en: "Settings", items: ["/tax-rates", "/settings", "/users", "/roles", "/audit"] },
 ] as const;
 const TOP = ["/dashboard", "/pos", "/sales"];
