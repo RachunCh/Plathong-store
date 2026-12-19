@@ -160,7 +160,7 @@ export function ReceiptView({ sale }: { sale: ReceiptData }) {
           <li key={item.id} className={item.set ? "py-0.5 pl-3" : "py-1"}>
             {/* A line inside a set is smaller and takes two rows (names, then quantity and amount). */}
             <p className={item.set ? "text-xs leading-tight" : "font-medium"}>
-              {isReduced(item.ratePercentage) ? "※" : ""}{item.nameJa}
+              <span data-testid="line-no">{index + 1}.</span> {isReduced(item.ratePercentage) ? "※" : ""}{item.nameJa}
               {item.free ? <span className="ml-1 rounded border border-slate-500 px-1 text-xs font-semibold">無償</span> : null}
               {item.set ? <span className="ml-1 text-[10px]">{item.nameTh}</span> : null}
             </p>
@@ -242,7 +242,7 @@ export function DeliveryNoteView({ sale }: { sale: ReceiptData }) {
             ] : []),
             <tr key={item.id} className="border-b border-slate-200">
               <td className={`py-1 ${item.set ? "pl-3" : ""}`}>
-                {isReduced(item.ratePercentage) ? "※" : ""}{item.nameJa}{item.pack ? `（${item.pack.nameJa}）` : ""}
+                <span data-testid="line-no">{index + 1}.</span> {isReduced(item.ratePercentage) ? "※" : ""}{item.nameJa}{item.pack ? `（${item.pack.nameJa}）` : ""}
                 <span className="block text-xs text-black">{item.nameTh}{item.pack ? ` (${item.pack.nameTh})` : ""}</span>
                 {item.free ? <span className="block text-xs font-semibold text-black">無償</span> : null}
               </td>

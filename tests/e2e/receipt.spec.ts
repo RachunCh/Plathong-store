@@ -73,6 +73,7 @@ test.describe("the receipt", () => {
 
     const lines = receipt.getByTestId("receipt-lines");
     await expect(lines).toContainText("※牛乳");
+    await expect(lines.getByTestId("line-no")).toHaveText(["1.", "2."]); // a running number in front of each product
     await expect(lines).toContainText("นมสด");
     await expect(lines).toContainText("エコバッグ");
     await expect(lines).not.toContainText("※エコバッグ");
