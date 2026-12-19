@@ -693,7 +693,7 @@ test.describe("home delivery", () => {
     await expect(page.getByTestId("receipt-number")).toBeVisible();
     await expect(page.getByTestId("delivery-summary")).toContainText(/To collect on delivery\): ¥1,990/);
     expect((await sql<{ payment_method: string; cash_received: number | null; total: number }>("select payment_method, cash_received, total from sales"))[0]).toEqual({ payment_method: "cod", cash_received: null, total: 1990 });
-    expect((await sql<{ code: string }>("select code from sale_fees order by position")).map((f) => f.code)).toEqual(["cod"]);
+    expect(await sql("select 1 from sale_fees")).toHaveLength(0);
     expect(await sql("select delivery_fee from sale_parcels")).toEqual([{ delivery_fee: 990 }]);
   });
 

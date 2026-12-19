@@ -212,7 +212,7 @@ form never shows old values.
   `writeSaleLines`. Never loosen the triggers elsewhere. Receipts/notes show `revision` ("訂正済み").
 - **Parcels** (`sale_parcels`, `delivery.ts`: `Parcel`, `groupParcels`, `MAX_PARCELS = 20`): the register's home delivery sends
   `parcels: [{ kind: freeze|cool|normal, deliveryFee, extraFee }]` (extraFee only for cool/freeze, both fees whole yen >= 1)
-  next to `fees` (now only the COD fee from the UI; the server still accepts shipping/cool for old data and tests).
+  next to `fees` (the register sends none, except to keep an old order's COD fee when it is edited; the server still accepts shipping/cool/cod for old data and tests).
   Both fees are `noDiscount` 10% charge lines in `calculateSale` (`priceSale` and `quoteSale` must stay in step),
   `writeSaleLines` writes the rows, `editSale` deletes/rewrites them and snapshots them, `loadEditableOrder` turns an old
   shipping + cool fee into one parcel. Reports add the parcels' fees to the delivery charges. The documents render
