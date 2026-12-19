@@ -210,8 +210,16 @@ form never shows old values.
   deleting that sale's lines and changing its amounts only then, and only for completed + COD + preparing), re-prices with
   `priceSale` (shared with checkout; `giveBack` counts the order's own stock as available) and writes lines with
   `writeSaleLines`. Never loosen the triggers elsewhere. Receipts/notes show `revision` ("訂正済み").
+- **Discounts are per tax rate** (`calc.ts`: `Discount = none | { type: "rates", rates: [{ rate, type: amount|percent, value }] }`,
+  keyed by the tax percentage; `sale_discounts` rows, append-only, + `sales.discount_note`): a discount comes off the
+  products of that rate only (`CalcLine.noDiscount` keeps delivery charges out), the rate must be in the sale, and
+  EVERY discount needs a non-blank `discountNote` (`prepareRequest` -> `discount_reason_required`; the register blocks
+  Pay too). `quoteSale` returns `rates` (the register draws one box per rate) and drops a discount for a rate that just left
+  the cart; the checkout is strict. `writeSaleLines` writes the rows, `editSale` deletes/rewrites them and snapshots them in
+  `sale_revisions`. The note is never printed. The Profit report uses the per-rate rows (legacy sales without rows fall
+  back to the whole-receipt share).
 - **Free (¥0) lines** (`sale.free`, Owner/Admin/Staff by default): a cart line carries `free: true`; the
-  server prices it at 0 (`price_source = 'free'`, `calc.ts` `free`), needs a sale-level reason
+  server prices it at 0 (`price_source = 'free'`, `calc.ts` `free`), needs a sale-level reason AND a non-blank note
   (`src/server/sales/free.ts`), checks the permission in `checkoutSale` (not only in the UI), still
   deducts stock and snapshots the cost. A free and a paid line of one product are two lines
   (`lineKey`). Fully free sales have subtotal 0 and no tax lines; guard divisions by `s.subtotal`.

@@ -29,7 +29,7 @@ describe("sales by product", () => {
     const duo = await addSet({ nameTh: "คู่", items: [{ productId: beans, quantity: 1, price: 300 }, { productId: eggs, quantity: 2, price: 80 }] });
 
     await buy({ lines: [{ productId: beans, quantity: 3 }, { productId: beans, packId: box, quantity: 2 }, { productId: meat, quantity: 0.5 }] });
-    await buy({ lines: [{ productId: eggs, quantity: 4 }, { productId: eggs, quantity: 1, free: true }], free: { reason: "gift", note: "" }, sets: [{ setId: duo, quantity: 3 }] });
+    await buy({ lines: [{ productId: eggs, quantity: 4 }, { productId: eggs, quantity: 1, free: true }], free: { reason: "gift", note: "for a friend" }, sets: [{ setId: duo, quantity: 3 }] });
 
     const report = await loadProductSales(today());
     const bySku = Object.fromEntries(report.rows.map((row) => [row.sku, row]));

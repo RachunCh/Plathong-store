@@ -32,6 +32,8 @@ const text = {
     cancelledOn: "ยกเลิกเมื่อ (Cancelled on)",
     by: "โดย (by)",
     reason: "เหตุผล (Reason)",
+    discountReason: "เหตุผลที่ให้ส่วนลด (Why a discount was given)",
+    freeNote: "หมายเหตุการให้ฟรี (Why items were given free)",
   },
   ja: {
     print: "印刷 (Print)",
@@ -50,6 +52,8 @@ const text = {
     cancelledOn: "取消日時 (Cancelled on)",
     by: "取消者 (by)",
     reason: "理由 (Reason)",
+    discountReason: "割引の理由 (Why a discount was given)",
+    freeNote: "無償提供のメモ (Why items were given free)",
   },
 } as const;
 
@@ -135,6 +139,16 @@ export default async function SalePage({
             {sale.cancellation.byName ? <> · <span className="font-semibold">{t.by}:</span> {sale.cancellation.byName}</> : null}
           </p>
           <p><span className="font-semibold">{t.reason}:</span> {sale.cancellation.reason}</p>
+        </div>
+      ) : null}
+      {sale.free?.note ? (
+        <div className="mx-auto max-w-xl rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950 print:hidden" data-testid="free-note-screen">
+          <p><span className="font-semibold">{t.freeNote}:</span> {sale.free.note}</p>
+        </div>
+      ) : null}
+      {sale.discountNote ? (
+        <div className="mx-auto max-w-xl rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950 print:hidden" data-testid="discount-note">
+          <p><span className="font-semibold">{t.discountReason}:</span> {sale.discountNote}</p>
         </div>
       ) : null}
       {view === "note" ? <DeliveryNoteView sale={sale} /> : <ReceiptView sale={sale} />}

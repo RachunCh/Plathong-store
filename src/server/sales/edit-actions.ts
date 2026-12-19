@@ -49,6 +49,7 @@ export async function saveOrderEdit(request: unknown): Promise<EditResponse> {
       total: result.after.total,
       lines: result.after.lines,
       revision: result.revision,
+      discountNote: input.discountNote?.trim() || null,
       freeLines: result.freeLines || null,
     },
   });

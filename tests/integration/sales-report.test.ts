@@ -51,7 +51,7 @@ describe("the Sales report", () => {
 
   it("splits the payment methods and pickup / delivery, counts discounts and delivery charges", async () => {
     await addSeedSale(user, { at: "2026-12-01T03:00:00Z", items: [{ sku: "A", quantity: 1, unitPrice: 1000, rate: 8 }] });
-    await addSeedSale(user, { at: "2026-12-01T04:00:00Z", payment: "bank_transfer", discount: 100, items: [{ sku: "A", quantity: 2, unitPrice: 1000, rate: 8 }] });
+    await addSeedSale(user, { at: "2026-12-01T04:00:00Z", payment: "bank_transfer", discount: [{ rate: 8, type: "amount", value: 100 }], items: [{ sku: "A", quantity: 2, unitPrice: 1000, rate: 8 }] });
     await addSeedSale(user, { at: "2026-12-01T05:00:00Z", payment: "cod", delivery: true, fees: [990, 330], items: [{ sku: "A", quantity: 1, unitPrice: 1000, rate: 8 }] });
     const report = await loadSalesReport(range("2026-12-01"));
     expect(report.summary).toMatchObject({ sales: 3, total: 1000 + 1900 + (1000 + 1320), discount: 100, deliveryCharges: 1320, average: 1740 });

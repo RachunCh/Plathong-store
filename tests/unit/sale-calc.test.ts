@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_LINES, MAX_QUANTITY, MAX_SUBTOTAL, type CalcLine, calculateSale, changeFor, shareDiscount, taxIncluded,
+  MAX_LINES, MAX_QUANTITY, MAX_SUBTOTAL, type CalcLine, type Discount, calculateSale, changeFor, taxIncluded,
 } from "@/server/sales/calc";
 
 const EIGHT = "rate-8";
@@ -124,76 +124,78 @@ describe("the store's real delivery note", () => {
   });
 });
 
-describe("discounts", () => {
-  it("a yen discount comes off the total", () => {
-    const result = ok([line(1000), line(500)], { type: "amount", value: 300 });
+// A discount is given per tax rate and comes off the products of that rate only.
+const off = (rate: number, type: "amount" | "percent", value: number): Discount => ({ type: "rates", rates: [{ rate, type, value }] });
+const offBoth = (eight: ["amount" | "percent", number], ten: ["amount" | "percent", number]): Discount =>
+  ({ type: "rates", rates: [{ rate: 8, type: eight[0], value: eight[1] }, { rate: 10, type: ten[0], value: ten[1] }] });
+const fee = (amount: number): CalcLine => ({ taxRateId: TEN, ratePercentage: "10.00", unitPrice: amount, quantity: 1, noDiscount: true });
+
+describe("discounts (one per tax rate)", () => {
+  it("a yen discount on one rate comes off that rate only", () => {
+    const result = ok([line(1000), line(500, 1, "10")], off(8, "amount", 300));
     expect(result).toMatchObject({ subtotal: 1500, discountAmount: 300, total: 1200 });
+    expect(result.taxLines).toEqual([
+      { taxRateId: TEN, ratePercentage: 10, taxableIncl: 500, taxAmount: 45 },
+      { taxRateId: EIGHT, ratePercentage: 8, taxableIncl: 700, taxAmount: 52 },
+    ]);
+    expect(result.discounts).toEqual([{ rate: 8, type: "amount", value: 300, taxRateId: EIGHT, amount: 300 }]);
+    expect(result.rateBases).toEqual([{ rate: 10, base: 500 }, { rate: 8, base: 1000 }]);
+  });
+
+  it("8% and 10% each get their own discount, in yen or percent, and the rates add up to the total", () => {
+    const result = ok([line(1000), line(999, 1, "10")], offBoth(["amount", 100], ["percent", 10]));
+    // 10%: floor(999 x 10 / 100) = 99 off.
+    expect(result.discounts.map((entry) => [entry.rate, entry.amount])).toEqual([[10, 99], [8, 100]]);
+    expect(result).toMatchObject({ discountAmount: 199, total: 1999 - 199 });
+    expect(result.taxLines.map((taxLine) => taxLine.taxableIncl)).toEqual([900, 900]);
+    expect(result.taxLines.reduce((sum, taxLine) => sum + taxLine.taxableIncl, 0)).toBe(result.total);
   });
 
   it("a percent discount is rounded down to whole yen", () => {
-    expect(ok([line(999)], { type: "percent", value: 10 })).toMatchObject({ discountAmount: 99, total: 900 });
-    expect(ok([line(1000)], { type: "percent", value: 100 })).toMatchObject({ discountAmount: 1000, total: 0 });
-    expect(ok([line(1)], { type: "percent", value: 50 })).toMatchObject({ discountAmount: 0, total: 1 });
+    expect(ok([line(999)], off(8, "percent", 10))).toMatchObject({ discountAmount: 99, total: 900 });
+    expect(ok([line(1000)], off(8, "percent", 100))).toMatchObject({ discountAmount: 1000, total: 0 });
+    expect(ok([line(1)], off(8, "percent", 50))).toMatchObject({ discountAmount: 0, total: 1 });
   });
 
-  it("is shared between the rates so each rate's tax is worked out on what it really cost", () => {
-    // ¥1,000 at 8% and ¥1,000 at 10%, ¥200 off: ¥100 off each.
-    const result = ok([line(1000), line(1000, 1, "10")], { type: "amount", value: 200 });
-    expect(result.taxLines).toEqual([
-      { taxRateId: TEN, ratePercentage: 10, taxableIncl: 900, taxAmount: 82 },
-      { taxRateId: EIGHT, ratePercentage: 8, taxableIncl: 900, taxAmount: 67 },
-    ]);
-    expect(result.total).toBe(1800);
+  it("delivery charges are never discounted: a 100% discount on 10% leaves the fees to pay", () => {
+    const result = ok([line(500, 1, "10"), fee(990)], off(10, "percent", 100));
+    expect(result).toMatchObject({ subtotal: 1490, discountAmount: 500, total: 990 });
+    expect(result.taxLines).toEqual([{ taxRateId: TEN, ratePercentage: 10, taxableIncl: 990, taxAmount: 90 }]);
+    expect(result.rateBases).toEqual([{ rate: 10, base: 500 }]);
+    // A yen discount can't reach into the fees either.
+    expect(calc([line(500, 1, "10"), fee(990)], off(10, "amount", 501))).toEqual({ ok: false, error: "discount_too_large" });
+    expect(calc([line(500, 1, "10"), fee(990)], off(10, "amount", 500)).ok).toBe(true);
   });
 
-  it("every yen of the discount is used, and the rates always add up to the total", () => {
-    const lines = [line(333), line(333, 1, "10"), line(334)];
-    for (const value of [1, 2, 3, 7, 100, 333, 999, 1000]) {
-      const result = ok(lines, { type: "amount", value });
-      expect(result.taxLines.reduce((sum, taxLine) => sum + taxLine.taxableIncl, 0), `¥${value} off`).toBe(result.total);
-      expect(result.total).toBe(1000 - value);
-      for (const taxLine of result.taxLines) expect(taxLine.taxableIncl).toBeGreaterThanOrEqual(0);
-    }
-  });
-
-  it("a discount up to the whole total is allowed and leaves ¥0 to pay", () => {
-    const result = ok([line(500)], { type: "amount", value: 500 });
+  it("a discount up to the whole products of a rate is allowed and leaves ¥0 of them to pay", () => {
+    const result = ok([line(500)], off(8, "amount", 500));
     expect(result).toMatchObject({ total: 0, taxLines: [{ taxableIncl: 0, taxAmount: 0 }] });
   });
 
-  it("refuses a discount above the total, zero or negative amounts, decimals, and percents outside 1-100", () => {
-    expect(calc([line(500)], { type: "amount", value: 501 })).toEqual({ ok: false, error: "discount_too_large" });
+  it("refuses a discount above its rate's products, a rate that is not in the sale, or one given twice", () => {
+    expect(calc([line(500), line(900, 1, "10")], off(8, "amount", 501))).toEqual({ ok: false, error: "discount_too_large" });
+    expect(calc([line(500)], off(10, "amount", 100))).toEqual({ ok: false, error: "invalid_discount" });
+    expect(calc([line(500)], { type: "rates", rates: [{ rate: 8, type: "amount", value: 10 }, { rate: 8, type: "amount", value: 20 }] })).toEqual({ ok: false, error: "invalid_discount" });
+    // A rate that only covers free lines has nothing to discount.
+    expect(calc([line(500), { ...line(100, 1, "10"), free: true }], off(10, "amount", 10))).toEqual({ ok: false, error: "invalid_discount" });
+  });
+
+  it("refuses zero or negative amounts, decimals, and percents outside 1-100", () => {
     for (const value of [0, -5, 1.5, NaN, Infinity]) {
-      expect(calc([line(500)], { type: "amount", value }), String(value)).toEqual({ ok: false, error: "invalid_discount" });
+      expect(calc([line(500)], off(8, "amount", value)), String(value)).toEqual({ ok: false, error: "invalid_discount" });
     }
     for (const value of [0, 101, -1, 2.5, NaN]) {
-      expect(calc([line(500)], { type: "percent", value }), String(value)).toEqual({ ok: false, error: "invalid_discount" });
-    }
-  });
-});
-
-describe("shareDiscount", () => {
-  it("is proportional, in whole yen, and never loses or invents a yen", () => {
-    expect(shareDiscount(10, [100, 100, 100])).toEqual([4, 3, 3]);
-    expect(shareDiscount(1, [5, 5])).toEqual([1, 0]);
-    expect(shareDiscount(0, [5, 5])).toEqual([0, 0]);
-    expect(shareDiscount(5, [])).toEqual([]);
-    for (let discount = 0; discount <= 97; discount++) {
-      const amounts = [37, 11, 49];
-      const shares = shareDiscount(discount, amounts);
-      expect(shares.reduce((a, b) => a + b, 0)).toBe(discount);
-      shares.forEach((share, i) => expect(share).toBeLessThanOrEqual(amounts[i]));
+      expect(calc([line(500)], off(8, "percent", value)), String(value)).toEqual({ ok: false, error: "invalid_discount" });
     }
   });
 
-  it("gives the leftover yen to the largest remainders", () => {
-    // 2 yen over 7/3: exact shares 1.4 and 0.6, so the extra yen goes to the second.
-    expect(shareDiscount(2, [7, 3])).toEqual([1, 1]);
-  });
-
-  it("does not overflow with the largest sale allowed", () => {
-    const shares = shareDiscount(MAX_SUBTOTAL, [MAX_SUBTOTAL - 1, 1]);
-    expect(shares).toEqual([MAX_SUBTOTAL - 1, 1]);
+  it("every yen typed is used, and the rates always add up to the total", () => {
+    const lines = [line(333), line(333, 1, "10"), line(334)];
+    for (const value of [1, 2, 3, 7, 100, 333, 667]) {
+      const result = ok(lines, off(8, "amount", value));
+      expect(result.taxLines.reduce((sum, taxLine) => sum + taxLine.taxableIncl, 0), `¥${value} off`).toBe(result.total);
+      expect(result.total).toBe(1000 - value);
+    }
   });
 });
 

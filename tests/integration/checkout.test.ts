@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetDatabase, rows } from "../support/db-helpers";
+import { off } from "../support/discounts";
 import { addCustomer, addGroup, addProduct, addUser } from "../support/fixtures";
 import { type CheckoutInput, checkout } from "@/server/sales/checkout";
 
@@ -253,32 +254,60 @@ describe("customers and group prices", () => {
 });
 
 describe("discounts and payment", () => {
-  it("saves a yen or percent discount and the tax is worked out after it", async () => {
+  it("saves a yen or percent discount per tax rate with its reason, and the tax is worked out after it", async () => {
     const id = await addProduct({ price: 1000, stock: 10, taxPercentage: 8 });
-    const amount = await buy([[id, 2]], { discount: { type: "amount", value: 300 } });
+    const amount = await buy([[id, 2]], { discount: off(8, "amount", 300), discountNote: "  damaged box " });
     expect(amount).toMatchObject({ ok: true, subtotal: 2000, discountAmount: 300, total: 1700 });
-    const percent = await buy([[id, 2]], { discount: { type: "percent", value: 10 } });
+    const percent = await buy([[id, 2]], { discount: off(8, "percent", 10), discountNote: "regular customer" });
     expect(percent).toMatchObject({ ok: true, discountAmount: 200, total: 1800 });
-    const sales = await rows("select discount_type, discount_value, discount_amount, total from sales order by receipt_number");
+    const sales = await rows("select discount_type, discount_value, discount_amount, discount_note, total from sales order by receipt_number");
     expect(sales).toEqual([
-      { discount_type: "amount", discount_value: 300, discount_amount: 300, total: 1700 },
-      { discount_type: "percent", discount_value: 10, discount_amount: 200, total: 1800 },
+      { discount_type: "amount", discount_value: 300, discount_amount: 300, discount_note: "damaged box", total: 1700 },
+      { discount_type: "amount", discount_value: 200, discount_amount: 200, discount_note: "regular customer", total: 1800 },
+    ]);
+    expect(await rows("select tax_rate_percentage::float r, type, value, amount from sale_discounts order by amount desc")).toEqual([
+      { r: 8, type: "amount", value: 300, amount: 300 }, { r: 8, type: "percent", value: 10, amount: 200 },
     ]);
     const tax = await rows("select taxable_incl, tax_amount from sale_tax_lines order by taxable_incl");
     expect(tax).toEqual([{ taxable_incl: 1700, tax_amount: 126 }, { taxable_incl: 1800, tax_amount: 133 }]);
   });
 
-  it("refuses a discount bigger than the total, and one that makes no sense", async () => {
+  it("8% and 10% are discounted separately, each from its own products", async () => {
+    const food = await addProduct({ price: 1000, stock: 10, taxPercentage: 8 });
+    const tool = await addProduct({ price: 2000, stock: 10, taxPercentage: 10 });
+    const result = await buy([[food, 1], [tool, 1]], { discount: { type: "rates", rates: [{ rate: 8, type: "amount", value: 100 }, { rate: 10, type: "percent", value: 10 }] }, discountNote: "closing sale" });
+    expect(result).toMatchObject({ ok: true, subtotal: 3000, discountAmount: 300, total: 2700 });
+    expect(await rows("select tax_rate_percentage::float r, type, value, amount from sale_discounts order by r desc")).toEqual([
+      { r: 10, type: "percent", value: 10, amount: 200 }, { r: 8, type: "amount", value: 100, amount: 100 },
+    ]);
+    expect(await rows("select tax_rate_percentage::float r, taxable_incl, tax_amount from sale_tax_lines order by r desc")).toEqual([
+      { r: 10, taxable_incl: 1800, tax_amount: 164 }, { r: 8, taxable_incl: 900, tax_amount: 67 },
+    ]);
+  });
+
+  it("a discount needs a reason: without one (or with only spaces) nothing is saved", async () => {
+    const id = await addProduct({ price: 1000, stock: 10, taxPercentage: 8 });
+    expect(await buy([[id, 1]], { discount: off(8, "amount", 100) })).toEqual({ ok: false, error: "discount_reason_required" });
+    expect(await buy([[id, 1]], { discount: off(8, "amount", 100), discountNote: "   " })).toEqual({ ok: false, error: "discount_reason_required" });
+    await unchanged();
+    // No discount, no reason needed (and none is kept).
+    expect(await buy([[id, 1]], { discountNote: "ignored" })).toMatchObject({ ok: true });
+    expect(await rows("select discount_note from sales")).toEqual([{ discount_note: null }]);
+  });
+
+  it("refuses a discount bigger than its rate's products, a rate that isn't in the sale, and one that makes no sense", async () => {
     const id = await addProduct({ price: 100, stock: 5 });
-    expect(await buy([[id, 1]], { discount: { type: "amount", value: 101 } })).toEqual({ ok: false, error: "discount_too_large" });
-    expect(await buy([[id, 1]], { discount: { type: "percent", value: 0 } })).toEqual({ ok: false, error: "invalid_discount" });
-    expect(await buy([[id, 1]], { discount: { type: "percent", value: 101 } })).toEqual({ ok: false, error: "invalid_discount" });
+    const note = { discountNote: "x" };
+    expect(await buy([[id, 1]], { discount: off(8, "amount", 101), ...note })).toEqual({ ok: false, error: "discount_too_large" });
+    expect(await buy([[id, 1]], { discount: off(10, "amount", 10), ...note })).toEqual({ ok: false, error: "invalid_discount" });
+    expect(await buy([[id, 1]], { discount: off(8, "percent", 0), ...note })).toEqual({ ok: false, error: "invalid_discount" });
+    expect(await buy([[id, 1]], { discount: off(8, "percent", 101), ...note })).toEqual({ ok: false, error: "invalid_discount" });
     await unchanged();
   });
 
-  it("a discount of the whole total leaves nothing to pay", async () => {
+  it("a discount of all the products leaves nothing to pay", async () => {
     const id = await addProduct({ price: 100, stock: 5 });
-    const result = await buy([[id, 1]], { discount: { type: "amount", value: 100 }, payment: { method: "cash", cashReceived: 0 } });
+    const result = await buy([[id, 1]], { discount: off(8, "amount", 100), discountNote: "gift", payment: { method: "cash", cashReceived: 0 } });
     expect(result).toMatchObject({ ok: true, total: 0, changeGiven: 0 });
   });
 

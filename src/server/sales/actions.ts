@@ -98,6 +98,7 @@ export async function checkoutSale(request: unknown): Promise<CheckoutResponse> 
         receiptNumber: result.receiptNumber,
         total: result.total,
         discountAmount: result.discountAmount,
+        discountNote: result.discountAmount > 0 || input.discount.type === "rates" ? (input.discountNote?.trim() || null) : null,
         paymentMethod: input.payment.method,
         // No address here: the audit log keeps who and how much, not where people live.
         fulfillment: input.fulfillment.type,
@@ -109,7 +110,7 @@ export async function checkoutSale(request: unknown): Promise<CheckoutResponse> 
         packs: result.packs,
         freeLines: result.freeLines || null,
         freeReason: result.freeLines > 0 ? (input.free?.reason ?? null) : null,
-        freeNote: result.freeLines > 0 && input.free?.reason === "other" ? input.free.note.trim() : null,
+        freeNote: result.freeLines > 0 ? (input.free?.note.trim() ?? null) : null,
         customerId: input.customerId,
       },
     });
@@ -124,7 +125,7 @@ export async function checkoutSale(request: unknown): Promise<CheckoutResponse> 
           receiptNumber: result.receiptNumber,
           freeLines: result.freeLines,
           freeReason: input.free?.reason ?? null,
-          freeNote: input.free?.reason === "other" ? input.free.note.trim() : null,
+          freeNote: input.free?.note.trim() ?? null,
         },
       });
     }

@@ -422,9 +422,14 @@ export const MESSAGES = {
     en: "Invalid discount (whole number; percent 1-100)",
   },
   sale_discount_too_large: {
-    th: "ส่วนลดมากกว่ายอดรวม",
-    ja: "割引額が合計を超えています",
-    en: "The discount is more than the total",
+    th: "ส่วนลดมากกว่ายอดสินค้าของอัตราภาษีนั้น",
+    ja: "割引額がその税率の商品の合計を超えています",
+    en: "A discount is more than the products of its tax rate",
+  },
+  sale_discount_reason_required: {
+    th: "ส่วนลดต้องระบุเหตุผล กรุณาพิมพ์หมายเหตุ",
+    ja: "割引には理由が必要です。メモを入力してください",
+    en: "A discount needs a reason; type a note",
   },
   sale_product_missing: {
     th: "ไม่พบสินค้าในตะกร้า (อาจถูกลบไปแล้ว) กรุณาเอาออกจากตะกร้า",
@@ -437,9 +442,9 @@ export const MESSAGES = {
     en: "A product in the cart is no longer for sale; remove it from the cart",
   },
   sale_free_reason_required: {
-    th: "สินค้าที่ให้ฟรีต้องระบุเหตุผล (ของแถม ให้ผู้ผลิต หรืออื่น ๆ พร้อมหมายเหตุ)",
-    ja: "無償の商品には理由が必要です（景品・メーカー提供・その他はメモ付き）",
-    en: "Items given free need a reason (gift, for the manufacturer, or other with a note)",
+    th: "สินค้าที่ให้ฟรีต้องระบุเหตุผลและพิมพ์หมายเหตุเสมอ",
+    ja: "無償の商品には理由の選択とメモの入力が必要です",
+    en: "Items given free need a reason and a note",
   },
   sale_pack_missing: {
     th: "แพ็คของสินค้าในตะกร้าถูกเปลี่ยนหรือลบแล้ว กรุณาเอาสินค้านั้นออกแล้วเพิ่มใหม่",

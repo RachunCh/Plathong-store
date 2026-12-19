@@ -20,11 +20,12 @@ vi.mock("@/server/auth/session", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ "user-agent": "test", "x-forwarded-for": "203.0.113.9" }) }));
 
+import type { Discount } from "@/server/sales/calc";
 import { cancelSale } from "@/server/sales/cancel";
 import { type CheckoutInput, checkout } from "@/server/sales/checkout";
 import { editSale } from "@/server/sales/edit";
 import { saveOrderEdit } from "@/server/sales/edit-actions";
-import { heldStock } from "@/server/sales/edit-load";
+import { heldStock, loadEditableOrder } from "@/server/sales/edit-load";
 import { quoteSale } from "@/server/sales/quote";
 import { updateShipping } from "@/server/sales/shipping";
 
@@ -127,13 +128,14 @@ describe("editing the items of a cash-on-delivery order", () => {
     await cod([{ productId: beans, quantity: 2 }]);
     const id = await saleId();
     const result = await edit(id, [{ productId: beans, packId: box, quantity: 1 }, { productId: gift, quantity: 1, free: true }], {
-      discount: { type: "amount", value: 100 }, fees: [{ code: "shipping", amount: 990 }, { code: "cod", amount: 330 }], free: { reason: "gift", note: "" },
+      discount: { type: "rates", rates: [{ rate: 8, type: "amount", value: 100 }] }, discountNote: "loyal customer", fees: [{ code: "shipping", amount: 990 }, { code: "cod", amount: 330 }], free: { reason: "gift", note: "for the neighbour" },
     });
     expect(result).toMatchObject({ ok: true, after: { total: 3000 + 990 + 330 - 100 }, freeLines: 1 });
     expect(await stockOf(beans)).toBe(20);   // 30 - 10 (one box); the 2 loose came back
     expect(await stockOf(gift)).toBe(4);
     expect(await rows("select code, amount from sale_fees order by position")).toEqual([{ code: "shipping", amount: 990 }, { code: "cod", amount: 330 }]);
-    expect(await rows("select free_reason, discount_amount from sales")).toEqual([{ free_reason: "gift", discount_amount: 100 }]);
+    expect(await rows("select free_reason, free_note, discount_amount, discount_note from sales")).toEqual([{ free_reason: "gift", free_note: "for the neighbour", discount_amount: 100, discount_note: "loyal customer" }]);
+    expect(await rows("select tax_rate_percentage::float r, type, value, amount from sale_discounts")).toEqual([{ r: 8, type: "amount", value: 100, amount: 100 }]);
     // A free line needs its reason.
     expect(await edit(id, [{ productId: gift, quantity: 1, free: true }], { free: null })).toMatchObject({ ok: false, error: "free_reason_required" });
   });
@@ -237,5 +239,47 @@ describe("saveOrderEdit (the action)", () => {
     await cod([{ productId: milk, quantity: 1 }]);
     await signIn(["sale.edit"]);
     expect(await saveOrderEdit({ saleId: await saleId(), lines: [{ productId: milk, quantity: 2, free: true }], discount: { type: "none" }, fees: [{ code: "cod", amount: 330 }], free: { reason: "gift", note: "" } })).toMatchObject({ status: "error" });
+  });
+});
+
+describe("editing the discount of a cash-on-delivery order", () => {
+  it("a discount needs a reason when the order is edited too; the new discount replaces the old one and the old one is kept in the revision", async () => {
+    const food = await addProduct({ sku: "FOOD", price: 1000, stock: 10, taxPercentage: 8 });
+    const tool = await addProduct({ sku: "TOOL", price: 500, stock: 10, taxPercentage: 10 });
+    await cod([{ productId: food, quantity: 1 }, { productId: tool, quantity: 1 }], { discount: { type: "rates", rates: [{ rate: 8, type: "amount", value: 100 }] }, discountNote: "first reason" });
+    const id = await saleId();
+    const lines = [{ productId: food, quantity: 1 }, { productId: tool, quantity: 1 }];
+    const ten: Discount = { type: "rates", rates: [{ rate: 10, type: "percent", value: 20 }] };
+
+    expect(await edit(id, lines, { discount: ten })).toMatchObject({ ok: false, error: "discount_reason_required" });
+    expect(await rows("select discount_amount, discount_note from sales")).toEqual([{ discount_amount: 100, discount_note: "first reason" }]);
+
+    expect(await edit(id, lines, { discount: ten, discountNote: "second reason" })).toMatchObject({ ok: true, revision: 1, after: { total: 1500 - 100 + 330 } });
+    expect(await rows("select discount_amount, discount_note from sales")).toEqual([{ discount_amount: 100, discount_note: "second reason" }]);
+    expect(await rows("select tax_rate_percentage::float r, type, value, amount from sale_discounts")).toEqual([{ r: 10, type: "percent", value: 20, amount: 100 }]);
+    const [revision] = await rows<{ snapshot: { discountNote: string; discounts: { taxRatePercentage: string; amount: number }[] } }>("select snapshot from sale_revisions");
+    expect(revision.snapshot.discountNote).toBe("first reason");
+    expect(revision.snapshot.discounts).toEqual([{ taxRatePercentage: "8.00", type: "amount", value: 100, amount: 100 }]);
+
+    // Taking the discount away removes its rows and its reason.
+    expect(await edit(id, lines, { discount: { type: "none" } })).toMatchObject({ ok: true, revision: 2 });
+    expect(await rows("select discount_amount, discount_note from sales")).toEqual([{ discount_amount: 0, discount_note: null }]);
+    expect(await rows("select 1 from sale_discounts")).toEqual([]);
+  });
+
+  it("the editor starts with what was typed for each tax rate, and the reason", async () => {
+    const food = await addProduct({ price: 1000, stock: 10, taxPercentage: 8 });
+    await cod([{ productId: food, quantity: 1 }], { discount: { type: "rates", rates: [{ rate: 8, type: "percent", value: 10 }] }, discountNote: "regular" });
+    const order = await loadEditableOrder(await saleId());
+    expect(order).toMatchObject({ discounts: { "8": { kind: "percent", text: "10" } }, discountNote: "regular", legacyDiscount: 0 });
+  });
+
+  it("the discount rows of a sale can't be changed or removed outside an edit", async () => {
+    const food = await addProduct({ price: 1000, stock: 10, taxPercentage: 8 });
+    await cod([{ productId: food, quantity: 1 }], { discount: { type: "rates", rates: [{ rate: 8, type: "amount", value: 100 }] }, discountNote: "x" });
+    await expect(run("update sale_discounts set amount = 1, value = 1")).rejects.toThrow(/append-only/);
+    await expect(run("delete from sale_discounts")).rejects.toThrow(/append-only/);
+    await expect(run("update sales set discount_note = 'changed'")).rejects.toThrow();
+    await expect(run("update sale_discounts set type = 'weird'")).rejects.toThrow();
   });
 });

@@ -2,7 +2,7 @@ import "server-only";
 
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { customers, productPacks, products, saleFees, saleItems, sales } from "@/db/schema";
+import { customers, productPacks, products, saleDiscounts, saleFees, saleItems, sales } from "@/db/schema";
 import type { EditOrder } from "@/app/(app)/pos/register";
 import type { Carrier, FeeCode } from "./delivery";
 
@@ -41,8 +41,8 @@ export async function loadEditableOrder(id: string): Promise<EditOrder | null> {
       customerName: sales.customerName,
       customerGroupName: sales.customerGroupName,
       customerPhone: customers.phone,
-      discountType: sales.discountType,
-      discountValue: sales.discountValue,
+      discountAmount: sales.discountAmount,
+      discountNote: sales.discountNote,
       freeReason: sales.freeReason,
       freeNote: sales.freeNote,
       deliveryName: sales.deliveryName,
@@ -56,7 +56,7 @@ export async function loadEditableOrder(id: string): Promise<EditOrder | null> {
     .where(eq(sales.id, id));
   if (!sale || sale.status !== "completed" || sale.paymentMethod !== "cod" || sale.deliveryStatus !== "preparing") return null;
 
-  const [items, fees] = await Promise.all([
+  const [items, fees, discounts] = await Promise.all([
     db
       .select({
         productId: saleItems.productId,
@@ -86,6 +86,7 @@ export async function loadEditableOrder(id: string): Promise<EditOrder | null> {
       .where(eq(saleItems.saleId, id))
       .orderBy(asc(saleItems.position)),
     db.select({ code: saleFees.code, amount: saleFees.amount }).from(saleFees).where(eq(saleFees.saleId, id)),
+    db.select({ rate: saleDiscounts.taxRatePercentage, type: saleDiscounts.type, value: saleDiscounts.value }).from(saleDiscounts).where(eq(saleDiscounts.saleId, id)),
   ]);
 
   // What the order itself holds of each product: it is put back when saving, so it counts as available.
@@ -140,7 +141,11 @@ export async function loadEditableOrder(id: string): Promise<EditOrder | null> {
         qty: String(item.quantity),
       };
     }),
-    discount: { kind: sale.discountType as "none" | "amount" | "percent", text: sale.discountType === "none" ? "" : String(sale.discountValue) },
+    // The discount of each tax rate as it was typed. An older sale had one discount on the whole receipt: it
+    // can't be split by rate, so it starts empty and the editor says how much it was.
+    discounts: Object.fromEntries(discounts.map((entry) => [String(Number(entry.rate)), { kind: entry.type as "amount" | "percent", text: String(entry.value) }])),
+    discountNote: sale.discountNote ?? "",
+    legacyDiscount: discounts.length === 0 ? sale.discountAmount : 0,
     fees: feeTexts,
     free: { reason: (sale.freeReason ?? "gift") as "gift" | "manufacturer" | "other", note: sale.freeNote ?? "" },
   };

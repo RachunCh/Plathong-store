@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetDatabase, rows } from "../support/db-helpers";
+import { off } from "../support/discounts";
 import { addProduct, addUser } from "../support/fixtures";
 import { type CheckoutInput, checkout } from "@/server/sales/checkout";
 import { quoteSale } from "@/server/sales/quote";
@@ -89,12 +90,17 @@ describe("a delivery order", () => {
     expect(await send([[id, 1]], { fulfillment: delivery(), fees: [...fees], payment: { method: "cod" } })).toMatchObject({ ok: true, total: 830 });
   });
 
-  it("a discount is shared across the products and the charges, and the tax still adds up", async () => {
-    const id = await addProduct({ price: 1000, stock: 10, taxPercentage: 8 });
-    const result = await send([[id, 1]], { fulfillment: delivery(), fees: [{ code: "shipping", amount: 1000 }], discount: { type: "amount", value: 200 } });
-    expect(result).toMatchObject({ ok: true, subtotal: 2000, total: 1800 });
+  it("a discount comes off the products of its rate only: delivery charges (10%) are never discounted, and the tax still adds up", async () => {
+    const food = await addProduct({ price: 1000, stock: 10, taxPercentage: 8 });
+    const tool = await addProduct({ price: 600, stock: 10, taxPercentage: 10 });
+    const fees = [{ code: "shipping", amount: 1000 }] as const;
+    const result = await send([[food, 1], [tool, 1]], { fulfillment: delivery(), fees: [...fees], discount: off(10, "percent", 100), discountNote: "promo" });
+    // The whole 10% product is free of charge; the ¥1,000 shipping (also 10%) stays.
+    expect(result).toMatchObject({ ok: true, subtotal: 2600, discountAmount: 600, total: 2000 });
     const tax = await rows<{ taxable_incl: number }>("select taxable_incl from sale_tax_lines");
-    expect(tax.reduce((sum, row) => sum + row.taxable_incl, 0)).toBe(1800);
+    expect(tax.reduce((sum, row) => sum + row.taxable_incl, 0)).toBe(2000);
+    // And a yen discount can't reach into the charges.
+    expect(await send([[food, 1], [tool, 1]], { fulfillment: delivery(), fees: [...fees], discount: off(10, "amount", 601), discountNote: "promo" })).toEqual({ ok: false, error: "discount_too_large" });
   });
 });
 
@@ -163,8 +169,8 @@ describe("the quote includes the charges", () => {
   it("shows exactly what the checkout then charges", async () => {
     const id = await addProduct({ price: 540, stock: 10, taxPercentage: 8 });
     const fees = [{ code: "shipping", amount: 990 }, { code: "cool", amount: 330 }] as const;
-    const shown = await quoteSale({ lines: [{ productId: id, quantity: 2 }], customerId: null, discount: { type: "percent", value: 10 }, fees: [...fees] });
-    const paid = await send([[id, 2]], { fulfillment: delivery(), fees: [...fees], discount: { type: "percent", value: 10 } });
+    const shown = await quoteSale({ lines: [{ productId: id, quantity: 2 }], customerId: null, discount: off(8, "percent", 10), fees: [...fees] });
+    const paid = await send([[id, 2]], { fulfillment: delivery(), fees: [...fees], discount: off(8, "percent", 10), discountNote: "x" });
     expect(paid).toMatchObject({ ok: true, subtotal: shown.subtotal, discountAmount: shown.discountAmount, total: shown.total });
     expect(shown.taxLines.map((t) => t.ratePercentage)).toEqual([10, 8]);
   });

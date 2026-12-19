@@ -2,14 +2,14 @@ import "server-only";
 
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { products, receiptCounters, saleFees, saleItems, saleTaxLines, sales, stockMovements } from "@/db/schema";
+import { products, receiptCounters, saleDiscounts, saleFees, saleItems, saleTaxLines, sales, stockMovements } from "@/db/schema";
 import { type SaleCustomer, type SalePack, loadCustomer, loadFeeRate, loadGroupPrices, loadPackGroupPrices, loadPacks, loadPacksByProduct, loadProducts } from "./cart";
 import { bundleSplit } from "./bundles";
 import { FREE_REASONS, type FreeReason } from "./free";
 import { type LineRequest, mergeLines, stockMilli } from "./lines";
 import { type MergedSet, type SetRequest, loadSets, mergeSets } from "./sets";
 import { roundQuantity } from "@/server/stock/schema";
-import { type CalcError, type Discount, MAX_LINES, MAX_QUANTITY, MAX_SUBTOTAL, calculateSale, changeFor } from "./calc";
+import { type CalcError, type Discount, MAX_LINES, discountRates, MAX_QUANTITY, MAX_SUBTOTAL, calculateSale, changeFor } from "./calc";
 import { CARRIERS, type Carrier, FEE_CODES, FEE_NAMES, type FeeCode, type Recipient, cleanRecipient } from "./delivery";
 
 export type CheckoutInput = {
@@ -22,7 +22,9 @@ export type CheckoutInput = {
   sets?: SetRequest[];
   customerId: string | null;
   discount: Discount;
-  // Why the free lines (the ones with `free: true`) are given away. Required when there is one.
+  // Why a discount was given. Required when there is a discount.
+  discountNote?: string;
+  // Why the free lines (the ones with `free: true`) are given away. A reason AND a note are required when there is one.
   free?: FreeReason | null;
   // Store pickup (the default), or home delivery to someone, by a carrier.
   fulfillment?: { type: "pickup" } | { type: "delivery"; recipient: Recipient; carrier: Carrier };
@@ -54,6 +56,7 @@ export type CheckoutError =
   | "invalid_fees"
   | "cod_requires_delivery"
   | "free_reason_required"
+  | "discount_reason_required"
   | "fee_tax_rate_missing";
 
 export type CheckoutResult =
@@ -127,6 +130,9 @@ async function findByRequest(tx: Tx, requestId: string): Promise<CheckoutResult 
 // What the register (or the order editor) sends, checked before anything is read or locked.
 export type PrepareInput = {
   lines: LineRequest[];
+  // The discount and why it was given: a discount needs a note.
+  discount?: Discount;
+  discountNote?: string;
   sets?: SetRequest[];
   free?: FreeReason | null;
   fees?: { code: FeeCode; amount: number }[];
@@ -143,6 +149,7 @@ export type Prepared = {
   delivery: { recipient: Recipient; carrier: Carrier } | null;
   anyFree: boolean;
   freeNote: string;
+  discountNote: string;
 };
 
 type Refusal = { ok: false; result: CheckoutResult };
@@ -161,9 +168,12 @@ export function prepareRequest(input: PrepareInput): Refusal | { ok: true; prepa
   // Free lines need a reason (gift, for the manufacturer, or other with a note).
   const anyFree = merged.some((line) => line.free);
   const freeNote = input.free?.note.trim() ?? "";
-  if (anyFree && (!input.free || !FREE_REASONS.includes(input.free.reason) || (input.free.reason === "other" && freeNote === ""))) {
+  if (anyFree && (!input.free || !FREE_REASONS.includes(input.free.reason) || freeNote === "")) {
     return refuse("free_reason_required");
   }
+  // A discount needs a reason too.
+  const discountNote = input.discountNote?.trim() ?? "";
+  if (discountRates(input.discount ?? { type: "none" }).length > 0 && discountNote === "") return refuse("discount_reason_required");
   const productIds = [...new Set(merged.map((line) => line.productId))];
   const packIds = [...new Set(merged.flatMap((line) => (line.packId ? [line.packId] : [])))];
 
@@ -194,7 +204,7 @@ export function prepareRequest(input: PrepareInput): Refusal | { ok: true; prepa
     feeCodes.add(fee.code);
   }
   if (wanted.size + sets.length + fees.length > MAX_LINES) return refuse("too_many_lines");
-  return { ok: true, prepared: { wanted, productIds, packIds, sets, fees, delivery, anyFree, freeNote } };
+  return { ok: true, prepared: { wanted, productIds, packIds, sets, fees, delivery, anyFree, freeNote, discountNote } };
 }
 
 // Looks up every price and checks everything in the transaction: the products are locked, the
@@ -357,12 +367,14 @@ if (early) return { ok: false as const, result: early };
         ratePercentage: feeRate!.ratePercentage,
         unitPrice: fee.amount,
         quantity: 1,
+        // Delivery charges are never discounted.
+        noDiscount: true,
       })),
     ],
     input.discount,
   );
   if (!calculation.ok) return refuse(calculation.error);
-  return { ok: true as const, byId, customer, usedMilli, lines, feeRate, calculation, anyFree, freeNote };
+  return { ok: true as const, byId, customer, usedMilli, lines, feeRate, calculation, anyFree, freeNote, discountNote: prepared.discountNote };
 }
 
 // Writes the lines, the delivery charges and the tax lines of a sale (used when it is made and when an
@@ -416,6 +428,18 @@ export async function writeSaleLines(
       })),
     );
   }
+  if (calculation.discounts.length > 0) {
+    await tx.insert(saleDiscounts).values(
+      calculation.discounts.map((entry) => ({
+        saleId: saleId,
+        taxRateId: entry.taxRateId,
+        taxRatePercentage: String(entry.rate),
+        type: entry.type,
+        value: entry.value,
+        amount: entry.amount,
+      })),
+    );
+  }
   // A sale that is entirely free has no tax lines.
   if (calculation.taxLines.length > 0) {
     await tx.insert(saleTaxLines).values(
@@ -434,10 +458,10 @@ export async function writeSaleLines(
 // and their stock checked, the stock is taken off, and the sale, its lines, its tax lines
 // and the stock history are saved together. If anything is wrong nothing at all is saved.
 export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
-  const checked = prepareRequest({ lines: input.lines, sets: input.sets, free: input.free, fees: input.fees, fulfillment: input.fulfillment, paymentMethod: input.payment.method });
+  const checked = prepareRequest({ lines: input.lines, sets: input.sets, discount: input.discount, discountNote: input.discountNote, free: input.free, fees: input.fees, fulfillment: input.fulfillment, paymentMethod: input.payment.method });
   if (!checked.ok) return checked.result;
   const { prepared } = checked;
-  const { delivery, fees, anyFree, freeNote } = prepared;
+  const { delivery, fees, anyFree, freeNote, discountNote } = prepared;
 
   return db.transaction(async (tx): Promise<CheckoutResult> => {
     const priced = await priceSale(tx, prepared, {
@@ -478,9 +502,11 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
         customerName: customer?.name ?? null,
         customerGroupName: customer?.groupName ?? null,
         subtotal: calculation.subtotal,
-        discountType: input.discount.type,
-        discountValue: input.discount.type === "none" ? 0 : input.discount.value,
+        // The discount itself is in sale_discounts, per tax rate; here its total in yen.
+        discountType: calculation.discountAmount > 0 ? "amount" : "none",
+        discountValue: calculation.discountAmount,
         discountAmount: calculation.discountAmount,
+        discountNote: calculation.discounts.length > 0 ? discountNote : null,
         total: calculation.total,
         paymentMethod: input.payment.method,
         cashReceived,
@@ -493,7 +519,7 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
         carrier: delivery?.carrier ?? null,
         deliveryStatus: delivery ? "preparing" : null,
         freeReason: anyFree ? input.free!.reason : null,
-        freeNote: anyFree && input.free!.reason === "other" ? freeNote : null,
+        freeNote: anyFree ? freeNote : null,
         createdBy: input.actorId,
       })
       .returning({ id: sales.id });

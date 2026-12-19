@@ -54,7 +54,7 @@ describe("giving items away free (¥0)", () => {
     const bag = await addProduct({ sku: "BAG", price: 110, cost: 40, stock: 10, taxPercentage: 10 });
     const result = await checkoutSale(request(
       [{ productId: milk, quantity: 2 }, { productId: bag, quantity: 3, free: true }],
-      { free: { reason: "gift", note: "" } },
+      { free: { reason: "gift", note: "given to a friend" } },
     ));
     expect(result).toMatchObject({ status: "ok", subtotal: 216, total: 216 });
     expect(await stockOf(bag)).toBe(7);
@@ -64,7 +64,7 @@ describe("giving items away free (¥0)", () => {
     ]);
     // Only the paid rate has a tax line.
     expect(await rows("select tax_rate_percentage::float r, taxable_incl from sale_tax_lines")).toEqual([{ r: 8, taxable_incl: 216 }]);
-    expect(await rows("select free_reason, free_note from sales")).toEqual([{ free_reason: "gift", free_note: null }]);
+    expect(await rows("select free_reason, free_note from sales")).toEqual([{ free_reason: "gift", free_note: "given to a friend" }]);
     const logs = await rows<{ action: string; after_data: Record<string, unknown> }>("select action, after_data from audit_logs where action in ('sale.create','sale.free') order by action desc");
     expect(logs.map((log) => log.action)).toEqual(["sale.free", "sale.create"]);
     expect(logs[0].after_data).toMatchObject({ freeLines: 1, freeReason: "gift" });
@@ -75,7 +75,7 @@ describe("giving items away free (¥0)", () => {
     const milk = await addProduct({ price: 108, stock: 10 });
     const result = await checkoutSale(request(
       [{ productId: milk, quantity: 2 }, { productId: milk, quantity: 1, free: true }, { productId: milk, quantity: 1 }],
-      { free: { reason: "manufacturer", note: "" } },
+      { free: { reason: "manufacturer", note: "sample from the maker" } },
     ));
     expect(result).toMatchObject({ status: "ok", total: 324 });
     expect(await rows("select quantity::float q, price_source from sale_items order by position")).toEqual([{ q: 3, price_source: "standard" }, { q: 1, price_source: "free" }]);
@@ -100,7 +100,7 @@ describe("giving items away free (¥0)", () => {
     const meat = await addProduct({ sku: "MEAT", price: 4000, stock: 5, soldByWeight: true });
     const result = await checkoutSale(request(
       [{ productId: beans, packId: box, quantity: 1, free: true }, { productId: meat, quantity: 0.5 }],
-      { free: { reason: "gift", note: "" } },
+      { free: { reason: "gift", note: "given to a friend" } },
     ));
     expect(result).toMatchObject({ status: "ok", total: 2000 });
     expect(await stockOf(beans)).toBe(15);
@@ -109,18 +109,21 @@ describe("giving items away free (¥0)", () => {
   it("needs the sale.free permission, even when the register is made to send it", async () => {
     await signIn(["sale.create"]);
     const milk = await addProduct({ price: 108, stock: 10 });
-    const result = await checkoutSale(request([{ productId: milk, quantity: 1, free: true }], { free: { reason: "gift", note: "" } }));
+    const result = await checkoutSale(request([{ productId: milk, quantity: 1, free: true }], { free: { reason: "gift", note: "given to a friend" } }));
     expect(result).toMatchObject({ status: "error" });
     expect(await stockOf(milk)).toBe(10);
     expect(await rows("select 1 from sales")).toEqual([]);
   });
 
-  it("needs a reason, and 'other' needs a note; nothing is saved without them", async () => {
+  it("needs a reason AND a note, whatever the reason; nothing is saved without them", async () => {
     await signIn(["sale.create", "sale.free"]);
     const milk = await addProduct({ price: 108, stock: 10 });
     const free = [{ productId: milk, quantity: 1, free: true }];
     expect(await checkoutSale(request(free))).toMatchObject({ status: "error" });
-    expect(await checkoutSale(request(free, { free: { reason: "other", note: "   " } }))).toMatchObject({ status: "error" });
+    for (const reason of ["gift", "manufacturer", "other"] as const) {
+      expect(await checkoutSale(request(free, { free: { reason, note: "   " } })), reason).toMatchObject({ status: "error", message: expect.stringContaining("reason and a note") });
+      expect(await checkoutSale(request(free, { free: { reason, note: "" } })), reason).toMatchObject({ status: "error" });
+    }
     expect(await rows("select 1 from sales")).toEqual([]);
     expect(await stockOf(milk)).toBe(10);
   });
@@ -128,7 +131,7 @@ describe("giving items away free (¥0)", () => {
   it("a reason sent with no free line is ignored", async () => {
     await signIn(["sale.create", "sale.free"]);
     const milk = await addProduct({ price: 108, stock: 10 });
-    expect(await checkoutSale(request([{ productId: milk, quantity: 1 }], { free: { reason: "gift", note: "" } }))).toMatchObject({ status: "ok", total: 108 });
+    expect(await checkoutSale(request([{ productId: milk, quantity: 1 }], { free: { reason: "gift", note: "given to a friend" } }))).toMatchObject({ status: "ok", total: 108 });
     expect(await rows("select free_reason from sales")).toEqual([{ free_reason: null }]);
     expect(await rows("select 1 from audit_logs where action = 'sale.free'")).toEqual([]);
   });
@@ -145,10 +148,11 @@ describe("giving items away free (¥0)", () => {
     const milk = await addProduct({ sku: "MILK", price: 100, cost: 60, stock: 10, taxPercentage: 10 });
     const gift = await addProduct({ sku: "GIFT", price: 500, cost: 300, stock: 10, taxPercentage: 10 });
     await checkoutSale(request([{ productId: milk, quantity: 1 }, { productId: gift, quantity: 1, free: true }], { free: { reason: "other", note: "for the neighbour" } }));
-    await checkoutSale(request([{ productId: gift, quantity: 1, free: true }], { free: { reason: "gift", note: "" } }));
+    await checkoutSale(request([{ productId: gift, quantity: 1, free: true }], { free: { reason: "gift", note: "given to a friend" } }));
     const [{ id }] = await rows<{ id: string }>("select id from sales order by created_at limit 1");
     const receipt = await getReceipt(id);
     expect(receipt?.free).toEqual({ reason: "other", note: "for the neighbour" });
+    expect(await rows("select free_reason, free_note from sales order by created_at")).toEqual([{ free_reason: "other", free_note: "for the neighbour" }, { free_reason: "gift", free_note: "given to a friend" }]);
     expect(receipt?.items.map((item) => [item.free, item.lineTotal])).toEqual([[false, 100], [true, 0]]);
 
     // Profit: 100 earned, but 60 + 300 + 300 of cost went out (tax included), so 3 rows of cost and a loss.
@@ -160,7 +164,7 @@ describe("giving items away free (¥0)", () => {
   it("cancelling a sale with free lines puts the stock back", async () => {
     const cashier = await signIn(["sale.create", "sale.free"]);
     const milk = await addProduct({ price: 108, stock: 10 });
-    await checkoutSale(request([{ productId: milk, quantity: 2, free: true }], { free: { reason: "gift", note: "" } }));
+    await checkoutSale(request([{ productId: milk, quantity: 2, free: true }], { free: { reason: "gift", note: "given to a friend" } }));
     const [{ id }] = await rows<{ id: string }>("select id from sales");
     expect(await cancelSale({ id, reason: "oops", actorId: cashier })).toMatchObject({ ok: true });
     expect(await stockOf(milk)).toBe(10);

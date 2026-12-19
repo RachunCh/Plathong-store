@@ -9,8 +9,9 @@ import { type ReportRange, eachDay } from "./range";
 // may reach anyone else: not in a response, a list, an export or a log.
 //
 // How profit is worked out, per sale line sold in the period (cancelled sales left out):
-//  - revenue = the line's price after its share of the sale's discount (the discount is spread
-//    over the lines in proportion to what they cost the customer);
+//  - revenue = the line's price after its share of the discount (a discount is given per tax rate and
+//    spread over the products of that rate in proportion to what they cost the customer; an older sale
+//    had one discount on the whole receipt, spread over every line);
 //  - cost = the cost price the product had WHEN IT WAS SOLD (kept on the line) x quantity;
 //  - "before tax" figures take the line's own tax rate out of both revenue and cost, so they
 //    show the real profit; the "tax-included" figures are the same without that.
@@ -67,10 +68,19 @@ export async function loadProfitReport(range: ReportRange): Promise<ProfitReport
            (i.quantity * coalesce(i.pack_contents, 1))::float8 as qty,
            (i.sold_by_weight or coalesce(i.pack_in_kg, false)) as sold_by_weight,
            i.unit_cost,
-           case when s.subtotal = 0 then 0 else i.line_total::float8 * s.total / s.subtotal end as rev_incl,
+           case
+             when exists (select 1 from sale_discounts d0 where d0.sale_id = s.id) then
+               case when rb.base = 0 then 0 else i.line_total::float8 * (1 - coalesce(d.amount, 0)::float8 / rb.base) end
+             when s.subtotal = 0 then 0
+             else i.line_total::float8 * s.total / s.subtotal
+           end as rev_incl,
            1 + i.tax_rate_percentage::float8 / 100 as factor,
            i.unit_cost::float8 * i.quantity::float8 as cost_incl
     from sale_items i join sales s on s.id = i.sale_id
+    -- what the products of this line's tax rate cost in the sale, and the discount given on that rate
+    left join (select sale_id, tax_rate_percentage, sum(line_total) as base from sale_items group by sale_id, tax_rate_percentage) rb
+      on rb.sale_id = i.sale_id and rb.tax_rate_percentage = i.tax_rate_percentage
+    left join sale_discounts d on d.sale_id = i.sale_id and d.tax_rate_percentage = i.tax_rate_percentage
     where s.status = 'completed' and ${inRange}`;
   const sums = sql`
     coalesce(sum(rev_incl) filter (where unit_cost is not null), 0) as rev_incl,

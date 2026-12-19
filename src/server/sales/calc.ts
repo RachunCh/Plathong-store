@@ -1,9 +1,9 @@
 // The money rules of a sale, as pure functions (no database, no browser). Everything is
 // whole yen and every price is tax-included.
 //
-// - Lines are added up; an optional discount is taken off the whole receipt.
-// - The discount is shared between the tax rates in proportion to what each rate covers,
-//   so the per-rate totals on the receipt still add up to the total.
+// - Lines are added up. A discount is given per tax rate (8% and 10% each have their own box at the
+//   register) and comes off the products of that rate only; delivery charges are never discounted. So the
+//   per-rate totals on the receipt still add up to the total.
 // - Tax is taken out of the tax-included amount once per rate, never per item:
 //   tax = amount x rate / (100 + rate), rounded to the NEAREST whole yen (四捨五入, halves
 //   go up) as the owner chose: 10.434 becomes 10, 10.732 becomes 11.
@@ -27,12 +27,20 @@ export type CalcLine = {
   quantity: number;
   // Given away: it costs the customer nothing (the unit price is ignored and the line is ¥0).
   free?: boolean;
+  // Counted in the sale but never discounted (delivery charges).
+  noDiscount?: boolean;
 };
 
-export type Discount =
-  | { type: "none" }
-  | { type: "amount"; value: number }
-  | { type: "percent"; value: number };
+// A discount on the products of one tax rate: yen, or a whole percent.
+export type RateDiscount = { rate: number; type: "amount" | "percent"; value: number };
+
+export type Discount = { type: "none" } | { type: "rates"; rates: RateDiscount[] };
+
+// The discounts that were actually typed (none when the list is empty).
+export const discountRates = (discount: Discount): RateDiscount[] => (discount.type === "rates" ? discount.rates : []);
+
+// A discount as it was worked out for one tax rate.
+export type RateDiscountResult = RateDiscount & { taxRateId: string; amount: number };
 
 export type TaxLine = {
   taxRateId: string;
@@ -59,6 +67,10 @@ export type Calculation =
       total: number;
       lineTotals: number[];
       taxLines: TaxLine[];
+      // One entry per tax rate that was discounted, highest rate first.
+      discounts: RateDiscountResult[];
+      // What each tax rate's products cost before the discount (what its discount comes off).
+      rateBases: { rate: number; base: number }[];
     }
   | { ok: false; error: CalcError };
 
@@ -86,29 +98,6 @@ export function taxIncluded(amountIncl: number, ratePercentage: number): number 
   return Math.floor((2 * amountIncl * hundredths + divisor) / (2 * divisor));
 }
 
-// Splits `discount` yen between groups in proportion to `amounts`, in whole yen. The
-// yen left over after rounding down go to the groups with the largest remainders.
-export function shareDiscount(discount: number, amounts: number[]): number[] {
-  const total = amounts.reduce((sum, amount) => sum + amount, 0);
-  if (discount === 0 || total === 0) return amounts.map(() => 0);
-
-  const exact = amounts.map((amount) => BigInt(discount) * BigInt(amount));
-  const base = exact.map((value) => Number(value / BigInt(total)));
-  const remainders = exact.map((value) => value % BigInt(total));
-  let left = discount - base.reduce((sum, value) => sum + value, 0);
-
-  const order = amounts
-    .map((_, index) => index)
-    .sort((a, b) => (remainders[b] > remainders[a] ? 1 : remainders[b] < remainders[a] ? -1 : a - b));
-  for (const index of order) {
-    if (left === 0) break;
-    if (remainders[index] === BigInt(0)) break;
-    base[index] += 1;
-    left -= 1;
-  }
-  return base;
-}
-
 export function calculateSale(lines: CalcLine[], discount: Discount): Calculation {
   if (lines.length === 0) return { ok: false, error: "empty_cart" };
   if (lines.length > MAX_LINES) return { ok: false, error: "too_many_lines" };
@@ -133,27 +122,18 @@ export function calculateSale(lines: CalcLine[], discount: Discount): Calculatio
     if (subtotal > MAX_SUBTOTAL) return { ok: false, error: "sale_too_large" };
   }
 
-  let discountAmount = 0;
-  if (discount.type === "amount") {
-    if (!isWhole(discount.value) || discount.value < 1) return { ok: false, error: "invalid_discount" };
-    if (discount.value > subtotal) return { ok: false, error: "discount_too_large" };
-    discountAmount = discount.value;
-  } else if (discount.type === "percent") {
-    if (!isWhole(discount.value) || discount.value < 1 || discount.value > 100) {
-      return { ok: false, error: "invalid_discount" };
-    }
-    discountAmount = Math.floor((subtotal * discount.value) / 100);
-  }
-
-  // One group per tax rate, highest rate first (a stable order for the receipt).
-  const groups = new Map<string, { taxRateId: string; ratePercentage: number; amount: number }>();
+  // One group per tax rate, highest rate first (a stable order for the receipt). `base` is what a discount can
+  // come off: the products of the rate, not the delivery charges.
+  const groups = new Map<string, { taxRateId: string; ratePercentage: number; amount: number; base: number }>();
   lines.forEach((line, index) => {
     const group = groups.get(line.taxRateId) ?? {
       taxRateId: line.taxRateId,
       ratePercentage: Number(line.ratePercentage),
       amount: 0,
+      base: 0,
     };
     group.amount += lineTotals[index];
+    if (!line.noDiscount) group.base += lineTotals[index];
     groups.set(line.taxRateId, group);
   });
   // A tax rate that only covers free lines has nothing to show.
@@ -161,9 +141,32 @@ export function calculateSale(lines: CalcLine[], discount: Discount): Calculatio
     (a, b) => b.ratePercentage - a.ratePercentage || a.taxRateId.localeCompare(b.taxRateId),
   );
 
-  const shares = shareDiscount(discountAmount, ordered.map((group) => group.amount));
-  const taxLines = ordered.map((group, index): TaxLine => {
-    const taxableIncl = group.amount - shares[index];
+  // Each discount belongs to a tax rate that is in the sale and has products to discount.
+  const typed = discountRates(discount);
+  const seen = new Set<number>();
+  const discounts: RateDiscountResult[] = [];
+  for (const entry of typed) {
+    const group = ordered.find((candidate) => candidate.ratePercentage === entry.rate && candidate.base > 0);
+    if (!group || seen.has(entry.rate)) return { ok: false, error: "invalid_discount" };
+    seen.add(entry.rate);
+    let amount: number;
+    if (entry.type === "amount") {
+      if (!isWhole(entry.value) || entry.value < 1) return { ok: false, error: "invalid_discount" };
+      if (entry.value > group.base) return { ok: false, error: "discount_too_large" };
+      amount = entry.value;
+    } else if (entry.type === "percent") {
+      if (!isWhole(entry.value) || entry.value < 1 || entry.value > 100) return { ok: false, error: "invalid_discount" };
+      amount = Math.floor((group.base * entry.value) / 100);
+    } else {
+      return { ok: false, error: "invalid_discount" };
+    }
+    discounts.push({ ...entry, taxRateId: group.taxRateId, amount });
+  }
+  discounts.sort((a, b) => b.rate - a.rate);
+  const discountAmount = discounts.reduce((sum, entry) => sum + entry.amount, 0);
+
+  const taxLines = ordered.map((group): TaxLine => {
+    const taxableIncl = group.amount - (discounts.find((entry) => entry.taxRateId === group.taxRateId)?.amount ?? 0);
     return {
       taxRateId: group.taxRateId,
       ratePercentage: group.ratePercentage,
@@ -172,7 +175,7 @@ export function calculateSale(lines: CalcLine[], discount: Discount): Calculatio
     };
   });
 
-  return { ok: true, subtotal, discountAmount, total: subtotal - discountAmount, lineTotals, taxLines };
+  return { ok: true, subtotal, discountAmount, total: subtotal - discountAmount, lineTotals, taxLines, discounts, rateBases: ordered.filter((group) => group.base > 0).map((group) => ({ rate: group.ratePercentage, base: group.base })) };
 }
 
 // Change to give back for cash. Null when the customer handed over too little.

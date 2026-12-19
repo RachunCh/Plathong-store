@@ -7,7 +7,7 @@ import { bundleSplit } from "./bundles";
 import { type LineRequest, mergeLines, stockMilli } from "./lines";
 import { type SetRequest, loadSets, mergeSets } from "./sets";
 import type { FeeCode } from "./delivery";
-import { type Discount, MAX_LINES, MAX_QUANTITY, calculateSale } from "./calc";
+import { type Discount, MAX_LINES, MAX_QUANTITY, calculateSale, discountRates } from "./calc";
 
 export type QuoteProblem =
   | "product_not_found"
@@ -68,7 +68,13 @@ export type QuoteLine = {
   problem: QuoteProblem | null;
 };
 
+// One tax rate in the cart: what its products cost (what a discount on that rate comes off) and the
+// discount that was worked out for it (0 when none).
+export type QuoteRate = { rate: number; base: number; discount: number };
+
 export type Quote = {
+  // The tax rates of the products in the cart, highest first: the register has one discount box per rate.
+  rates: QuoteRate[];
   lines: QuoteLine[];
   sets: QuoteSet[];
   customer: { id: string; name: string; groupName: string } | null;
@@ -250,10 +256,16 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
           ratePercentage: feeRate.ratePercentage,
           unitPrice: fee.amount,
           quantity: 1,
+          noDiscount: true,
         }))
       : []),
   ];
-  const calculation = calculateSale(calcLines, input.discount);
+  // The register may still hold a discount for a tax rate that was just taken out of the cart: it is left
+  // out here (the checkout is strict and refuses it).
+  const plain = calculateSale(calcLines, { type: "none" });
+  const present = new Set(plain.ok ? plain.rateBases.map((entry) => entry.rate) : []);
+  const typed = discountRates(input.discount).filter((entry) => present.has(entry.rate));
+  const calculation = calculateSale(calcLines, typed.length > 0 ? { type: "rates", rates: typed } : { type: "none" });
   // Each quote line gets the total of its parts.
   const assignTotals = (totals: number[]) => {
     let at = 0;
@@ -289,7 +301,6 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
   } else if (calculation.error === "invalid_discount" || calculation.error === "discount_too_large") {
     discountProblem = calculation.error;
     // The cart itself is fine: show its totals without the discount.
-    const plain = calculateSale(calcLines, { type: "none" });
     if (plain.ok) {
       subtotal = plain.subtotal;
       discountAmount = 0;
@@ -307,5 +318,9 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
     feeProblem === null &&
     calculation.ok;
 
-  return { lines, sets: quoteSets, customer, customerProblem, subtotal, discountAmount, total, taxLines, discountProblem, feeProblem, ready };
+  const shown = calculation.ok ? calculation : plain;
+  const rates: QuoteRate[] = shown.ok
+    ? shown.rateBases.map((entry) => ({ rate: entry.rate, base: entry.base, discount: shown.discounts.find((discount) => discount.rate === entry.rate)?.amount ?? 0 }))
+    : [];
+  return { rates, lines, sets: quoteSets, customer, customerProblem, subtotal, discountAmount, total, taxLines, discountProblem, feeProblem, ready };
 }

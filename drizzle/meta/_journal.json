@@ -169,6 +169,13 @@
       "when": 1797311391380,
       "tag": "0023_product_sets",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797659485303,
+      "tag": "0024_discount_per_rate",
+      "breakpoints": true
     }
   ]
 }

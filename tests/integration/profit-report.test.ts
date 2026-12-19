@@ -18,11 +18,12 @@ beforeEach(async () => {
 const range = (from: string, to = from) => ({ from, to });
 
 describe("the Profit report", () => {
-  it("works the profit out by hand: the discount is spread over the lines, tax comes out of both revenue and cost, a line with no cost is left out", async () => {
-    // X 1 x 1000 (10%, cost 600), Y 2 x 500 (8%, cost 300 each), Z 1 x 200 (8%, no cost); subtotal 2200, discount 100, total 2100.
-    // Each line keeps 2100/2200 of its price: X 954.545, Y 954.545, Z 190.909.
+  it("works the profit out by hand: each rate's discount is spread over that rate's lines, tax comes out of both revenue and cost, a line with no cost is left out", async () => {
+    // X 1 x 1000 (10%, cost 600), Y 2 x 500 (8%, cost 300 each), Z 1 x 200 (8%, no cost).
+    // Discounts: ¥100 off the 10% products (X keeps 900) and 10% off the 8% products (floor(1200 x 10%) = 120:
+    // Y and Z each keep 90%: Y 900, Z 180). Subtotal 2200, discounts 220, total 1980.
     await addSeedSale(user, {
-      at: "2026-12-01T03:00:00Z", discount: 100,
+      at: "2026-12-01T03:00:00Z", discount: [{ rate: 10, type: "amount", value: 100 }, { rate: 8, type: "percent", value: 10 }],
       items: [
         { sku: "X", quantity: 1, unitPrice: 1000, rate: 10, cost: 600 },
         { sku: "Y", quantity: 2, unitPrice: 500, rate: 8, cost: 300 },
@@ -31,19 +32,27 @@ describe("the Profit report", () => {
     });
     const report = await loadProfitReport(range("2026-12-01"));
     expect(report.totals).toEqual({
-      revenueIncl: 1909, costIncl: 1200, profitIncl: 709,        // 954.545 + 954.545 ; 600 + 2 x 300
-      revenueExcl: 1752, costExcl: 1101, profitExcl: 651,        // 867.769 + 883.838 ; 545.455 + 555.556
-      marginPercent: 37.2,                                         // 651 / 1752
+      revenueIncl: 1800, costIncl: 1200, profitIncl: 600,        // 900 + 900 ; 600 + 2 x 300
+      revenueExcl: 1652, costExcl: 1101, profitExcl: 551,        // 818.182 + 833.333 ; 545.455 + 555.556
+      marginPercent: 33.4,                                         // 551 / 1652
     });
-    expect(report.uncovered).toEqual({ lines: 1, revenueIncl: 191 });
-    // Best profit first; Y 884 - 556 = 328, X 868 - 545 = 323 (together the 651 above), Z has nothing to count.
-    expect(report.products.map((p) => [p.sku, p.profitExcl, p.linesWithoutCost])).toEqual([["Y", 328, 0], ["X", 323, 0], ["Z", 0, 1]]);
+    expect(report.uncovered).toEqual({ lines: 1, revenueIncl: 180 });
+    // Best profit first; Y 833 - 556 = 277, X 818 - 545 = 273, Z has nothing to count.
+    expect(report.products.map((p) => [p.sku, p.profitExcl, p.linesWithoutCost])).toEqual([["Y", 277, 0], ["X", 273, 0], ["Z", 0, 1]]);
     const x = report.products.find((p) => p.sku === "X")!;
-    expect(x).toMatchObject({ revenueIncl: 955, costIncl: 600, profitIncl: 355, revenueExcl: 868, costExcl: 545, profitExcl: 323 });
+    expect(x).toMatchObject({ revenueIncl: 900, costIncl: 600, profitIncl: 300, revenueExcl: 818, costExcl: 545, profitExcl: 273 });
+  });
+
+  it("an older sale with one discount on the whole receipt is still spread over all its lines", async () => {
+    // X 1000 (10%) + Y 1000 (8%), ¥200 off the whole receipt: each line keeps 1800/2000.
+    await addSeedSale(user, { at: "2026-12-01T03:00:00Z", legacyDiscount: 200, items: [{ sku: "X", quantity: 1, unitPrice: 1000, rate: 10, cost: 500 }, { sku: "Y", quantity: 1, unitPrice: 1000, rate: 8, cost: 500 }] });
+    const report = await loadProfitReport(range("2026-12-01"));
+    expect(report.totals).toMatchObject({ revenueIncl: 1800, costIncl: 1000, profitIncl: 800 });
+    expect(report.products.map((p) => [p.sku, p.revenueIncl])).toEqual(expect.arrayContaining([["X", 900], ["Y", 900]]));
   });
 
   it("the figures stay consistent: profit is always revenue minus cost, as shown", async () => {
-    await addSeedSale(user, { at: "2026-12-01T03:00:00Z", discount: 37, items: [{ sku: "A", quantity: 3, unitPrice: 333, rate: 8, cost: 111 }, { sku: "B", quantity: 7, unitPrice: 71, rate: 10, cost: 29 }] });
+    await addSeedSale(user, { at: "2026-12-01T03:00:00Z", discount: [{ rate: 8, type: "amount", value: 37 }], items: [{ sku: "A", quantity: 3, unitPrice: 333, rate: 8, cost: 111 }, { sku: "B", quantity: 7, unitPrice: 71, rate: 10, cost: 29 }] });
     const { totals, days, products } = await loadProfitReport(range("2026-12-01"));
     for (const f of [totals, ...days, ...products]) {
       expect(f.profitIncl).toBe(f.revenueIncl - f.costIncl);

@@ -123,6 +123,12 @@ const text = {
     discountAmount: "เยน (¥)",
     discountPercent: "เปอร์เซ็นต์ (%)",
     discountValue: "จำนวนส่วนลด (Discount value)",
+    discountOnRate: (rate: number) => `สินค้า ภาษี ${rate}% (Products at ${rate}% tax)`,
+    discountBase: (amount: string) => `ยอดสินค้า ${amount} (Products ${amount})`,
+    discountEmpty: "เพิ่มสินค้าก่อน จึงใส่ส่วนลดตามอัตราภาษีได้ (Add products first; a discount is given per tax rate)",
+    discountReason: "เหตุผลที่ให้ส่วนลด (Why a discount is given)",
+    discountReasonHint: "จำเป็นต้องระบุ (Required)",
+    discountLegacy: (amount: string) => `ออเดอร์นี้เคยมีส่วนลด ${amount} ทั้งใบ ซึ่งแยกตามอัตราภาษีไม่ได้ ถ้าจะให้ส่วนลดต่อ กรุณาใส่ใหม่ตามอัตราภาษี (This order had a ${amount} discount on the whole receipt; it can't be split by tax rate. Enter it again per rate to keep it)`,
     subtotal: "รวม (Subtotal)",
     discountLine: "ส่วนลด (Discount)",
     taxBase: "ยอดก่อนภาษี (Before tax)",
@@ -163,7 +169,7 @@ const text = {
     },
     discountProblems: {
       invalid_discount: "ส่วนลดไม่ถูกต้อง (Invalid discount)",
-      discount_too_large: "ส่วนลดมากกว่ายอดรวม (Discount is more than the total)",
+      discount_too_large: "ส่วนลดมากกว่ายอดสินค้าของอัตราภาษีนั้น (A discount is more than the products of its tax rate)",
     },
     errorTitle: "ยังไม่ได้บันทึกการขาย (The sale was not saved)",
     groupPrice: "ราคากลุ่ม (Group price)",
@@ -184,9 +190,9 @@ const text = {
     freeButton: "ฟรี (Free)",
     freeTag: "ฟรี ¥0 (Free)",
     freeTitle: "ของแถม / ให้ฟรี (Free items)",
-    freeInfo: "รายการที่กดฟรีจะคิดเงิน 0 เยน แต่ยังตัดสต็อกและมีใบเสร็จตามปกติ ต้องระบุเหตุผล (Lines marked free cost ¥0 but still come off the stock and appear on the receipt. A reason is required)",
+    freeInfo: "รายการที่กดฟรีจะคิดเงิน 0 เยน แต่ยังตัดสต็อกและมีใบเสร็จตามปกติ ต้องระบุเหตุผลและหมายเหตุ (Lines marked free cost ¥0 but still come off the stock and appear on the receipt. A reason and a note are required)",
     freeReason: "เหตุผล (Reason)",
-    freeNote: "หมายเหตุ (Note)",
+    freeNote: "หมายเหตุ ต้องระบุ (Note, required)",
     freeReasons: { gift: "ของแถม (Gift)", manufacturer: "ให้ผู้ผลิต (For the manufacturer)", other: "อื่น ๆ (Other)" },
     enterWeight: "ใส่น้ำหนักที่ชั่งได้ (Enter the weight)",
     weightHint: "ชั่งแล้วพิมพ์น้ำหนักเป็นกก. เช่น 0.435 หรือรวมหลายถุงด้วย + เช่น 0.435+0.52 แล้วกด Enter (Type the weight in kg, e.g. 0.435, or add bags with +, e.g. 0.435+0.52, then press Enter)",
@@ -214,6 +220,7 @@ const text = {
       recipient: (fields: string) => `ข้อมูลผู้รับยังไม่ครบ: ${fields} (The recipient is incomplete: ${fields})`,
       fee: "ค่าบริการจัดส่งไม่ถูกต้อง (A delivery charge is not valid)",
       discount: "ส่วนลดไม่ถูกต้อง (The discount is not valid)",
+      discountNote: "ต้องระบุเหตุผลที่ให้ส่วนลด (A reason is needed for the discount)",
       free: "ต้องระบุเหตุผลที่ให้ฟรี (A reason is needed for the free items)",
       cash: "เงินที่รับยังไม่พอ (The cash received is not enough)",
     },
@@ -267,6 +274,12 @@ const text = {
     discountAmount: "円 (¥)",
     discountPercent: "割合 (%)",
     discountValue: "割引の値 (Discount value)",
+    discountOnRate: (rate: number) => `税率${rate}%の商品 (Products at ${rate}% tax)`,
+    discountBase: (amount: string) => `商品合計 ${amount} (Products ${amount})`,
+    discountEmpty: "先に商品を追加してください。割引は税率ごとに入力します (Add products first; a discount is given per tax rate)",
+    discountReason: "割引の理由 (Why a discount is given)",
+    discountReasonHint: "必須 (Required)",
+    discountLegacy: (amount: string) => `この注文には会計全体で${amount}の割引がありました。税率ごとに分けられないため、続ける場合は税率ごとに入力し直してください (This order had a ${amount} discount on the whole receipt; it can't be split by tax rate. Enter it again per rate to keep it)`,
     subtotal: "小計 (Subtotal)",
     discountLine: "割引 (Discount)",
     taxBase: "税抜金額 (Before tax)",
@@ -307,7 +320,7 @@ const text = {
     },
     discountProblems: {
       invalid_discount: "割引が正しくありません (Invalid discount)",
-      discount_too_large: "割引額が合計を超えています (Discount is more than the total)",
+      discount_too_large: "割引額がその税率の商品の合計を超えています (A discount is more than the products of its tax rate)",
     },
     errorTitle: "販売を保存できませんでした (The sale was not saved)",
     groupPrice: "グループ価格 (Group price)",
@@ -328,9 +341,9 @@ const text = {
     freeButton: "無償 (Free)",
     freeTag: "無償 ¥0 (Free)",
     freeTitle: "無償提供 (Free items)",
-    freeInfo: "無償にした明細は0円になりますが、在庫は減り、レシートにも載ります。理由が必要です (Lines marked free cost ¥0 but still come off the stock and appear on the receipt. A reason is required)",
+    freeInfo: "無償にした明細は0円になりますが、在庫は減り、レシートにも載ります。理由とメモが必要です (Lines marked free cost ¥0 but still come off the stock and appear on the receipt. A reason and a note are required)",
     freeReason: "理由 (Reason)",
-    freeNote: "メモ (Note)",
+    freeNote: "メモ・必須 (Note, required)",
     freeReasons: { gift: "景品・ギフト (Gift)", manufacturer: "メーカー提供 (For the manufacturer)", other: "その他 (Other)" },
     enterWeight: "量った重さを入力 (Enter the weight)",
     weightHint: "量った重さをkgで入力します（例：0.435）。複数の袋は + で合計できます（例：0.435+0.52）。入力後に Enter (Type the weight in kg, e.g. 0.435, or add bags with +, e.g. 0.435+0.52, then press Enter)",
@@ -358,6 +371,7 @@ const text = {
       recipient: (fields: string) => `お届け先の入力が不足しています：${fields} (The recipient is incomplete: ${fields})`,
       fee: "配送料金が正しくありません (A delivery charge is not valid)",
       discount: "割引が正しくありません (The discount is not valid)",
+      discountNote: "割引の理由を入力してください (A reason is needed for the discount)",
       free: "無償の理由を入力してください (A reason is needed for the free items)",
       cash: "お預りが不足しています (The cash received is not enough)",
     },
@@ -386,6 +400,12 @@ const parseWhole = (value: string): number | null => {
 
 type DiscountKind = "none" | "amount" | "percent";
 
+// What is sent to the server for the discounts that were typed (`givenKey` is their JSON): one entry per tax rate.
+const discountOf = (givenKey: string) => {
+  const given = JSON.parse(givenKey) as { rate: number; type: "amount" | "percent"; value: number }[];
+  return given.length > 0 ? ({ type: "rates", rates: given } as const) : ({ type: "none" } as const);
+};
+
 // Set when the register is used to change the items of an order that was already made (a cash-on-delivery
 // order that has not shipped): the order, its customer and delivery stay as they are, and the cart starts
 // with the order's lines.
@@ -400,7 +420,11 @@ export type EditOrder = {
   carrier: Carrier;
   lines: CartLine[];
   sets: CartSet[];
-  discount: { kind: DiscountKind; text: string };
+  // What was typed for each tax rate ("8", "10"), and why. An older order had one discount on the whole
+  // receipt: it can't be split by rate, so `legacyDiscount` (yen) is only told to the person editing.
+  discounts: Record<string, { kind: DiscountKind; text: string }>;
+  discountNote: string;
+  legacyDiscount: number;
   fees: Record<FeeCode, string>;
   free: { reason: FreeReasonCode; note: string };
 };
@@ -427,8 +451,9 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
     setCartSets(next);
   };
   const [customer, setCustomer] = useState<CustomerSuggestion | null>(edit?.customer ?? null);
-  const [discountKind, setDiscountKind] = useState<DiscountKind>(edit?.discount.kind ?? "none");
-  const [discountText, setDiscountText] = useState(edit?.discount.text ?? "");
+  // One discount box per tax rate in the cart, keyed by the rate ("8", "10"); and the reason for them.
+  const [rateDiscounts, setRateDiscounts] = useState<Record<string, { kind: DiscountKind; text: string }>>(edit?.discounts ?? {});
+  const [discountNote, setDiscountNote] = useState(edit?.discountNote ?? "");
   const [method, setMethod] = useState<"cash" | "bank_transfer" | "cod">(edit ? "cod" : "cash");
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">(edit ? "delivery" : "pickup");
   const [recipient, setRecipient] = useState(edit?.recipient ?? { name: "", phone: "", postalCode: "", address: "" });
@@ -474,17 +499,19 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
       }),
     [cartSets],
   );
-  const discountValue = discountKind === "none" ? null : parseWhole(discountText);
-  const discountInvalid = discountKind !== "none" && discountText.trim() !== "" && (discountValue === null || discountValue < 1 || (discountKind === "percent" && discountValue > 100));
-  const discount = useMemo(
-    () =>
-      discountKind === "none" || discountValue === null || discountInvalid
-        ? ({ type: "none" } as const)
-        : ({ type: discountKind, value: discountValue } as const),
-    [discountKind, discountValue, discountInvalid],
-  );
+  // The tax rates of the products in the cart, from the server's latest quote (highest first).
+  const rates = sendable.length > 0 || sendableSets.length > 0 ? (answer?.quote.rates ?? []) : [];
+  const discountEntries = rates.map(({ rate, base }) => {
+    const entry = rateDiscounts[String(rate)] ?? { kind: "none" as DiscountKind, text: "" };
+    const value = entry.kind === "none" ? null : parseWhole(entry.text);
+    const invalid = entry.kind !== "none" && entry.text.trim() !== "" && (value === null || value < 1 || (entry.kind === "percent" && value > 100));
+    return { rate, base, kind: entry.kind, text: entry.text, value, invalid };
+  });
+  const discountInvalid = discountEntries.some((entry) => entry.invalid);
+  const givenKey = JSON.stringify(discountEntries.flatMap((entry) => (entry.kind !== "none" && entry.value !== null && !entry.invalid ? [{ rate: entry.rate, type: entry.kind, value: entry.value }] : [])));
+  const discountNeedsNote = givenKey !== "[]" && discountNote.trim() === "";
   const anyFree = lines.some((line) => line.free);
-  const freeNeedsNote = anyFree && freeReason === "other" && freeNote.trim() === "";
+  const freeNeedsNote = anyFree && freeNote.trim() === "";
   const customerId = customer?.id ?? null;
   const delivery = fulfillment === "delivery";
   // Delivery charges: only on a delivery, and the cash-on-delivery fee only when paying that way.
@@ -508,7 +535,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [feeKey],
   );
-  const quoteKey = JSON.stringify({ sendable, sendableSets, customerId, discount, fees, refresh });
+  const quoteKey = JSON.stringify({ sendable, sendableSets, customerId, givenKey, fees, refresh });
 
   // The server prices the cart (after a short pause) every time something changes.
   useEffect(() => {
@@ -516,7 +543,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
     let stale = false;
     const timer = setTimeout(async () => {
       try {
-        const response = await quoteCart({ lines: sendable, sets: sendableSets, customerId, discount, fees, editSaleId: edit?.saleId });
+        const response = await quoteCart({ lines: sendable, sets: sendableSets, customerId, discount: discountOf(givenKey), fees, editSaleId: edit?.saleId });
         if (!stale && response.status === "ok") setAnswer({ key: quoteKey, quote: response.quote });
       } catch {
         // The next change asks again.
@@ -526,7 +553,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
       stale = true;
       clearTimeout(timer);
     };
-  }, [quoteKey, sendable, sendableSets, customerId, discount, fees, edit?.saleId]);
+  }, [quoteKey, sendable, sendableSets, customerId, givenKey, fees, edit?.saleId]);
 
   // With nothing priceable in the cart (a weight line still waiting for its weight, or a
   // quantity that is not valid) there is nothing to ask the server, so nothing is "updating".
@@ -683,7 +710,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
   const recipientOk = cleanRecipient(recipient) !== null;
   const deliveryOk = !delivery || (recipientOk && !feeInvalid);
   const canPay =
-    !done && !paying && !updating && quote?.ready === true && quantitiesValid && !discountInvalid && !freeNeedsNote && cashOk && deliveryOk;
+    !done && !paying && !updating && quote?.ready === true && quantitiesValid && !discountInvalid && !discountNeedsNote && !freeNeedsNote && cashOk && deliveryOk;
 
   // Why the Pay button is switched off, in plain words next to it (not only a faded button).
   const blockers: string[] = [];
@@ -699,6 +726,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
       if (feeInvalid) blockers.push(t.blocks.fee);
     }
     if (discountInvalid) blockers.push(t.blocks.discount);
+    if (discountNeedsNote) blockers.push(t.blocks.discountNote);
     if (freeNeedsNote) blockers.push(t.blocks.free);
     if (method === "cash" && !cashOk) blockers.push(t.blocks.cash);
   }
@@ -714,7 +742,8 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
           saleId: edit.saleId,
           lines: sendable,
           sets: sendableSets,
-          discount,
+          discount: discountOf(givenKey),
+          discountNote: discountNote.trim(),
           free: anyFree ? { reason: freeReason, note: freeNote.trim() } : null,
           fees,
         });
@@ -733,7 +762,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
       setPaying(false);
       return;
     }
-    const key = JSON.stringify({ quoteKey, method, cash, fulfillment, recipient, carrier, freeReason, freeNote });
+    const key = JSON.stringify({ quoteKey, method, cash, fulfillment, recipient, carrier, freeReason, freeNote, discountNote });
     // A retry of the same cart reuses the id, so a repeat can never make a second sale.
     if (attempt.current?.key !== key) attempt.current = { key, id: crypto.randomUUID() };
     try {
@@ -742,7 +771,8 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
         lines: sendable,
         sets: sendableSets,
         customerId,
-        discount,
+        discount: discountOf(givenKey),
+        discountNote: discountNote.trim(),
         free: anyFree ? { reason: freeReason, note: freeNote.trim() } : null,
         fulfillment: delivery ? { type: "delivery", recipient, carrier } : { type: "pickup" },
         fees,
@@ -793,8 +823,8 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
     commit([]);
     commitSets([]);
     setCustomer(null);
-    setDiscountKind("none");
-    setDiscountText("");
+    setRateDiscounts({});
+    setDiscountNote("");
     setMethod("cash");
     setCashText("");
     setFreeReason("gift");
@@ -1335,34 +1365,63 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
         </Panel>
 
         <Panel icon="tag" title={t.discount} tone="amber">
-          <div className="space-y-2 p-4">
-          <div role="radiogroup" aria-label={t.discount} className={segmentGroup}>
-            {([["none", t.discountNone, "ban"], ["amount", t.discountAmount, "yen"], ["percent", t.discountPercent, "percent"]] as const).map(([value, label, icon]) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={discountKind === value}
-                onClick={() => { setDiscountKind(value); setFailure(null); if (value === "none") setDiscountText(""); }}
-                className={segmentButton(discountKind === value)}
-              >
-                <Icon name={icon} />
-                {label}
-              </button>
-            ))}
-          </div>
-          {discountKind !== "none" ? (
-            <div>
+          <div className="space-y-4 p-4" data-testid="discount-panel">
+          {edit && edit.legacyDiscount > 0 ? (
+            <p role="status" className="rounded-lg bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800" data-testid="legacy-discount">{t.discountLegacy(yen(edit.legacyDiscount))}</p>
+          ) : null}
+          {discountEntries.length === 0 ? <p className="text-xs text-slate-600">{t.discountEmpty}</p> : null}
+          {discountEntries.map((entry) => {
+            const key = String(entry.rate);
+            const set = (next: { kind: DiscountKind; text: string }) => { setRateDiscounts((current) => ({ ...current, [key]: next })); setFailure(null); };
+            return (
+              <div key={key} className="space-y-2" data-testid="rate-discount" data-rate={key}>
+                <p className="text-sm font-semibold">
+                  {t.discountOnRate(entry.rate)}
+                  <span className="ml-2 text-xs font-normal text-slate-600">{t.discountBase(yen(entry.base))}</span>
+                </p>
+                <div role="radiogroup" aria-label={`${t.discount} ${entry.rate}%`} className={segmentGroup}>
+                  {([["none", t.discountNone, "ban"], ["amount", t.discountAmount, "yen"], ["percent", t.discountPercent, "percent"]] as const).map(([value, label, icon]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={entry.kind === value}
+                      onClick={() => set({ kind: value, text: value === "none" ? "" : entry.text })}
+                      className={segmentButton(entry.kind === value)}
+                    >
+                      <Icon name={icon} />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {entry.kind !== "none" ? (
+                  <div>
+                    <input
+                      aria-label={`${t.discountValue} ${entry.rate}%`}
+                      inputMode="numeric"
+                      value={entry.text}
+                      onChange={(event) => set({ kind: entry.kind, text: event.target.value })}
+                      className={`h-10 w-full rounded-xl border px-3 ${entry.invalid ? "border-red-400 bg-red-50" : "border-line"}`}
+                    />
+                    {entry.invalid ? <p role="alert" className="mt-1 text-xs font-semibold text-red-600">{t.invalidDiscount}</p> : null}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+          {quote?.discountProblem ? <p role="alert" className="text-xs font-semibold text-red-600">{t.discountProblems[quote.discountProblem]}</p> : null}
+          {discountEntries.some((entry) => entry.kind !== "none") ? (
+            <label className="block text-xs font-semibold">
+              {t.discountReason} <span className="font-normal text-slate-600">· {t.discountReasonHint}</span>
               <input
-                aria-label={t.discountValue}
-                inputMode="numeric"
-                value={discountText}
-                onChange={(event) => { setDiscountText(event.target.value); setFailure(null); }}
-                className={`h-10 w-full rounded-xl border px-3 ${discountInvalid ? "border-red-400 bg-red-50" : "border-line"}`}
+                value={discountNote}
+                maxLength={300}
+                autoComplete="off"
+                onChange={(event) => { setDiscountNote(event.target.value); setFailure(null); }}
+                data-testid="discount-reason"
+                className={`mt-1 h-10 w-full rounded-xl border px-3 text-sm font-normal ${discountNeedsNote ? "border-amber-400 bg-amber-50" : "border-line"}`}
               />
-              {discountInvalid ? <p role="alert" className="mt-1 text-xs font-semibold text-red-600">{t.invalidDiscount}</p> : null}
-              {quote?.discountProblem ? <p role="alert" className="mt-1 text-xs font-semibold text-red-600">{t.discountProblems[quote.discountProblem]}</p> : null}
-            </div>
+            </label>
           ) : null}
           </div>
         </Panel>
@@ -1382,18 +1441,17 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
                   ))}
                 </select>
               </label>
-              {freeReason === "other" ? (
-                <label className="block text-xs font-semibold">
-                  {t.freeNote}
-                  <input
-                    value={freeNote}
-                    maxLength={300}
-                    autoComplete="off"
-                    onChange={(event) => { setFreeNote(event.target.value); setFailure(null); }}
-                    className={`mt-1 h-10 w-full rounded-xl border px-3 text-sm font-normal ${freeNeedsNote ? "border-amber-400 bg-amber-50" : "border-line"}`}
-                  />
-                </label>
-              ) : null}
+              <label className="block text-xs font-semibold">
+                {t.freeNote}
+                <input
+                  value={freeNote}
+                  maxLength={300}
+                  autoComplete="off"
+                  onChange={(event) => { setFreeNote(event.target.value); setFailure(null); }}
+                  data-testid="free-note-input"
+                  className={`mt-1 h-10 w-full rounded-xl border px-3 text-sm font-normal ${freeNeedsNote ? "border-amber-400 bg-amber-50" : "border-line"}`}
+                />
+              </label>
             </div>
           </Panel>
         ) : null}

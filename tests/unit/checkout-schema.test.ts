@@ -8,7 +8,7 @@ describe("checkoutSchema", () => {
   it("accepts a normal request, weights included", () => {
     expect(checkoutSchema.safeParse(base).success).toBe(true);
     expect(checkoutSchema.safeParse({ ...base, lines: [{ productId: id, quantity: 0.786 }] }).success).toBe(true);
-    expect(checkoutSchema.safeParse({ ...base, customerId: id, discount: { type: "percent", value: 15 }, payment: { method: "cash", cashReceived: 5000 } }).success).toBe(true);
+    expect(checkoutSchema.safeParse({ ...base, customerId: id, discount: { type: "rates", rates: [{ rate: 8, type: "percent", value: 15 }, { rate: 10, type: "amount", value: 100 }] }, discountNote: "promo", payment: { method: "cash", cashReceived: 5000 } }).success).toBe(true);
   });
 
   it("pickup is the default; a delivery needs a recipient and a known carrier", () => {
@@ -46,9 +46,10 @@ describe("checkoutSchema", () => {
     ["a text quantity", { lines: [{ productId: id, quantity: "1" }] }],
     ["a zero quantity", { lines: [{ productId: id, quantity: 0 }] }],
     ["a huge quantity", { lines: [{ productId: id, quantity: 10000 }] }],
-    ["a decimal yen discount", { discount: { type: "amount", value: 10.5 } }],
-    ["a 0% discount", { discount: { type: "percent", value: 0 } }],
-    ["a 101% discount", { discount: { type: "percent", value: 101 } }],
+    ["a decimal yen discount", { discount: { type: "rates", rates: [{ rate: 8, type: "amount", value: 10.5 }] } }],
+    ["a 0% discount", { discount: { type: "rates", rates: [{ rate: 8, type: "percent", value: 0 }] } }],
+    ["a 101% discount", { discount: { type: "rates", rates: [{ rate: 8, type: "percent", value: 101 }] } }],
+    ["a discount on the whole receipt (the old shape)", { discount: { type: "percent", value: 10 } }],
     ["card payment", { payment: { method: "card" } }],
     ["cash without an amount", { payment: { method: "cash" } }],
     ["negative cash", { payment: { method: "cash", cashReceived: -1 } }],

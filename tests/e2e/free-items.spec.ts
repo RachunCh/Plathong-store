@@ -36,6 +36,10 @@ test.describe("giving items away free (¥0) at the register", () => {
     await expect(page.getByTestId("free-panel").getByLabel(/Reason/)).toHaveValue("gift");
 
     await page.getByRole("radio", { name: /Bank transfer/ }).click();
+    // Whatever the reason, a note has to be typed.
+    await expect(button(page, "Pay")).toBeDisabled();
+    await expect(page.getByTestId("pay-blockers")).toContainText("A reason is needed for the free items");
+    await page.getByTestId("free-note-input").fill("for a regular customer");
     await button(page, "Pay").click();
     await expect(page.getByTestId("receipt-number")).toBeVisible();
     expect(await stockOf("GIFT")).toBe(9);
@@ -43,13 +47,16 @@ test.describe("giving items away free (¥0) at the register", () => {
       { sku: "MILK", unit_price: 108, price_source: "standard" },
       { sku: "GIFT", unit_price: 0, price_source: "free" },
     ]);
-    expect(await sql("select free_reason from sales")).toEqual([{ free_reason: "gift" }]);
+    expect(await sql("select free_reason, free_note from sales")).toEqual([{ free_reason: "gift", free_note: "for a regular customer" }]);
     expect(await sql("select 1 from audit_logs where action = 'sale.free'")).toHaveLength(1);
 
     const [sale] = await sql<{ id: string }>("select id from sales");
     await page.goto(`/sales/${sale.id}`);
     await expect(page.getByTestId("receipt-lines")).toContainText("無償");
     await expect(page.getByTestId("free-note")).toContainText("景品・ギフト");
+    // The note is for the staff: on the order page on screen, not on the paper.
+    await expect(page.getByTestId("free-note-screen")).toContainText("for a regular customer");
+    await expect(page.getByTestId("receipt")).not.toContainText("for a regular customer");
   });
 
   test("a whole order can be free: ¥0 to pay, and no cash has to be typed", async ({ page }) => {
@@ -60,6 +67,8 @@ test.describe("giving items away free (¥0) at the register", () => {
     await expect(button(page, "Pay")).toBeDisabled();
     await freeButton(page, "GIFT").click();
     await expect(total(page)).toHaveText("¥0");
+    await expect(button(page, "Pay")).toBeDisabled(); // a free sale needs its note
+    await page.getByTestId("free-note-input").fill("tasting");
     await expect(button(page, "Pay")).toBeEnabled();
     await button(page, "Pay").click();
     await expect(page.getByTestId("receipt-number")).toBeVisible();
@@ -67,18 +76,23 @@ test.describe("giving items away free (¥0) at the register", () => {
     expect(await stockOf("GIFT")).toBe(9);
   });
 
-  test("'Other' needs a note before Pay is possible, and turning the line back to paid removes the panel", async ({ page }) => {
+  test("every reason needs a note before Pay is possible, and turning the line back to paid removes the panel", async ({ page }) => {
     await addProduct({ sku: "GIFT", price: 500, stock: 10 });
     await loginAs(page, "staff");
     await openPos(page);
     await scan(page, "GIFT");
     await freeButton(page, "GIFT").click();
-    await page.getByTestId("free-panel").getByLabel(/Reason/).selectOption("other");
     await page.getByRole("radio", { name: /Bank transfer/ }).click();
-    await expect(button(page, "Pay")).toBeDisabled();
-    await expect(page.getByTestId("pay-blockers")).toContainText("A reason is needed");
-    await page.getByTestId("free-panel").getByLabel(/Note/).fill("for the neighbour");
+    for (const reason of ["gift", "manufacturer", "other"]) {
+      await page.getByTestId("free-panel").getByLabel(/Reason/).selectOption(reason);
+      await expect(button(page, "Pay"), reason).toBeDisabled();
+      await expect(page.getByTestId("pay-blockers")).toContainText("A reason is needed");
+    }
+    await page.getByTestId("free-note-input").fill("for the neighbour");
     await expect(button(page, "Pay")).toBeEnabled();
+    await page.getByTestId("free-note-input").fill("   ");
+    await expect(button(page, "Pay")).toBeDisabled();
+    await page.getByTestId("free-note-input").fill("for the neighbour");
 
     await freeButton(page, "GIFT").click();
     await expect(page.getByTestId("free-panel")).toHaveCount(0);

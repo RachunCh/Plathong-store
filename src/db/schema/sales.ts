@@ -55,6 +55,9 @@ export const sales = pgTable(
     discountValue: integer("discount_value").notNull().default(0),
     // The yen actually taken off the subtotal.
     discountAmount: integer("discount_amount").notNull().default(0),
+    // Why a discount was given (required for every new discount; older sales have none). The discount
+    // itself is kept per tax rate in sale_discounts; discount_type is "amount" (the total yen) or "none".
+    discountNote: text("discount_note"),
     // What the customer pays, tax-included.
     total: integer("total").notNull(),
 
@@ -126,12 +129,14 @@ export const sales = pgTable(
         or (${table.discountType} = 'amount' and ${table.discountValue} > 0 and ${table.discountAmount} = ${table.discountValue})
         or (${table.discountType} = 'percent' and ${table.discountValue} between 1 and 100 and ${table.discountAmount} >= 0)`,
     ),
+    // A note goes with every free sale now (older ones with gift / manufacturer have none).
     check(
       "sales_free_check",
       sql`(${table.freeReason} is null and ${table.freeNote} is null)
-        or (${table.freeReason} in ('gift', 'manufacturer') and ${table.freeNote} is null)
+        or (${table.freeReason} in ('gift', 'manufacturer') and (${table.freeNote} is null or length(trim(${table.freeNote})) > 0))
         or (${table.freeReason} = 'other' and length(trim(coalesce(${table.freeNote}, ''))) > 0)`,
     ),
+    check("sales_discount_note_check", sql`${table.discountNote} is null or length(trim(${table.discountNote})) > 0`),
     // A sale that is entirely free adds up to 0.
     check("sales_amounts_check", sql`${table.subtotal} >= 0 and ${table.discountAmount} <= ${table.subtotal} and ${table.total} = ${table.subtotal} - ${table.discountAmount}`),
     check(
@@ -233,6 +238,34 @@ export const saleItems = pgTable(
   ],
 ).enableRLS();
 
+// The discount of a sale, one row per tax rate that was discounted (8% and 10% are separate boxes at the
+// register). `value` is what was typed (yen, or a whole percent) and `amount` the yen actually taken off
+// that rate's products (delivery charges are never discounted). Append-only like the lines.
+export const saleDiscounts = pgTable(
+  "sale_discounts",
+  {
+    saleId: uuid("sale_id")
+      .notNull()
+      .references(() => sales.id, { onDelete: "restrict" }),
+    taxRateId: uuid("tax_rate_id")
+      .notNull()
+      .references(() => taxRates.id, { onDelete: "restrict" }),
+    taxRatePercentage: numeric("tax_rate_percentage", { precision: 5, scale: 2 }).notNull(),
+    type: text("type").notNull(),
+    value: integer("value").notNull(),
+    amount: integer("amount").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.saleId, table.taxRateId] }),
+    check("sale_discounts_type_check", sql`${table.type} in ('amount', 'percent')`),
+    check(
+      "sale_discounts_consistent_check",
+      sql`(${table.type} = 'amount' and ${table.value} > 0 and ${table.amount} = ${table.value})
+        or (${table.type} = 'percent' and ${table.value} between 1 and 100 and ${table.amount} >= 0)`,
+    ),
+  ],
+).enableRLS();
+
 // The version of an order as it was before one change, with who changed it and when. Append-only.
 export const saleRevisions = pgTable(
   "sale_revisions",
@@ -303,5 +336,6 @@ export const saleFees = pgTable(
 
 export type Sale = typeof sales.$inferSelect;
 export type SaleFee = typeof saleFees.$inferSelect;
+export type SaleDiscount = typeof saleDiscounts.$inferSelect;
 export type SaleItem = typeof saleItems.$inferSelect;
 export type SaleTaxLine = typeof saleTaxLines.$inferSelect;

@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetDatabase, rows } from "../support/db-helpers";
+import { off } from "../support/discounts";
 import { addCustomer, addGroup, addProduct } from "../support/fixtures";
+import type { Discount } from "@/server/sales/calc";
 import { checkout } from "@/server/sales/checkout";
 import { type QuoteInput, quoteSale } from "@/server/sales/quote";
 
@@ -31,9 +33,9 @@ describe("quoteSale", () => {
     const actorId = actor ?? (await addUser({ role: "staff" })).id;
     const a = await addProduct({ price: 333, stock: 20, taxPercentage: 8 });
     const b = await addProduct({ price: 777, stock: 20, taxPercentage: 10 });
-    const input = { lines: [{ productId: a, quantity: 3 }, { productId: b, quantity: 2 }], customerId: null, discount: { type: "percent", value: 15 } as const };
+    const input = { lines: [{ productId: a, quantity: 3 }, { productId: b, quantity: 2 }], customerId: null, discount: { type: "rates", rates: [{ rate: 8, type: "percent", value: 15 }, { rate: 10, type: "percent", value: 15 }] } satisfies Discount };
     const shown = await quoteSale(input);
-    const paid = await checkout({ ...input, requestId: randomUUID(), payment: { method: "bank_transfer" }, actorId });
+    const paid = await checkout({ ...input, discountNote: "test", requestId: randomUUID(), payment: { method: "bank_transfer" }, actorId });
     expect(paid).toMatchObject({ ok: true, subtotal: shown.subtotal, discountAmount: shown.discountAmount, total: shown.total });
   });
 
@@ -84,10 +86,29 @@ describe("quoteSale", () => {
 
   it("an unusable discount is reported while the totals are shown without it", async () => {
     const id = await addProduct({ price: 100, stock: 3 });
-    const tooBig = await quote([[id, 1]], { discount: { type: "amount", value: 500 } });
+    const tooBig = await quote([[id, 1]], { discount: off(8, "amount", 500) });
     expect(tooBig).toMatchObject({ discountProblem: "discount_too_large", total: 100, discountAmount: 0, ready: false });
-    const percent = await quote([[id, 1]], { discount: { type: "percent", value: 20 } });
+    const percent = await quote([[id, 1]], { discount: off(8, "percent", 20) });
     expect(percent).toMatchObject({ discountProblem: null, discountAmount: 20, total: 80, ready: true });
+  });
+
+  it("lists the tax rates of the cart with what each can be discounted by, and what was taken off", async () => {
+    const food = await addProduct({ price: 1000, stock: 5, taxPercentage: 8 });
+    const tool = await addProduct({ price: 600, stock: 5, taxPercentage: 10 });
+    const plain = await quote([[food, 1], [tool, 1]]);
+    expect(plain.rates).toEqual([{ rate: 10, base: 600, discount: 0 }, { rate: 8, base: 1000, discount: 0 }]);
+    const discounted = await quote([[food, 1], [tool, 1]], { discount: { type: "rates", rates: [{ rate: 8, type: "amount", value: 100 }, { rate: 10, type: "percent", value: 50 }] } });
+    expect(discounted.rates).toEqual([{ rate: 10, base: 600, discount: 300 }, { rate: 8, base: 1000, discount: 100 }]);
+    expect(discounted).toMatchObject({ discountAmount: 400, total: 1200, ready: true });
+    // The delivery charges (10%) are not part of what can be discounted.
+    const withFee = await quote([[food, 1]], { fees: [{ code: "shipping", amount: 990 }] });
+    expect(withFee.rates).toEqual([{ rate: 8, base: 1000, discount: 0 }]);
+  });
+
+  it("leaves out a discount for a tax rate that is no longer in the cart (the checkout is strict, the preview is not)", async () => {
+    const food = await addProduct({ price: 1000, stock: 5, taxPercentage: 8 });
+    const shown = await quote([[food, 1]], { discount: off(10, "amount", 50) });
+    expect(shown).toMatchObject({ discountProblem: null, discountAmount: 0, total: 1000, ready: true });
   });
 
   it("an unknown or inactive customer is reported and not ready", async () => {

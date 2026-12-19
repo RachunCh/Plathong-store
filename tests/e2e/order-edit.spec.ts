@@ -157,4 +157,42 @@ test.describe("changing the items of a cash-on-delivery order", () => {
     await page.goto(`/sales/${cod}/edit`);
     await expect(page.getByText(/don't have permission|ไม่มีสิทธิ์/i).first()).toBeVisible();
   });
+
+  test("the editor shows the discount of each tax rate with its reason, and saving needs the reason", async ({ page }) => {
+    await addProduct({ sku: "MILK", price: 1000, stock: 20, taxPercentage: 8 });
+    await loginAs(page, "admin");
+    await page.goto("/pos");
+    await expect(searchBox(page)).toBeVisible();
+    await scan(page, "MILK");
+    const rate8 = () => page.locator('[data-testid=rate-discount][data-rate="8"]:visible');
+    await rate8().getByRole("radio", { name: /\(%\)/ }).click();
+    await rate8().getByLabel(/Discount value/).fill("10");
+    await page.locator("[data-testid=discount-reason]:visible").fill("regular customer");
+    await page.getByRole("radio", { name: /Home delivery/ }).click();
+    const fields = page.getByTestId("delivery-form").locator("input");
+    await fields.nth(0).fill("Taro");
+    await fields.nth(2).fill("2900051");
+    await fields.nth(3).fill("Ichihara 1-1");
+    await page.getByRole("radio", { name: /Cash on delivery/ }).click();
+    await button(page, "Pay").click();
+    await expect(page.getByTestId("receipt-number")).toBeVisible();
+    const [sale] = await sql<{ id: string }>("select id from sales");
+
+    await page.goto(`/sales/${sale.id}/edit`);
+    await expect(rate8().getByLabel(/Discount value/)).toHaveValue("10");
+    await expect(page.locator("[data-testid=discount-reason]:visible")).toHaveValue("regular customer");
+    await expect(total(page)).toHaveText("¥900");
+    // Going from 10% to ¥200 keeps working, and clearing the reason blocks saving.
+    await rate8().getByRole("radio", { name: /\(¥\)/ }).click();
+    await rate8().getByLabel(/Discount value/).fill("200");
+    await expect(total(page)).toHaveText("¥800");
+    await page.locator("[data-testid=discount-reason]:visible").fill("");
+    await expect(button(page, "Save changes")).toBeDisabled();
+    await expect(page.getByTestId("pay-blockers")).toContainText("A reason is needed for the discount");
+    await page.locator("[data-testid=discount-reason]:visible").fill("price match");
+    await button(page, "Save changes").click();
+    await expect(page.getByTestId("edit-saved")).toContainText("¥800");
+    expect(await sql("select discount_amount, discount_note, total from sales")).toEqual([{ discount_amount: 200, discount_note: "price match", total: 800 }]);
+    expect(await sql("select type, value, amount from sale_discounts")).toEqual([{ type: "amount", value: 200, amount: 200 }]);
+  });
 });

@@ -10,6 +10,7 @@ const customerBox = (page: Page) => page.getByRole("combobox", { name: /Find a c
 const line = (page: Page, sku: string) => page.locator(`[data-testid=cart-line][data-sku="${sku}"]`);
 const total = (page: Page) => page.getByTestId("total");
 const pay = (page: Page) => button(page, "Pay");
+const blockers = (page: Page) => page.getByTestId("pay-blockers");
 const notice = (page: Page) => page.getByRole("status").filter({ hasText: /./ });
 
 async function openPos(page: Page) {
@@ -261,43 +262,113 @@ test.describe("customers and prices", () => {
   });
 });
 
+// One discount box per tax rate in the cart (8% and 10% are separate).
+const rateBox = (page: Page, rate: number) => page.locator(`[data-testid=rate-discount][data-rate="${rate}"]:visible`);
+const reason = (page: Page) => page.locator("[data-testid=discount-reason]:visible");
+
 test.describe("discounts", () => {
-  test("a yen or percent discount changes the total and the tax", async ({ page }) => {
+  test("a yen or percent discount on a tax rate changes the total and the tax", async ({ page }) => {
     await addProduct({ sku: "A", price: 1000, stock: 10, taxPercentage: 8 });
     await loginAs(page, "staff");
     await openPos(page);
+    await expect(page.getByTestId("rate-discount")).toHaveCount(0);
     await scan(page, "A");
     await scan(page, "A");
     await expect(total(page)).toHaveText("¥2,000");
+    await expect(rateBox(page, 8)).toContainText("¥2,000"); // what a discount on 8% products can come off
 
-    await page.getByRole("radio", { name: "円 (¥)" }).or(page.getByRole("radio", { name: /\(¥\)/ })).click();
-    await page.getByLabel(/Discount value/).fill("300");
+    await rateBox(page, 8).getByRole("radio", { name: /\(¥\)/ }).click();
+    await rateBox(page, 8).getByLabel(/Discount value/).fill("300");
     await expect(total(page)).toHaveText("¥1,700");
     await expect(page.getByTestId("discount")).toHaveText("−¥300");
     await expect(page.getByTestId("tax-line")).toContainText("¥126"); // 1,700 x 8/108 = 125.9, to the nearest yen
 
-    await page.getByRole("radio", { name: /\(%\)/ }).click();
-    await page.getByLabel(/Discount value/).fill("10");
+    await rateBox(page, 8).getByRole("radio", { name: /\(%\)/ }).click();
+    await rateBox(page, 8).getByLabel(/Discount value/).fill("10");
     await expect(total(page)).toHaveText("¥1,800");
 
-    await page.getByRole("radio", { name: /\(None\)/ }).click();
+    await rateBox(page, 8).getByRole("radio", { name: /\(None\)/ }).click();
     await expect(total(page)).toHaveText("¥2,000");
+    await expect(reason(page)).toHaveCount(0);
   });
 
-  test("a discount above the total, or one that isn't a number, is refused before paying", async ({ page }) => {
+  test("8% and 10% products each get their own discount box, and a reason is required before paying", async ({ page }) => {
+    await addProduct({ sku: "FOOD", price: 1000, stock: 10, taxPercentage: 8 });
+    await addProduct({ sku: "TOOL", price: 2000, stock: 10, taxPercentage: 10 });
+    await loginAs(page, "staff");
+    await openPos(page);
+    await scan(page, "FOOD");
+    await expect(page.getByTestId("rate-discount")).toHaveCount(1);
+    await scan(page, "TOOL");
+    await expect(page.locator("[data-testid=rate-discount]:visible")).toHaveCount(2);
+
+    await rateBox(page, 8).getByRole("radio", { name: /\(¥\)/ }).click();
+    await rateBox(page, 8).getByLabel(/Discount value/).fill("100");
+    await rateBox(page, 10).getByRole("radio", { name: /\(%\)/ }).click();
+    await rateBox(page, 10).getByLabel(/Discount value/).fill("10");
+    await expect(total(page)).toHaveText("¥2,700"); // 3,000 - 100 - 200
+    await expect(page.getByTestId("discount")).toHaveText("−¥300");
+    await page.getByRole("radio", { name: /Bank transfer/ }).click();
+
+    // No reason yet: Pay is off and says why.
+    await expect(pay(page)).toBeDisabled();
+    await expect(blockers(page)).toContainText("A reason is needed for the discount");
+    await reason(page).fill("   ");
+    await expect(pay(page)).toBeDisabled();
+    await reason(page).fill("closing sale");
+    await expect(pay(page)).toBeEnabled();
+    await pay(page).click();
+    await expect(page.getByTestId("receipt-number")).toBeVisible();
+
+    expect(await sql("select tax_rate_percentage::float r, type, value, amount from sale_discounts order by r desc")).toEqual([
+      { r: 10, type: "percent", value: 10, amount: 200 }, { r: 8, type: "amount", value: 100, amount: 100 },
+    ]);
+    expect(await sql("select discount_amount, discount_note, total from sales")).toEqual([{ discount_amount: 300, discount_note: "closing sale", total: 2700 }]);
+
+    // The receipt shows a line per rate, the reason is on screen only.
+    const [sale] = await sql<{ id: string }>("select id from sales");
+    await page.goto(`/sales/${sale.id}`);
+    await expect(page.getByTestId("discount-10")).toContainText("-¥200");
+    await expect(page.getByTestId("receipt")).toContainText("値引き（10%対象 10%引）");
+    await expect(page.getByTestId("discount-8")).toHaveText("-¥100");
+    await expect(page.getByTestId("receipt")).toContainText("値引き（8%対象）");
+    await expect(page.getByTestId("discount-note")).toContainText("closing sale");
+    await expect(page.getByTestId("receipt")).not.toContainText("closing sale");
+  });
+
+  test("taking a tax rate out of the cart drops its discount box", async ({ page }) => {
+    await addProduct({ sku: "FOOD", price: 1000, stock: 10, taxPercentage: 8 });
+    await addProduct({ sku: "TOOL", price: 2000, stock: 10, taxPercentage: 10 });
+    await loginAs(page, "staff");
+    await openPos(page);
+    await scan(page, "FOOD");
+    await scan(page, "TOOL");
+    await rateBox(page, 10).getByRole("radio", { name: /\(¥\)/ }).click();
+    await rateBox(page, 10).getByLabel(/Discount value/).fill("500");
+    await reason(page).fill("promo");
+    await expect(total(page)).toHaveText("¥2,500");
+    await page.getByRole("button", { name: /Remove\) TOOL/ }).click();
+    await expect(page.locator("[data-testid=rate-discount]:visible")).toHaveCount(1);
+    await expect(total(page)).toHaveText("¥1,000");
+    await page.getByRole("radio", { name: /Bank transfer/ }).click();
+    await expect(pay(page)).toBeEnabled(); // the 10% discount (and so its reason) no longer applies
+  });
+
+  test("a discount above its products, or one that isn't a number, is refused before paying", async ({ page }) => {
     await addProduct({ sku: "A", price: 100, stock: 10 });
     await loginAs(page, "staff");
     await openPos(page);
     await scan(page, "A");
-    await page.getByRole("radio", { name: /\(¥\)/ }).click();
-    await page.getByLabel(/Discount value/).fill("500");
-    await expect(page.getByRole("alert").filter({ hasText: "more than the total" })).toBeVisible();
+    await rateBox(page, 8).getByRole("radio", { name: /\(¥\)/ }).click();
+    await rateBox(page, 8).getByLabel(/Discount value/).fill("500");
+    await reason(page).fill("test");
+    await expect(page.getByRole("alert").filter({ hasText: "more than the products of its tax rate" })).toBeVisible();
     await page.getByRole("radio", { name: /Bank transfer/ }).click();
     await expect(pay(page)).toBeDisabled();
-    await page.getByLabel(/Discount value/).fill("abc");
+    await rateBox(page, 8).getByLabel(/Discount value/).fill("abc");
     await expect(page.getByRole("alert").filter({ hasText: "Invalid discount" })).toBeVisible();
     await expect(pay(page)).toBeDisabled();
-    await page.getByLabel(/Discount value/).fill("50");
+    await rateBox(page, 8).getByLabel(/Discount value/).fill("50");
     await expect(total(page)).toHaveText("¥50");
     await expect(pay(page)).toBeEnabled();
   });
@@ -731,7 +802,6 @@ test.describe("home delivery", () => {
 });
 
 test.describe("why the Pay button is off", () => {
-  const blockers = (page: Page) => page.getByTestId("pay-blockers");
 
   test("cash on delivery with no recipient yet: the reasons are listed next to the button, name each missing detail, and go away as they are fixed", async ({ page }) => {
     await addProduct({ sku: "FOOD", price: 180, stock: 5, taxPercentage: 8 });
@@ -788,10 +858,12 @@ test.describe("why the Pay button is off", () => {
 
     await page.getByRole("radio", { name: /Bank transfer/ }).click();
     await expect(blockers(page)).toHaveCount(0);
-    await page.getByRole("radio", { name: /\(%\)/ }).click();
-    await page.getByLabel(/Discount value/).fill("150");
+    await rateBox(page, 8).getByRole("radio", { name: /\(%\)/ }).click();
+    await rateBox(page, 8).getByLabel(/Discount value/).fill("150");
     await expect(blockers(page)).toContainText("The discount is not valid");
-    await page.getByLabel(/Discount value/).fill("10");
+    await rateBox(page, 8).getByLabel(/Discount value/).fill("10");
+    await expect(blockers(page)).toContainText("A reason is needed for the discount");
+    await reason(page).fill("test");
     await expect(blockers(page)).toHaveCount(0);
     await expect(pay(page)).toBeEnabled();
   });

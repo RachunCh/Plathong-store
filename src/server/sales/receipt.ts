@@ -2,7 +2,7 @@ import "server-only";
 
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { saleFees, saleItems, saleRevisions, saleTaxLines, sales, userProfiles } from "@/db/schema";
+import { saleDiscounts, saleFees, saleItems, saleRevisions, saleTaxLines, sales, userProfiles } from "@/db/schema";
 import { getStoreDetails, type StoreDetails } from "@/server/settings/service";
 import type { Carrier } from "./delivery";
 
@@ -18,6 +18,11 @@ export type ReceiptData = {
   discountType: "none" | "amount" | "percent";
   discountValue: number;
   discountAmount: number;
+  // The discount per tax rate (8% and 10% are given separately), highest rate first. Empty for an older
+  // sale, which had one discount on the whole receipt (see discountType and discountValue).
+  discounts: { ratePercentage: string; type: "amount" | "percent"; value: number; amount: number }[];
+  // Why the discount was given: screen only, never on the paper.
+  discountNote: string | null;
   total: number;
   paymentMethod: "cash" | "bank_transfer" | "cod";
   cashReceived: number | null;
@@ -74,6 +79,7 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
       discountType: sales.discountType,
       discountValue: sales.discountValue,
       discountAmount: sales.discountAmount,
+      discountNote: sales.discountNote,
       total: sales.total,
       paymentMethod: sales.paymentMethod,
       cashReceived: sales.cashReceived,
@@ -99,7 +105,7 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
     .where(eq(sales.id, id));
   if (!sale) return null;
 
-  const [items, fees, taxLines, store, revisions] = await Promise.all([
+  const [items, fees, taxLines, store, revisions, discounts] = await Promise.all([
     db
       .select({
         id: saleItems.id,
@@ -150,6 +156,10 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
           .leftJoin(userProfiles, eq(userProfiles.id, saleRevisions.editedBy))
           .where(eq(saleRevisions.saleId, id))
           .orderBy(asc(saleRevisions.revision)),
+    db
+      .select({ ratePercentage: saleDiscounts.taxRatePercentage, type: saleDiscounts.type, value: saleDiscounts.value, amount: saleDiscounts.amount })
+      .from(saleDiscounts)
+      .where(eq(saleDiscounts.saleId, id)),
   ]);
 
   return {
@@ -162,6 +172,10 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
     discountType: sale.discountType as ReceiptData["discountType"],
     discountValue: sale.discountValue,
     discountAmount: sale.discountAmount,
+    discounts: discounts
+      .map((entry) => ({ ...entry, type: entry.type as "amount" | "percent" }))
+      .sort((a, b) => Number(b.ratePercentage) - Number(a.ratePercentage)),
+    discountNote: sale.discountNote,
     total: sale.total,
     paymentMethod: sale.paymentMethod as ReceiptData["paymentMethod"],
     cashReceived: sale.cashReceived,

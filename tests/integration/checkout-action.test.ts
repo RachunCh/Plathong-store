@@ -23,6 +23,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ "user-agent": "test", "x-forwarded-for": "203.0.113.9" }) }));
 
 import { checkoutSale } from "@/server/sales/actions";
+import { getReceipt } from "@/server/sales/receipt";
 
 async function signIn(permissions: string[], lang: "th" | "ja" = "th") {
   const { id } = await addUser({ role: "staff" });
@@ -57,6 +58,24 @@ describe("checkoutSale", () => {
     expect(log).toMatchObject({ action: "sale.create", actor_id: cashier, entity_type: "sale", ip: "203.0.113.9" });
     expect(log.after_data).toMatchObject({ total: 500, paymentMethod: "cash", lines: 1, discountAmount: 0 });
     expect(log.entity_id).toBe(result.status === "ok" ? result.saleId : "");
+  });
+
+  it("a discount and why it was given are written to the audit log, and the receipt keeps them per tax rate", async () => {
+    await signIn(["sale.create"]);
+    const food = await addProduct({ price: 1000, stock: 4, taxPercentage: 8 });
+    const tool = await addProduct({ price: 500, stock: 4, taxPercentage: 10 });
+    const result = await checkoutSale(request([{ productId: food, quantity: 1 }, { productId: tool, quantity: 1 }], {
+      discount: { type: "rates", rates: [{ rate: 8, type: "percent", value: 10 }, { rate: 10, type: "amount", value: 50 }] }, discountNote: " damaged packaging ",
+    }));
+    expect(result).toMatchObject({ status: "ok", subtotal: 1500, discountAmount: 150, total: 1350 });
+    const [log] = await rows<{ after_data: Record<string, unknown> }>("select after_data from audit_logs where action = 'sale.create'");
+    expect(log.after_data).toMatchObject({ discountAmount: 150, discountNote: "damaged packaging" });
+    const receipt = await getReceipt((result as { saleId: string }).saleId);
+    expect(receipt?.discounts).toEqual([
+      { ratePercentage: "10.00", type: "amount", value: 50, amount: 50 },
+      { ratePercentage: "8.00", type: "percent", value: 10, amount: 100 },
+    ]);
+    expect(receipt?.discountNote).toBe("damaged packaging");
   });
 
   it("the weights a cashier entered for products sold by weight are written to the audit log", async () => {
@@ -99,9 +118,10 @@ describe("checkoutSale", () => {
       request([{ productId: id, quantity: -2 }]),
       request([{ productId: id, quantity: 100000 }]),
       request([{ productId: id, quantity: 1 }], { requestId: "x" }),
-      request([{ productId: id, quantity: 1 }], { discount: { type: "percent", value: 0 } }),
-      request([{ productId: id, quantity: 1 }], { discount: { type: "amount", value: 1.5 } }),
-      request([{ productId: id, quantity: 1 }], { discount: { type: "mystery", value: 5 } }),
+      request([{ productId: id, quantity: 1 }], { discount: { type: "rates", rates: [{ rate: 8, type: "percent", value: 0 }] } }),
+      request([{ productId: id, quantity: 1 }], { discount: { type: "rates", rates: [{ rate: 8, type: "amount", value: 1.5 }] } }),
+      request([{ productId: id, quantity: 1 }], { discount: { type: "rates", rates: [{ rate: 8, type: "mystery", value: 5 }] } }),
+      request([{ productId: id, quantity: 1 }], { discount: { type: "percent", value: 5 } }),
       request([{ productId: id, quantity: 1 }], { payment: { method: "card" } }),
       request([{ productId: id, quantity: 1 }], { payment: { method: "cash", cashReceived: -5 } }),
       request([{ productId: id, quantity: 1 }], { payment: { method: "cash" } }),
@@ -136,7 +156,8 @@ describe("checkoutSale", () => {
       [request([{ productId: off, quantity: 1 }]), "no longer for sale"],
       [request([{ productId: piece, quantity: 1.5 }]), "isn't sold by weight"],
       [request([{ productId: piece, quantity: 1 }], { customerId: randomUUID() }), "customer was not found"],
-      [request([{ productId: piece, quantity: 1 }], { discount: { type: "amount", value: 99999 } }), "more than the total"],
+      [request([{ productId: piece, quantity: 1 }], { discount: { type: "rates", rates: [{ rate: 8, type: "amount", value: 99999 }] }, discountNote: "x" }), "more than the products of its tax rate"],
+      [request([{ productId: piece, quantity: 1 }], { discount: { type: "rates", rates: [{ rate: 8, type: "amount", value: 10 }] } }), "needs a reason"],
       [request([{ productId: piece, quantity: 1 }], { payment: { method: "cash", cashReceived: 1 } }), "less than the total"],
     ];
     for (const [body, words] of cases) {

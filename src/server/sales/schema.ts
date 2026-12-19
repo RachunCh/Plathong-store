@@ -12,11 +12,17 @@ const lines = z
 // The sets bought: which set and how many (never a price).
 const sets = z.array(z.object({ setId: z.uuid(), quantity: z.number().positive().max(MAX_QUANTITY) })).max(MAX_LINES);
 
+// A discount per tax rate (8% and 10% each have their own box): yen, or a whole percent.
+const rateDiscount = z.discriminatedUnion("type", [
+  z.object({ rate: z.number().min(0).max(100), type: z.literal("amount"), value: z.number().int().min(1).max(MAX_SUBTOTAL) }),
+  z.object({ rate: z.number().min(0).max(100), type: z.literal("percent"), value: z.number().int().min(1).max(100) }),
+]);
 const discount = z.discriminatedUnion("type", [
   z.object({ type: z.literal("none") }),
-  z.object({ type: z.literal("amount"), value: z.number().int().min(1).max(MAX_SUBTOTAL) }),
-  z.object({ type: z.literal("percent"), value: z.number().int().min(1).max(100) }),
+  z.object({ type: z.literal("rates"), rates: z.array(rateDiscount).max(10) }),
 ]);
+// Why a discount was given: required when there is one (checked on the server).
+const discountNote = z.string().max(300).optional();
 
 const fees = z
   .array(z.object({ code: z.enum(FEE_CODES), amount: z.number().int().min(1).max(MAX_SUBTOTAL) }))
@@ -52,6 +58,7 @@ export const checkoutSchema = z.object({
   sets: sets.default([]),
   customerId: z.uuid().nullable(),
   discount,
+  discountNote,
   free: z.object({ reason: z.enum(FREE_REASONS), note: z.string().max(300) }).nullable().optional(),
   fulfillment: fulfillment.default({ type: "pickup" }),
   fees: fees.default([]),
@@ -68,6 +75,7 @@ export const editSchema = z.object({
   lines,
   sets: sets.default([]),
   discount,
+  discountNote,
   free: z.object({ reason: z.enum(FREE_REASONS), note: z.string().max(300) }).nullable().optional(),
   fees: fees.default([]),
 }).refine((request) => request.lines.length + request.sets.length > 0, { path: ["lines"] });

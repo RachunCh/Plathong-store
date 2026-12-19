@@ -2,7 +2,7 @@ import "server-only";
 
 import { asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { products, saleFees, saleItems, saleRevisions, saleTaxLines, sales, stockMovements } from "@/db/schema";
+import { products, saleDiscounts, saleFees, saleItems, saleRevisions, saleTaxLines, sales, stockMovements } from "@/db/schema";
 import { roundQuantity } from "@/server/stock/schema";
 import type { Discount } from "./calc";
 import { type CheckoutError, type Shortage, prepareRequest, priceSale, writeSaleLines } from "./checkout";
@@ -20,6 +20,8 @@ export type EditInput = {
   // The sets the order should hold now (each set and how many of it).
   sets?: SetRequest[];
   discount: Discount;
+  // Why a discount was given (required when there is one).
+  discountNote?: string;
   fees: { code: FeeCode; amount: number }[];
   free?: FreeReason | null;
   actorId: string;
@@ -65,6 +67,7 @@ export async function editSale(input: EditInput): Promise<EditResult> {
         discountType: sales.discountType,
         discountValue: sales.discountValue,
         discountAmount: sales.discountAmount,
+        discountNote: sales.discountNote,
         total: sales.total,
         freeReason: sales.freeReason,
         freeNote: sales.freeNote,
@@ -87,6 +90,8 @@ export async function editSale(input: EditInput): Promise<EditResult> {
     const checked = prepareRequest({
       lines: input.lines,
       sets: input.sets,
+      discount: input.discount,
+      discountNote: input.discountNote,
       free: input.free,
       fees: input.fees,
       paymentMethod: "cod",
@@ -141,12 +146,13 @@ export async function editSale(input: EditInput): Promise<EditResult> {
       const refusal = priced.result;
       return refusal.ok ? failure("invalid_quantity") : failure(refusal.error, { shortages: refusal.shortages, productId: refusal.productId });
     }
-    const { lines, calculation, feeRate, usedMilli, anyFree, freeNote } = priced;
+    const { lines, calculation, feeRate, usedMilli, anyFree, freeNote, discountNote } = priced;
 
     // The version as it is now, kept before it is replaced.
-    const [oldFees, oldTax] = await Promise.all([
+    const [oldFees, oldTax, oldDiscounts] = await Promise.all([
       tx.select().from(saleFees).where(eq(saleFees.saleId, sale.id)).orderBy(asc(saleFees.position)),
       tx.select().from(saleTaxLines).where(eq(saleTaxLines.saleId, sale.id)),
+      tx.select().from(saleDiscounts).where(eq(saleDiscounts.saleId, sale.id)),
     ]);
     const oldLinesFull = await tx.select().from(saleItems).where(eq(saleItems.saleId, sale.id)).orderBy(asc(saleItems.position));
     await tx.insert(saleRevisions).values({
@@ -159,6 +165,8 @@ export async function editSale(input: EditInput): Promise<EditResult> {
         discountType: sale.discountType,
         discountValue: sale.discountValue,
         discountAmount: sale.discountAmount,
+        discountNote: sale.discountNote,
+        discounts: oldDiscounts.map((entry) => ({ taxRatePercentage: entry.taxRatePercentage, type: entry.type, value: entry.value, amount: entry.amount })),
         total: sale.total,
         freeReason: sale.freeReason,
         freeNote: sale.freeNote,
@@ -178,18 +186,20 @@ export async function editSale(input: EditInput): Promise<EditResult> {
     await tx.delete(saleItems).where(eq(saleItems.saleId, sale.id));
     await tx.delete(saleFees).where(eq(saleFees.saleId, sale.id));
     await tx.delete(saleTaxLines).where(eq(saleTaxLines.saleId, sale.id));
+    await tx.delete(saleDiscounts).where(eq(saleDiscounts.saleId, sale.id));
 
     const revision = sale.revision + 1;
     await tx
       .update(sales)
       .set({
         subtotal: calculation.subtotal,
-        discountType: input.discount.type,
-        discountValue: input.discount.type === "none" ? 0 : input.discount.value,
+        discountType: calculation.discountAmount > 0 ? "amount" : "none",
+        discountValue: calculation.discountAmount,
         discountAmount: calculation.discountAmount,
+        discountNote: calculation.discounts.length > 0 ? discountNote : null,
         total: calculation.total,
         freeReason: anyFree ? input.free!.reason : null,
-        freeNote: anyFree && input.free!.reason === "other" ? freeNote : null,
+        freeNote: anyFree ? freeNote : null,
         revision,
         revisedAt: input.now ?? new Date(),
         revisedBy: input.actorId,

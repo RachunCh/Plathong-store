@@ -40,10 +40,22 @@ function Totals({ sale, money = yen }: { sale: ReceiptData; money?: Money }) {
       {sale.discountAmount > 0 ? (
         <>
           <Row label="小計" value={money(sale.subtotal)} />
-          <Row
-            label={sale.discountType === "percent" ? `値引き (${sale.discountValue}%)` : "値引き"}
-            value={`-${money(sale.discountAmount)}`}
-          />
+          {sale.discounts.length > 0 ? (
+            // One line per tax rate that was discounted (an older sale has one discount on the whole receipt).
+            sale.discounts.map((entry) => (
+              <Row
+                key={entry.ratePercentage}
+                label={`値引き（${Number(entry.ratePercentage)}%対象${entry.type === "percent" ? ` ${entry.value}%引` : ""}）`}
+                value={`-${money(entry.amount)}`}
+                testId={`discount-${Number(entry.ratePercentage)}`}
+              />
+            ))
+          ) : (
+            <Row
+              label={sale.discountType === "percent" ? `値引き (${sale.discountValue}%)` : "値引き"}
+              value={`-${money(sale.discountAmount)}`}
+            />
+          )}
         </>
       ) : null}
       <Row label="合計 (税込)" value={money(sale.total)} strong testId="total" />
@@ -108,12 +120,13 @@ const reducedNote = "※印は軽減税率(8%)対象商品です";
 
 const FREE_REASON_JA = { gift: "景品・ギフト", manufacturer: "メーカー提供", other: "その他" } as const;
 
-// "無償提供: ギフト" and the note, printed under the totals of a sale that gave something away.
+// "無償提供: ギフト", printed under the totals of a sale that gave something away. The note that goes with it
+// is for the staff: it is shown on the order page on screen only, never on the paper.
 function FreeNote({ sale }: { sale: ReceiptData }) {
   if (!sale.free) return null;
   return (
     <p className="text-xs" data-testid="free-note">
-      無償提供: {FREE_REASON_JA[sale.free.reason]}{sale.free.note ? ` (${sale.free.note})` : ""}
+      無償提供: {FREE_REASON_JA[sale.free.reason]}
     </p>
   );
 }

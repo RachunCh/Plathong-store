@@ -11,6 +11,7 @@ export const CHECKOUT_MESSAGES: Record<CheckoutError, MessageCode> = {
   sale_too_large: "sale_too_large",
   invalid_discount: "sale_invalid_discount",
   discount_too_large: "sale_discount_too_large",
+  discount_reason_required: "sale_discount_reason_required",
   product_not_found: "sale_product_missing",
   product_inactive: "sale_product_inactive",
   pack_not_found: "sale_pack_missing",
