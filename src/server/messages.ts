@@ -426,6 +426,11 @@ export const MESSAGES = {
     ja: "割引額がその税率の商品の合計を超えています",
     en: "A discount is more than the products of its tax rate",
   },
+  sale_invalid_parcels: {
+    th: "ข้อมูลพัสดุไม่ถูกต้อง (ไม่เกิน 20 กล่อง ค่าส่งเป็นเยนเต็มหน่วย มากกว่า ¥0 และแช่เย็น/แช่แข็งต้องมีค่าบริการเพิ่ม)",
+    ja: "荷物の情報が正しくありません（20個まで、送料は0円より大きい整数、冷蔵・冷凍は追加料金が必要）",
+    en: "Invalid parcels (up to 20; the delivery fee is a whole yen above ¥0; cool and freeze need an additional fee)",
+  },
   sale_discount_reason_required: {
     th: "ส่วนลดต้องระบุเหตุผล กรุณาพิมพ์หมายเหตุ",
     ja: "割引には理由が必要です。メモを入力してください",

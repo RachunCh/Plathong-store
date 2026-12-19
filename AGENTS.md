@@ -210,6 +210,14 @@ form never shows old values.
   deleting that sale's lines and changing its amounts only then, and only for completed + COD + preparing), re-prices with
   `priceSale` (shared with checkout; `giveBack` counts the order's own stock as available) and writes lines with
   `writeSaleLines`. Never loosen the triggers elsewhere. Receipts/notes show `revision` ("訂正済み").
+- **Parcels** (`sale_parcels`, `delivery.ts`: `Parcel`, `groupParcels`, `MAX_PARCELS = 20`): the register's home delivery sends
+  `parcels: [{ kind: freeze|cool|normal, deliveryFee, extraFee }]` (extraFee only for cool/freeze, both fees whole yen >= 1)
+  next to `fees` (now only the COD fee from the UI; the server still accepts shipping/cool for old data and tests).
+  Both fees are `noDiscount` 10% charge lines in `calculateSale` (`priceSale` and `quoteSale` must stay in step),
+  `writeSaleLines` writes the rows, `editSale` deletes/rewrites them and snapshots them, `loadEditableOrder` turns an old
+  shipping + cool fee into one parcel. Reports add the parcels' fees to the delivery charges. The documents render
+  them with `ParcelRows` (grouped and merged by `groupParcels`). Check constraints must treat NULL explicitly
+  (`is not null and`), a NULL passes a CHECK. Any new sale_* table must be added to `reset-test-data.ts`.
 - **Discounts are per tax rate** (`calc.ts`: `Discount = none | { type: "rates", rates: [{ rate, type: amount|percent, value }] }`,
   keyed by the tax percentage; `sale_discounts` rows, append-only, + `sales.discount_note`): a discount comes off the
   products of that rate only (`CalcLine.noDiscount` keeps delivery charges out), the rate must be in the sale, and

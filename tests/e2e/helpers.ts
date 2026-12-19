@@ -158,3 +158,18 @@ export async function settle(page: Page, ms = 800) {
 export async function expectMessage(page: Page, englishText: string) {
   await expect.poll(async () => (await messages(page)).map(english), { timeout: 10_000 }).toContain(englishText);
 }
+
+// A home delivery needs its parcels: the number of them, then each parcel's delivery fee (and, for a cool or freeze
+// parcel, its type and additional fee). Call it after the delivery radio was chosen.
+export async function fillParcels(page: Page, parcels: { fee: number; kind?: "cool" | "freeze" | "normal"; extra?: number }[] = [{ fee: 500 }]) {
+  const form = page.getByTestId("delivery-form").filter({ visible: true });
+  await form.getByTestId("parcel-count").fill(String(parcels.length));
+  for (const [index, parcel] of parcels.entries()) {
+    const n = index + 1;
+    await form.getByLabel(new RegExp(`Delivery fee\\) ${n}$`)).fill(String(parcel.fee));
+    if (parcel.kind && parcel.kind !== "normal") {
+      await form.getByLabel(new RegExp(`Type\\) ${n}$`)).selectOption({ label: parcel.kind === "cool" ? "แช่เย็น (Cool)" : "แช่แข็ง (Freeze)" });
+      await form.getByLabel(new RegExp(`Additional fee\\) ${n}$`)).fill(String(parcel.extra ?? 100));
+    }
+  }
+}

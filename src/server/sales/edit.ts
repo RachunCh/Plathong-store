@@ -2,12 +2,12 @@ import "server-only";
 
 import { asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { products, saleDiscounts, saleFees, saleItems, saleRevisions, saleTaxLines, sales, stockMovements } from "@/db/schema";
+import { products, saleDiscounts, saleFees, saleParcels, saleItems, saleRevisions, saleTaxLines, sales, stockMovements } from "@/db/schema";
 import { roundQuantity } from "@/server/stock/schema";
 import type { Discount } from "./calc";
 import { type CheckoutError, type Shortage, prepareRequest, priceSale, writeSaleLines } from "./checkout";
 import { loadProducts } from "./cart";
-import type { Carrier, FeeCode } from "./delivery";
+import type { Carrier, FeeCode, ParcelInput } from "./delivery";
 import type { FreeReason } from "./free";
 import type { LineRequest } from "./lines";
 import { type SetRequest, loadSets } from "./sets";
@@ -23,6 +23,8 @@ export type EditInput = {
   // Why a discount was given (required when there is one).
   discountNote?: string;
   fees: { code: FeeCode; amount: number }[];
+  // The parcels the order should have now (the old ones are replaced).
+  parcels?: ParcelInput[];
   free?: FreeReason | null;
   actorId: string;
   now?: Date;
@@ -94,6 +96,7 @@ export async function editSale(input: EditInput): Promise<EditResult> {
       discountNote: input.discountNote,
       free: input.free,
       fees: input.fees,
+      parcels: input.parcels,
       paymentMethod: "cod",
       fulfillment: {
         type: "delivery",
@@ -149,10 +152,11 @@ export async function editSale(input: EditInput): Promise<EditResult> {
     const { lines, calculation, feeRate, usedMilli, anyFree, freeNote, discountNote } = priced;
 
     // The version as it is now, kept before it is replaced.
-    const [oldFees, oldTax, oldDiscounts] = await Promise.all([
+    const [oldFees, oldTax, oldDiscounts, oldParcels] = await Promise.all([
       tx.select().from(saleFees).where(eq(saleFees.saleId, sale.id)).orderBy(asc(saleFees.position)),
       tx.select().from(saleTaxLines).where(eq(saleTaxLines.saleId, sale.id)),
       tx.select().from(saleDiscounts).where(eq(saleDiscounts.saleId, sale.id)),
+      tx.select().from(saleParcels).where(eq(saleParcels.saleId, sale.id)).orderBy(asc(saleParcels.position)),
     ]);
     const oldLinesFull = await tx.select().from(saleItems).where(eq(saleItems.saleId, sale.id)).orderBy(asc(saleItems.position));
     await tx.insert(saleRevisions).values({
@@ -176,6 +180,7 @@ export async function editSale(input: EditInput): Promise<EditResult> {
           setNameTh: item.setNameTh, setNameJa: item.setNameJa, setCount: item.setCount,
           unitPrice: item.unitPrice, priceSource: item.priceSource, lineTotal: item.lineTotal, taxRatePercentage: item.taxRatePercentage,
         })),
+        parcels: oldParcels.map((parcel) => ({ kind: parcel.kind, deliveryFee: parcel.deliveryFee, extraFee: parcel.extraFee })),
         fees: oldFees.map((fee) => ({ code: fee.code, nameTh: fee.nameTh, nameJa: fee.nameJa, amount: fee.amount, taxRatePercentage: fee.taxRatePercentage })),
         taxLines: oldTax.map((line) => ({ taxRatePercentage: line.taxRatePercentage, taxableIncl: line.taxableIncl, taxAmount: line.taxAmount })),
       },
@@ -185,6 +190,7 @@ export async function editSale(input: EditInput): Promise<EditResult> {
     await tx.execute(sql`select set_config('app.sale_edit', ${sale.id}, true)`);
     await tx.delete(saleItems).where(eq(saleItems.saleId, sale.id));
     await tx.delete(saleFees).where(eq(saleFees.saleId, sale.id));
+    await tx.delete(saleParcels).where(eq(saleParcels.saleId, sale.id));
     await tx.delete(saleTaxLines).where(eq(saleTaxLines.saleId, sale.id));
     await tx.delete(saleDiscounts).where(eq(saleDiscounts.saleId, sale.id));
 
@@ -205,7 +211,7 @@ export async function editSale(input: EditInput): Promise<EditResult> {
         revisedBy: input.actorId,
       })
       .where(eq(sales.id, sale.id));
-    await writeSaleLines(tx, sale.id, { lines, fees: prepared.fees, feeRate, calculation });
+    await writeSaleLines(tx, sale.id, { lines, fees: prepared.fees, parcels: prepared.parcels, feeRate, calculation });
 
     // Stock: only the difference between what the old lines took and what the new ones take.
     for (const productId of touched) {

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { MAX_LINES, MAX_QUANTITY, MAX_SUBTOTAL } from "./calc";
 import { FREE_REASONS } from "./free";
-import { CARRIERS, FEE_CODES } from "./delivery";
+import { CARRIERS, FEE_CODES, MAX_PARCELS, PARCEL_KINDS } from "./delivery";
 
 // What the register sends to pay. It never contains a price or a total: those are worked
 // out on the server. Further rules (stock, decimals ...) are checked there too.
@@ -28,6 +28,18 @@ const fees = z
   .array(z.object({ code: z.enum(FEE_CODES), amount: z.number().int().min(1).max(MAX_SUBTOTAL) }))
   .max(FEE_CODES.length);
 
+// The parcels of a home delivery (at most 20): type, delivery fee and, for cool and freeze, an additional fee.
+// Which type may have an additional fee is checked on the server.
+const parcels = z
+  .array(
+    z.object({
+      kind: z.enum(PARCEL_KINDS),
+      deliveryFee: z.number().int().min(1).max(MAX_SUBTOTAL),
+      extraFee: z.number().int().min(1).max(MAX_SUBTOTAL).nullable().optional(),
+    }),
+  )
+  .max(MAX_PARCELS);
+
 // Free text is length-limited here; the server checks the content when it pays.
 const recipient = z.object({
   name: z.string().max(200),
@@ -50,6 +62,7 @@ export const quoteSchema = z.object({
   customerId: z.uuid().nullable(),
   discount,
   fees: fees.default([]),
+  parcels: parcels.default([]),
 });
 
 export const checkoutSchema = z.object({
@@ -62,6 +75,7 @@ export const checkoutSchema = z.object({
   free: z.object({ reason: z.enum(FREE_REASONS), note: z.string().max(300) }).nullable().optional(),
   fulfillment: fulfillment.default({ type: "pickup" }),
   fees: fees.default([]),
+  parcels: parcels.default([]),
   payment: z.discriminatedUnion("method", [
     z.object({ method: z.literal("cash"), cashReceived: z.number().int().min(0).max(MAX_SUBTOTAL * 10) }),
     z.object({ method: z.literal("bank_transfer") }),
@@ -78,6 +92,7 @@ export const editSchema = z.object({
   discountNote,
   free: z.object({ reason: z.enum(FREE_REASONS), note: z.string().max(300) }).nullable().optional(),
   fees: fees.default([]),
+  parcels: parcels.default([]),
 }).refine((request) => request.lines.length + request.sets.length > 0, { path: ["lines"] });
 
 export type CheckoutRequest = z.infer<typeof checkoutSchema>;

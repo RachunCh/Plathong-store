@@ -1,4 +1,4 @@
-import { CARRIER_NAMES } from "@/server/sales/delivery";
+import { CARRIER_NAMES, PARCEL_NAMES, groupParcels } from "@/server/sales/delivery";
 import type { ReceiptData } from "@/server/sales/receipt";
 import { formatQuantity, formatTokyoDateTime, taxSummary, yen } from "@/lib/receipt";
 
@@ -150,6 +150,58 @@ function SetTitle({ set }: { set: NonNullable<SaleItem["set"]> }) {
   );
 }
 
+const CIRCLED = ["①", "②", "③"];
+
+// The shipping information of a home delivery: the parcels grouped by type (freeze, cool, normal), each group
+// listing its fees with a count, a unit price and an amount. A cool or freeze parcel has an "option" (its
+// additional fee) and its delivery fee; a normal parcel only its delivery fee. Parcels of one type with the same
+// fees are one row with a count.
+function ParcelRows({ parcels, money, compact }: { parcels: ReceiptData["parcels"]; money: Money; compact?: boolean }) {
+  if (parcels.length === 0) return null;
+  const groups = groupParcels(parcels);
+  const cell = compact ? "py-0.5" : "py-1";
+  return (
+    <div data-testid="parcels" className={compact ? "space-y-1 text-xs" : "space-y-1 text-sm"}>
+      <p className="font-semibold" data-testid="parcel-total">配送情報　発送個数 {parcels.length}個</p>
+      <table className="w-full border-collapse" data-testid="parcel-table">
+        <tbody>
+          {groups.map((group, groupIndex) => {
+            const cold = group.kind !== "normal";
+            return [
+              <tr key={`${group.kind}-title`} data-testid={`parcel-group-${group.kind}`} className="border-t border-slate-500">
+                <td colSpan={4} className={`${cell} font-semibold`}>{CIRCLED[groupIndex]} {PARCEL_NAMES[group.kind].ja}（{group.count}個）</td>
+              </tr>,
+              ...group.rows.flatMap((row, rowIndex) => {
+                const number = group.rows.length > 1 ? ` ${rowIndex + 1}` : "";
+                const rows = [];
+                if (cold) {
+                  rows.push(
+                    <tr key={`${group.kind}-${rowIndex}-option`} data-testid="parcel-option">
+                      <td className={`${cell} pl-4`}>オプション{number}</td>
+                      <td className={`${cell} text-right tabular-nums`}>{row.count}</td>
+                      <td className={`${cell} text-right tabular-nums`}>{money(row.extraFee ?? 0)}</td>
+                      <td className={`${cell} text-right tabular-nums`}>{money(row.count * (row.extraFee ?? 0))}</td>
+                    </tr>,
+                  );
+                }
+                rows.push(
+                  <tr key={`${group.kind}-${rowIndex}-fee`} data-testid="parcel-fee" className={cold && rowIndex < group.rows.length - 1 ? "border-b border-slate-300" : ""}>
+                    <td className={`${cell} pl-4`}>送料{cold ? "" : number}</td>
+                    <td className={`${cell} text-right tabular-nums`}>{row.count}</td>
+                    <td className={`${cell} text-right tabular-nums`}>{money(row.deliveryFee)}</td>
+                    <td className={`${cell} text-right tabular-nums`}>{money(row.count * row.deliveryFee)}</td>
+                  </tr>,
+                );
+                return rows;
+              }),
+            ];
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 // The narrow receipt (about 80 mm wide, like a till roll).
 export function ReceiptView({ sale }: { sale: ReceiptData }) {
   const anyReduced = [...sale.items, ...sale.fees].some((line) => isReduced(line.ratePercentage));
@@ -195,6 +247,7 @@ export function ReceiptView({ sale }: { sale: ReceiptData }) {
         ))}
       </ul>
 
+      <ParcelRows parcels={sale.parcels} money={yen} compact />
       <Totals sale={sale} />
       <Payment sale={sale} />
       <FreeNote sale={sale} />
@@ -274,6 +327,8 @@ export function DeliveryNoteView({ sale }: { sale: ReceiptData }) {
           ))}
         </tbody>
       </table>
+
+      <ParcelRows parcels={sale.parcels} money={plainAmount} />
 
       <div className="ml-auto w-72 space-y-3">
         <Totals sale={sale} money={yenAfter} />

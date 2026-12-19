@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addProduct, addSet, button, expectMessage, loginAs, reset, sql } from "./helpers";
+import { addProduct, addSet, button, expectMessage, fillParcels, loginAs, reset, sql } from "./helpers";
 
 test.beforeEach(async () => {
   await reset();
@@ -221,6 +221,7 @@ test.describe("selling a set at the register", () => {
     await fields.nth(1).fill("");
     await fields.nth(2).fill("2900051");
     await fields.nth(3).fill("Ichihara 1-1");
+    await fillParcels(page);
     await page.getByRole("radio", { name: /Cash on delivery/ }).click();
     await button(page, "Pay").click();
     await expect(page.getByTestId("receipt-number")).toBeVisible();
@@ -233,9 +234,9 @@ test.describe("selling a set at the register", () => {
     await expect(cartSet).toHaveCount(1);
     await expect(cartSet.getByRole("textbox", { name: /Quantity/ })).toHaveValue("1");
     await cartSet.getByRole("button", { name: /More/ }).click();
-    await expect(page.locator("[data-testid=total]:visible")).toHaveText("¥820");
+    await expect(page.locator("[data-testid=total]:visible")).toHaveText("¥1,320"); // 820 + the parcel's ¥500
     await button(page, "Save changes").click();
-    await expect(page.getByTestId("edit-saved")).toContainText("¥820");
+    await expect(page.getByTestId("edit-saved")).toContainText("¥1,320");
     expect(await stockOf("NOOD")).toBe(18);
     expect(await stockOf("EGG")).toBe(46);
     expect(await sql("select sku, quantity::float q, set_count from sale_items order by position")).toEqual([

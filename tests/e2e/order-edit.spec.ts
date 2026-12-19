@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addProduct, button, loginAs, reset, sql } from "./helpers";
+import { addProduct, button, fillParcels, loginAs, reset, sql } from "./helpers";
 
 test.beforeEach(async () => {
   await reset();
@@ -27,6 +27,7 @@ async function makeOrder(page: Page, skus: string[], how: "cod" | "pickup") {
     await fields.nth(1).fill("0436231542");
     await fields.nth(2).fill("2900051");
     await fields.nth(3).fill("Ichihara 1-1");
+    await fillParcels(page);
     await page.getByRole("radio", { name: /Cash on delivery/ }).click();
   } else {
     await page.getByRole("radio", { name: /Bank transfer/ }).click();
@@ -53,18 +54,18 @@ test.describe("changing the items of a cash-on-delivery order", () => {
     await expect(page.getByTestId("edit-delivery")).toContainText("Taro");
     await expect(line(page, "MILK")).toHaveCount(1);
     await expect(line(page, "TEA")).toHaveCount(1);
-    await expect(total(page)).toHaveText("¥300");
+    await expect(total(page)).toHaveText("¥800"); // 300 + the parcel's ¥500
 
     // MILK 1 -> 3, TEA taken out, BEER added.
     await line(page, "MILK").getByRole("button", { name: /More/ }).click();
     await line(page, "MILK").getByRole("button", { name: /More/ }).click();
     await line(page, "TEA").getByRole("button", { name: /Remove/ }).click();
     await scan(page, "BEER");
-    await expect(total(page)).toHaveText("¥600");
+    await expect(total(page)).toHaveText("¥1,100");
     await button(page, "Save changes").click();
     // The screen says it is saved (it no longer sits on "Saving…") and offers the order.
     await expect(page.getByTestId("edit-saved")).toContainText("2026-000001");
-    await expect(page.getByTestId("edit-saved")).toContainText("¥600");
+    await expect(page.getByTestId("edit-saved")).toContainText("¥1,100");
     await page.getByRole("link", { name: /\(View order\)/ }).click();
 
     await expect(page).toHaveURL(new RegExp(`/sales/${id}\\?saved=edited`));
@@ -77,19 +78,19 @@ test.describe("changing the items of a cash-on-delivery order", () => {
     await page.getByRole("button", { name: /\(Change history\)/ }).click();
     await expect(page.getByTestId("revision-history")).toBeVisible();
     await expect(page.getByTestId("revision-history")).toContainText("Change 1");
-    await expect(page.getByTestId("revision-history")).toContainText("¥300 → ¥600");
+    await expect(page.getByTestId("revision-history")).toContainText("¥800 → ¥1,100");
     await page.getByTestId("revision-history").getByRole("button", { name: /\(Close\)/ }).first().click();
     await expect(page.getByTestId("revision-history")).toBeHidden();
     expect(await stockOf("MILK")).toBe(7);
     expect(await stockOf("TEA")).toBe(10);
     expect(await stockOf("BEER")).toBe(9);
-    expect(await sql("select revision, total from sales")).toEqual([{ revision: 1, total: 600 }]);
+    expect(await sql("select revision, total from sales")).toEqual([{ revision: 1, total: 1100 }]);
     expect(await sql("select 1 from audit_logs where action = 'sale.edit'")).toHaveLength(1);
 
     // The delivery note says it was revised too.
     await page.goto(`/sales/${id}?view=note`);
     await expect(page.getByTestId("delivery-note").getByTestId("revised-note")).toBeVisible();
-    await expect(page.getByTestId("note-total")).toHaveText("600円"); // 円 after the figure, no ¥ sign on the delivery note
+    await expect(page.getByTestId("note-total")).toHaveText("1,100円"); // 円 after the figure, no ¥ sign on the delivery note
   });
 
   test("opening Edit items again after a save shows the editor with the current order, not the old success screen", async ({ page }) => {
@@ -173,6 +174,7 @@ test.describe("changing the items of a cash-on-delivery order", () => {
     await fields.nth(0).fill("Taro");
     await fields.nth(2).fill("2900051");
     await fields.nth(3).fill("Ichihara 1-1");
+    await fillParcels(page);
     await page.getByRole("radio", { name: /Cash on delivery/ }).click();
     await button(page, "Pay").click();
     await expect(page.getByTestId("receipt-number")).toBeVisible();
@@ -181,18 +183,18 @@ test.describe("changing the items of a cash-on-delivery order", () => {
     await page.goto(`/sales/${sale.id}/edit`);
     await expect(rate8().getByLabel(/Discount value/)).toHaveValue("10");
     await expect(page.locator("[data-testid=discount-reason]:visible")).toHaveValue("regular customer");
-    await expect(total(page)).toHaveText("¥900");
+    await expect(total(page)).toHaveText("¥1,400");
     // Going from 10% to ¥200 keeps working, and clearing the reason blocks saving.
     await rate8().getByRole("radio", { name: /\(¥\)/ }).click();
     await rate8().getByLabel(/Discount value/).fill("200");
-    await expect(total(page)).toHaveText("¥800");
+    await expect(total(page)).toHaveText("¥1,300");
     await page.locator("[data-testid=discount-reason]:visible").fill("");
     await expect(button(page, "Save changes")).toBeDisabled();
     await expect(page.getByTestId("pay-blockers")).toContainText("A reason is needed for the discount");
     await page.locator("[data-testid=discount-reason]:visible").fill("price match");
     await button(page, "Save changes").click();
-    await expect(page.getByTestId("edit-saved")).toContainText("¥800");
-    expect(await sql("select discount_amount, discount_note, total from sales")).toEqual([{ discount_amount: 200, discount_note: "price match", total: 800 }]);
+    await expect(page.getByTestId("edit-saved")).toContainText("¥1,300");
+    expect(await sql("select discount_amount, discount_note, total from sales")).toEqual([{ discount_amount: 200, discount_note: "price match", total: 1300 }]);
     expect(await sql("select type, value, amount from sale_discounts")).toEqual([{ type: "amount", value: 200, amount: 200 }]);
   });
 });

@@ -25,6 +25,7 @@ export const CHECKOUT_MESSAGES: Record<CheckoutError, MessageCode> = {
   cash_too_low: "sale_cash_too_low",
   invalid_delivery: "sale_invalid_delivery",
   invalid_fees: "sale_invalid_fees",
+  invalid_parcels: "sale_invalid_parcels",
   cod_requires_delivery: "sale_cod_requires_delivery",
   free_reason_required: "sale_free_reason_required",
   fee_tax_rate_missing: "sale_fee_tax_rate_missing",

@@ -2,9 +2,9 @@ import "server-only";
 
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { customers, productPacks, products, saleDiscounts, saleFees, saleItems, sales } from "@/db/schema";
+import { customers, productPacks, products, saleDiscounts, saleFees, saleItems, saleParcels, sales } from "@/db/schema";
 import type { EditOrder } from "@/app/(app)/pos/register";
-import type { Carrier, FeeCode } from "./delivery";
+import type { Carrier, FeeCode, ParcelKind } from "./delivery";
 
 // What an order holds of each product's stock (product id -> units; a pack counts its contents), when it
 // can be edited. The editor and the checkout of the edit count it as available, since saving puts it back.
@@ -56,7 +56,7 @@ export async function loadEditableOrder(id: string): Promise<EditOrder | null> {
     .where(eq(sales.id, id));
   if (!sale || sale.status !== "completed" || sale.paymentMethod !== "cod" || sale.deliveryStatus !== "preparing") return null;
 
-  const [items, fees, discounts] = await Promise.all([
+  const [items, fees, discounts, parcelRows] = await Promise.all([
     db
       .select({
         productId: saleItems.productId,
@@ -87,6 +87,7 @@ export async function loadEditableOrder(id: string): Promise<EditOrder | null> {
       .orderBy(asc(saleItems.position)),
     db.select({ code: saleFees.code, amount: saleFees.amount }).from(saleFees).where(eq(saleFees.saleId, id)),
     db.select({ rate: saleDiscounts.taxRatePercentage, type: saleDiscounts.type, value: saleDiscounts.value }).from(saleDiscounts).where(eq(saleDiscounts.saleId, id)),
+    db.select({ kind: saleParcels.kind, deliveryFee: saleParcels.deliveryFee, extraFee: saleParcels.extraFee }).from(saleParcels).where(eq(saleParcels.saleId, id)).orderBy(asc(saleParcels.position)),
   ]);
 
   // What the order itself holds of each product: it is put back when saving, so it counts as available.
@@ -95,6 +96,16 @@ export async function loadEditableOrder(id: string): Promise<EditOrder | null> {
 
   const feeTexts: Record<FeeCode, string> = { shipping: "", cool: "", cod: "" };
   for (const fee of fees) if (fee.code in feeTexts) feeTexts[fee.code as FeeCode] = String(fee.amount);
+
+  // The parcels as typed. An older order had a shipping and a cool charge instead: they become one parcel
+  // (cool when there was a cool charge) so the editor has nothing else to show.
+  let parcels = parcelRows.map((parcel) => ({ kind: parcel.kind as ParcelKind, delivery: String(parcel.deliveryFee), extra: parcel.extraFee === null ? "" : String(parcel.extraFee) }));
+  const legacyParcel = parcels.length === 0 && (feeTexts.shipping !== "" || feeTexts.cool !== "");
+  if (legacyParcel) {
+    parcels = [{ kind: feeTexts.cool !== "" ? "cool" : "normal", delivery: feeTexts.shipping, extra: feeTexts.cool }];
+    feeTexts.shipping = "";
+    feeTexts.cool = "";
+  }
 
   return {
     saleId: sale.id,
@@ -147,6 +158,8 @@ export async function loadEditableOrder(id: string): Promise<EditOrder | null> {
     discountNote: sale.discountNote ?? "",
     legacyDiscount: discounts.length === 0 ? sale.discountAmount : 0,
     fees: feeTexts,
+    parcels,
+    legacyParcel,
     free: { reason: (sale.freeReason ?? "gift") as "gift" | "manufacturer" | "other", note: sale.freeNote ?? "" },
   };
 }

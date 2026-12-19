@@ -102,9 +102,11 @@ export async function loadProfitReport(range: ReportRange): Promise<ProfitReport
            count(*) filter (where unit_cost is null)::int as missing_lines, ${sums}
     from l group by sku`);
   const [feeRow] = await rowsOf(sql`
-    select coalesce(sum(f.amount), 0)::int as fees
-    from sale_fees f join sales s on s.id = f.sale_id
-    where s.status = 'completed' and ${inRange}`);
+    select (
+      select coalesce(sum(f.amount), 0) from sale_fees f join sales s on s.id = f.sale_id where s.status = 'completed' and ${inRange}
+    ) + (
+      select coalesce(sum(p.delivery_fee + coalesce(p.extra_fee, 0)), 0) from sale_parcels p join sales s on s.id = p.sale_id where s.status = 'completed' and ${inRange}
+    ) as fees`);
 
   const byDay = new Map(dayRows.map((row) => [String(row.day), row]));
   const products = productRows

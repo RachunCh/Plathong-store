@@ -261,7 +261,19 @@ carries a request id, so paying twice by accident makes one sale. Receipt number
 `2026-000123`, restarting each year in Japan time. Each sale is **store pickup** or **home delivery** (migration 0014): a delivery asks for the
 recipient's name, postal code (`290-0051`) and address (the phone is optional: some cash-on-delivery customers have none; if given it must be valid and is kept as empty/null otherwise), and a carrier (Yamato,
 Sagawa, Japan Post, other); the address can be saved on the customer and fills the form.
-Delivery charges (shipping, cool delivery, cash-on-delivery fee) are typed in at the register
+**Parcels.** Choosing Home delivery shows one box, **the number of parcels** (1-20, required). Typing it makes
+one row per parcel with three boxes: the **delivery fee**, the **type** (Cool 冷蔵 / Freeze 冷凍 / Normal 常温,
+Normal by default) and, only for Cool and Freeze, an **additional fee** (both tax-included whole yen, at least ¥1).
+These replace the old Shipping and Cool delivery boxes; only the cash-on-delivery fee box stays. Lowering the
+number keeps what was typed in the removed rows if it is raised again. The parcels' fees are taxed at 10% with the
+rest of the sale, are never discounted, and are stored in `sale_parcels` (append-only, one row per parcel, migration
+`0025`). On the **A4 delivery note** (and the narrow receipt) a "配送情報 発送個数 N個" block lists the parcels grouped by
+type (① 冷凍, ② 冷蔵, ③ 常温): for cool and freeze an "オプション n" row (the additional fee) and a "送料" row, for
+normal a "送料 n" row, each with a count, a unit price and an amount; parcels of the same type with the same fees
+are merged into one row with a count (2 x 600 = 1,200). The Sales and Profit reports count the fees as delivery
+charges. Older orders keep their shipping / cool charges as before; editing such a COD order turns them into one
+parcel for the editor to check. The server still accepts shipping and cool in `fees` (the register no longer sends them).
+Delivery charges (cash-on-delivery fee, and the parcels' fees) are typed in at the register
 as tax-included amounts at 10% and are part of the per-rate tax. A delivery can be paid by
 bank transfer, cash, or cash on delivery (代引き, the carrier collects; nothing is taken at the
 counter). Stock is deducted when the order is made. The tracking number and status can be

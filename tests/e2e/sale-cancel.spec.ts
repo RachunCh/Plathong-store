@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addProduct, button, link, loginAs, reset, sql } from "./helpers";
+import { addProduct, button, fillParcels, link, loginAs, reset, sql } from "./helpers";
 
 test.beforeEach(async () => {
   await reset();
@@ -153,6 +153,7 @@ test.describe("cancelling a sale", () => {
     await form.getByLabel(/Recipient phone/).fill("0436-23-1542");
     await form.getByLabel(/Postal code/).fill("2900051");
     await form.getByLabel(/Address/).fill("千葉県市原市");
+    await fillParcels(page);
     await page.getByRole("radio", { name: /Bank transfer/ }).click();
     await pay(page).click();
     await expect(page.getByTestId("receipt-number")).toBeVisible();

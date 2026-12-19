@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addPack, addProduct, button, loginAs, reset, sql } from "./helpers";
+import { addPack, addProduct, button, fillParcels, loginAs, reset, sql } from "./helpers";
 
 test.beforeEach(async () => {
   await reset();
@@ -39,7 +39,7 @@ async function sellCodDelivery(page: Page) {
   await form.getByLabel(/Postal code/).fill("2900051");
   await form.getByLabel(/Address/).fill("千葉県市原市君塚2-13-11 パールグレイ1階");
   await page.getByRole("radio", { name: /Cash on delivery/ }).click();
-  await form.getByLabel(/\(Shipping\)/).fill("990");
+  await fillParcels(page, [{ fee: 990 }]);
   await form.getByLabel(/\(COD fee\)/).fill("330");
   await pay(page).click();
   await expect(page.getByTestId("receipt-number")).toBeVisible();
@@ -111,9 +111,11 @@ test.describe("the receipt", () => {
     await expect(note.getByTestId("recipient")).toContainText("TEL 0436231542");
     await expect(note.getByTestId("note-total")).toHaveText("2,320円"); // the delivery note prints 円 after its totals, never the ¥ sign
     await expect(view).toContainText("代引きご請求金額");
-    await expect(note.getByTestId("note-lines")).toContainText("送料");
     await expect(note.getByTestId("note-lines")).toContainText("代引き手数料");
-    await expect(note.getByTestId("note-lines")).toContainText("990");
+    // The shipping fee is a parcel now: it is in the shipping information block.
+    await expect(note.getByTestId("parcels")).toContainText("発送個数 1個");
+    await expect(note.getByTestId("parcel-fee")).toContainText("送料");
+    await expect(note.getByTestId("parcel-fee")).toContainText("990");
     await expect(note.getByTestId("payment")).toContainText("代金引換");
     await expect(note.getByTestId("tax-10")).toContainText("120円"); // 1,320 incl: tax 120
     await expect(view).toContainText("配送業者: ヤマト運輸");
@@ -137,6 +139,7 @@ test.describe("the receipt", () => {
     await form.getByLabel(/Recipient name/).fill("Taro");
     await form.getByLabel(/Postal code/).fill("2900051");
     await form.getByLabel(/Address/).fill("千葉県市原市");
+    await fillParcels(page);
     await page.getByRole("radio", { name: /Cash on delivery/ }).click();
     await pay(page).click();
     await expect(page.getByTestId("receipt-number")).toBeVisible();

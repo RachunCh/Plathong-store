@@ -104,6 +104,8 @@ export async function checkoutSale(request: unknown): Promise<CheckoutResponse> 
         fulfillment: input.fulfillment.type,
         carrier: input.fulfillment.type === "delivery" ? input.fulfillment.carrier : null,
         fees: input.fees.map((fee) => fee.code).join(",") || null,
+        // "freeze:600+200" = a freeze parcel with its additional fee and delivery fee, in order.
+        parcels: input.parcels.map((parcel) => `${parcel.kind}:${parcel.extraFee ?? 0}+${parcel.deliveryFee}`).join(",") || null,
         lines: input.lines.length + input.sets.length,
         sets: result.sets,
         weights: result.weights,

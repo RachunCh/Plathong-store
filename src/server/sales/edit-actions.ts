@@ -50,6 +50,7 @@ export async function saveOrderEdit(request: unknown): Promise<EditResponse> {
       lines: result.after.lines,
       revision: result.revision,
       discountNote: input.discountNote?.trim() || null,
+      parcels: input.parcels.map((parcel) => `${parcel.kind}:${parcel.extraFee ?? 0}+${parcel.deliveryFee}`).join(",") || null,
       freeLines: result.freeLines || null,
     },
   });

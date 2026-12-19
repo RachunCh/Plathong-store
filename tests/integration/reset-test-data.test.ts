@@ -39,6 +39,12 @@ async function testedShop(db: Db) {
       select s.id, (select id from tax_rates where rate_percentage = 8), 8, 300, 22 from sales s where receipt_number = '2026-000001';
     insert into sale_fees (sale_id, code, name_th, name_ja, amount, tax_rate_id, tax_rate_percentage, position)
       select s.id, 'shipping', 'x', 'x', 200, (select id from tax_rates where rate_percentage = 8), 8, 1 from sales s where receipt_number = '2026-000002';
+    insert into sale_discounts (sale_id, tax_rate_id, tax_rate_percentage, type, value, amount)
+      select s.id, (select id from tax_rates where rate_percentage = 8), 8, 'amount', 10, 10 from sales s where receipt_number = '2026-000001';
+    insert into sale_parcels (sale_id, position, kind, delivery_fee, extra_fee)
+      select s.id, 1, 'cool', 200, 100 from sales s where receipt_number = '2026-000002';
+    insert into sale_revisions (sale_id, revision, snapshot, edited_by)
+      select s.id, 0, '{}'::jsonb, '00000000-0000-4000-8000-000000000002' from sales s where receipt_number = '2026-000002';
     insert into audit_logs (action, entity_type, actor_id) values ('product.create', 'product', '00000000-0000-4000-8000-000000000001'), ('sale.create', 'sale', '00000000-0000-4000-8000-000000000002');
   `);
 }
@@ -62,7 +68,7 @@ describe("cleaning test data before real use", () => {
     await withFreshDatabase(async (db) => {
       await testedShop(db);
       const result = await resetTestData(run(db), all);
-      for (const table of ["sales", "sale_items", "sale_fees", "sale_tax_lines", "receipt_counters", "stock_movements", "audit_logs", "customers"]) {
+      for (const table of ["sales", "sale_items", "sale_fees", "sale_discounts", "sale_parcels", "sale_revisions", "sale_tax_lines", "receipt_counters", "stock_movements", "audit_logs", "customers"]) {
         expect(await n(db, table), table).toBe(0);
       }
       expect(result.after.kept).toEqual(result.before.kept);

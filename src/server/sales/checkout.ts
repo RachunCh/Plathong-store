@@ -2,7 +2,7 @@ import "server-only";
 
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { products, receiptCounters, saleDiscounts, saleFees, saleItems, saleTaxLines, sales, stockMovements } from "@/db/schema";
+import { products, receiptCounters, saleDiscounts, saleFees, saleParcels, saleItems, saleTaxLines, sales, stockMovements } from "@/db/schema";
 import { type SaleCustomer, type SalePack, loadCustomer, loadFeeRate, loadGroupPrices, loadPackGroupPrices, loadPacks, loadPacksByProduct, loadProducts } from "./cart";
 import { bundleSplit } from "./bundles";
 import { FREE_REASONS, type FreeReason } from "./free";
@@ -10,7 +10,7 @@ import { type LineRequest, mergeLines, stockMilli } from "./lines";
 import { type MergedSet, type SetRequest, loadSets, mergeSets } from "./sets";
 import { roundQuantity } from "@/server/stock/schema";
 import { type CalcError, type Discount, MAX_LINES, discountRates, MAX_QUANTITY, MAX_SUBTOTAL, calculateSale, changeFor } from "./calc";
-import { CARRIERS, type Carrier, FEE_CODES, FEE_NAMES, type FeeCode, type Recipient, cleanRecipient } from "./delivery";
+import { CARRIERS, type Carrier, FEE_CODES, FEE_NAMES, type FeeCode, MAX_PARCELS, PARCEL_KINDS, type Parcel, type ParcelInput, type Recipient, cleanRecipient, parcelHasExtraFee } from "./delivery";
 
 export type CheckoutInput = {
   // One id per attempt to pay (see `sales.requestId`).
@@ -30,6 +30,8 @@ export type CheckoutInput = {
   fulfillment?: { type: "pickup" } | { type: "delivery"; recipient: Recipient; carrier: Carrier };
   // Delivery charges, tax-included yen each, at the standard 10% rate. Delivery only.
   fees?: { code: FeeCode; amount: number }[];
+  // The parcels of a home delivery (the register uses these for the shipping and cool charges). Delivery only.
+  parcels?: ParcelInput[];
   // "cod" is cash on delivery: the carrier collects it, nothing is taken here. Delivery only.
   payment: { method: "cash"; cashReceived: number } | { method: "bank_transfer" } | { method: "cod" };
   actorId: string;
@@ -54,6 +56,7 @@ export type CheckoutError =
   | "cash_too_low"
   | "invalid_delivery"
   | "invalid_fees"
+  | "invalid_parcels"
   | "cod_requires_delivery"
   | "free_reason_required"
   | "discount_reason_required"
@@ -136,6 +139,7 @@ export type PrepareInput = {
   sets?: SetRequest[];
   free?: FreeReason | null;
   fees?: { code: FeeCode; amount: number }[];
+  parcels?: ParcelInput[];
   fulfillment?: CheckoutInput["fulfillment"];
   paymentMethod: "cash" | "bank_transfer" | "cod";
 };
@@ -146,6 +150,7 @@ export type Prepared = {
   packIds: string[];
   sets: MergedSet[];
   fees: { code: FeeCode; amount: number }[];
+  parcels: Parcel[];
   delivery: { recipient: Recipient; carrier: Carrier } | null;
   anyFree: boolean;
   freeNote: string;
@@ -203,8 +208,19 @@ export function prepareRequest(input: PrepareInput): Refusal | { ok: true; prepa
     }
     feeCodes.add(fee.code);
   }
-  if (wanted.size + sets.length + fees.length > MAX_LINES) return refuse("too_many_lines");
-  return { ok: true, prepared: { wanted, productIds, packIds, sets, fees, delivery, anyFree, freeNote, discountNote } };
+  // Parcels: only on a home delivery, at most 20, each with a delivery fee and (cool, freeze) an additional fee.
+  const parcels = input.parcels ?? [];
+  if (parcels.length > 0 && !delivery) return refuse("invalid_parcels");
+  if (parcels.length > MAX_PARCELS) return refuse("invalid_parcels");
+  for (const parcel of parcels) {
+    const fee = (value: number | null) => value !== null && Number.isSafeInteger(value) && value >= 1 && value <= MAX_SUBTOTAL;
+    if (!PARCEL_KINDS.includes(parcel.kind) || !fee(parcel.deliveryFee)) return refuse("invalid_parcels");
+    const extra = parcel.extraFee ?? null;
+    if (parcelHasExtraFee(parcel.kind) ? !fee(extra) : extra !== null) return refuse("invalid_parcels");
+  }
+  // Each parcel is two charges in the sale (its delivery fee and its additional fee).
+  if (wanted.size + sets.length + fees.length + parcels.length * 2 > MAX_LINES) return refuse("too_many_lines");
+  return { ok: true, prepared: { wanted, productIds, packIds, sets, fees, parcels: parcels.map((parcel) => ({ kind: parcel.kind, deliveryFee: parcel.deliveryFee, extraFee: parcelHasExtraFee(parcel.kind) ? (parcel.extraFee ?? null) : null })), delivery, anyFree, freeNote, discountNote } };
 }
 
 // Looks up every price and checks everything in the transaction: the products are locked, the
@@ -215,7 +231,7 @@ export async function priceSale(
   prepared: Prepared,
   options: { customerId: string | null; discount: Discount; giveBack?: Map<string, number>; afterLock?: () => Promise<CheckoutResult | null> },
 ) {
-  const { wanted, productIds, packIds, fees, anyFree, freeNote } = prepared;
+  const { wanted, productIds, packIds, fees, parcels, anyFree, freeNote } = prepared;
   const input = { customerId: options.customerId, discount: options.discount };
 // The sets come first: the products inside them are locked together with the others.
 const setsById = await loadSets(tx, prepared.sets.map((set) => set.setId));
@@ -338,7 +354,7 @@ if (early) return { ok: false as const, result: early };
       });
     }
   }
-  if (expanded.length + fees.length > MAX_LINES) return refuse("too_many_lines");
+  if (expanded.length + fees.length + parcels.length * 2 > MAX_LINES) return refuse("too_many_lines");
   // A product's pack bought as a pack and by the piece is one line of the sale (a set's line is its own).
   const merged = new Map<string, PricedLine>();
   for (const line of expanded) {
@@ -350,8 +366,8 @@ if (early) return { ok: false as const, result: early };
   const lines = [...merged.values()];
 
   // Delivery charges are taxed at the standard rate, together with the products.
-  const feeRate = fees.length > 0 ? await loadFeeRate(tx) : null;
-  if (fees.length > 0 && !feeRate) return refuse("fee_tax_rate_missing");
+  const feeRate = fees.length > 0 || parcels.length > 0 ? await loadFeeRate(tx) : null;
+  if ((fees.length > 0 || parcels.length > 0) && !feeRate) return refuse("fee_tax_rate_missing");
 
   const calculation = calculateSale(
     [
@@ -362,6 +378,16 @@ if (early) return { ok: false as const, result: early };
         quantity: line.quantity,
         free: line.free,
       })),
+      // The parcels' charges: each parcel's delivery fee, then its additional fee.
+      ...parcels.flatMap((parcel) =>
+        [parcel.deliveryFee, ...(parcel.extraFee === null ? [] : [parcel.extraFee])].map((amount) => ({
+          taxRateId: feeRate!.id,
+          ratePercentage: feeRate!.ratePercentage,
+          unitPrice: amount,
+          quantity: 1,
+          noDiscount: true,
+        })),
+      ),
       ...fees.map((fee) => ({
         taxRateId: feeRate!.id,
         ratePercentage: feeRate!.ratePercentage,
@@ -382,9 +408,9 @@ if (early) return { ok: false as const, result: early };
 export async function writeSaleLines(
   tx: Tx,
   saleId: string,
-  priced: Pick<Awaited<ReturnType<typeof priceSale>> & { ok: true }, "lines" | "feeRate" | "calculation"> & { fees: { code: FeeCode; amount: number }[] },
+  priced: Pick<Awaited<ReturnType<typeof priceSale>> & { ok: true }, "lines" | "feeRate" | "calculation"> & { fees: { code: FeeCode; amount: number }[]; parcels: Parcel[] },
 ): Promise<void> {
-  const { lines, fees, feeRate, calculation } = priced;
+  const { lines, fees, parcels, feeRate, calculation } = priced;
   await tx.insert(saleItems).values(
     lines.map((line, index) => ({
       saleId: saleId,
@@ -414,6 +440,11 @@ export async function writeSaleLines(
       position: index + 1,
     })),
   );
+  if (parcels.length > 0) {
+    await tx.insert(saleParcels).values(
+      parcels.map((parcel, index) => ({ saleId: saleId, position: index + 1, kind: parcel.kind, deliveryFee: parcel.deliveryFee, extraFee: parcel.extraFee })),
+    );
+  }
   if (fees.length > 0) {
     await tx.insert(saleFees).values(
       fees.map((fee, index) => ({
@@ -458,10 +489,10 @@ export async function writeSaleLines(
 // and their stock checked, the stock is taken off, and the sale, its lines, its tax lines
 // and the stock history are saved together. If anything is wrong nothing at all is saved.
 export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
-  const checked = prepareRequest({ lines: input.lines, sets: input.sets, discount: input.discount, discountNote: input.discountNote, free: input.free, fees: input.fees, fulfillment: input.fulfillment, paymentMethod: input.payment.method });
+  const checked = prepareRequest({ lines: input.lines, sets: input.sets, discount: input.discount, discountNote: input.discountNote, free: input.free, fees: input.fees, parcels: input.parcels, fulfillment: input.fulfillment, paymentMethod: input.payment.method });
   if (!checked.ok) return checked.result;
   const { prepared } = checked;
-  const { delivery, fees, anyFree, freeNote, discountNote } = prepared;
+  const { delivery, fees, parcels, anyFree, freeNote, discountNote } = prepared;
 
   return db.transaction(async (tx): Promise<CheckoutResult> => {
     const priced = await priceSale(tx, prepared, {
@@ -524,7 +555,7 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
       })
       .returning({ id: sales.id });
 
-    await writeSaleLines(tx, sale.id, { lines, fees, feeRate, calculation });
+    await writeSaleLines(tx, sale.id, { lines, fees, parcels, feeRate, calculation });
 
     // One stock movement per product, whatever mix of loose units and packs was sold.
     for (const [productId, milli] of usedMilli) {

@@ -2,9 +2,9 @@ import "server-only";
 
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { saleDiscounts, saleFees, saleItems, saleRevisions, saleTaxLines, sales, userProfiles } from "@/db/schema";
+import { saleDiscounts, saleFees, saleItems, saleParcels, saleRevisions, saleTaxLines, sales, userProfiles } from "@/db/schema";
 import { getStoreDetails, type StoreDetails } from "@/server/settings/service";
-import type { Carrier } from "./delivery";
+import type { Carrier, Parcel, ParcelKind } from "./delivery";
 
 // Exactly what the printed receipt and delivery note show; nothing else leaves the server
 // (no user ids, request ids or other internal fields).
@@ -53,7 +53,10 @@ export type ReceiptData = {
     lineTotal: number;
     ratePercentage: string;
   }[];
+  // The charges typed one by one (the COD fee; older sales also had shipping and cool delivery here).
   fees: { id: string; nameJa: string; nameTh: string; amount: number; ratePercentage: string }[];
+  // The parcels of a home delivery in the order they were typed (see groupParcels for the delivery note).
+  parcels: Parcel[];
   taxLines: { ratePercentage: string; taxableIncl: number; taxAmount: number }[];
   // 0 as first made; counts up each time the items of a cash-on-delivery order were changed.
   revision: number;
@@ -105,7 +108,7 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
     .where(eq(sales.id, id));
   if (!sale) return null;
 
-  const [items, fees, taxLines, store, revisions, discounts] = await Promise.all([
+  const [items, fees, taxLines, store, revisions, discounts, parcels] = await Promise.all([
     db
       .select({
         id: saleItems.id,
@@ -160,6 +163,11 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
       .select({ ratePercentage: saleDiscounts.taxRatePercentage, type: saleDiscounts.type, value: saleDiscounts.value, amount: saleDiscounts.amount })
       .from(saleDiscounts)
       .where(eq(saleDiscounts.saleId, id)),
+    db
+      .select({ kind: saleParcels.kind, deliveryFee: saleParcels.deliveryFee, extraFee: saleParcels.extraFee })
+      .from(saleParcels)
+      .where(eq(saleParcels.saleId, id))
+      .orderBy(asc(saleParcels.position)),
   ]);
 
   return {
@@ -211,6 +219,7 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
           : null,
     })),
     fees,
+    parcels: parcels.map((parcel) => ({ ...parcel, kind: parcel.kind as ParcelKind })),
     taxLines,
     cancellation:
       sale.cancelledAt && sale.cancelReason

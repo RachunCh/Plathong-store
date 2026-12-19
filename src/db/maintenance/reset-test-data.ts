@@ -21,10 +21,10 @@ export type ResetOptions = {
 };
 
 // Tables with the protection triggers (append-only / never deleted).
-const PROTECTED = ["audit_logs", "stock_movements", "sales", "sale_items", "sale_tax_lines", "sale_fees"];
+const PROTECTED = ["audit_logs", "stock_movements", "sales", "sale_items", "sale_tax_lines", "sale_fees", "sale_discounts", "sale_parcels", "sale_revisions"];
 
 // Always removed: everything a sale or a stock movement left behind.
-const ALWAYS_CLEARED = ["sale_items", "sale_fees", "sale_tax_lines", "sales", "receipt_counters", "stock_movements", "audit_logs"];
+const ALWAYS_CLEARED = ["sale_items", "sale_fees", "sale_tax_lines", "sale_discounts", "sale_parcels", "sale_revisions", "sales", "receipt_counters", "stock_movements", "audit_logs"];
 
 // Never touched: who can log in, what they may do, and the shop's own settings.
 const KEPT = ["user_profiles", "roles", "permissions", "role_permissions", "tax_rates", "customer_groups", "categories", "store_settings"];
@@ -126,7 +126,7 @@ export async function resetTestData(run: Runner, options: ResetOptions): Promise
     // Check the result before it is made permanent.
     const after = await describeData(run);
     const problems: string[] = [];
-    for (const table of ["sale_items", "sale_fees", "sale_tax_lines", "sales", "receipt_counters", "audit_logs"]) {
+    for (const table of ["sale_items", "sale_fees", "sale_tax_lines", "sale_discounts", "sale_parcels", "sale_revisions", "sales", "receipt_counters", "audit_logs"]) {
       if (after.cleared[table] !== 0) problems.push(`${table} still has rows`);
     }
     if (after.cleared.stock_movements !== (options.products === "keep" ? Number((await run.query(`select count(*)::int n from products where stock_quantity > 0`))[0].n) : 0)) {

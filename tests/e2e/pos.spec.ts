@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addCustomer, addGroup, addProduct, button, loginAs, reset, sql } from "./helpers";
+import { addCustomer, addGroup, addProduct, button, fillParcels, loginAs, reset, sql } from "./helpers";
 
 test.beforeEach(async () => {
   await reset();
@@ -620,6 +620,7 @@ test.describe("home delivery", () => {
     await deliveryRadio(page).click();
     await page.getByRole("radio", { name: /Cash on delivery/ }).click();
     await fillRecipient(page, { phone: "" });
+    await fillParcels(page);
     await expect(page.getByTestId("pay-blockers")).toHaveCount(0);
     await pay(page).click();
     await expect(page.getByTestId("receipt-number")).toBeVisible();
@@ -651,8 +652,7 @@ test.describe("home delivery", () => {
 
     await fillRecipient(page);
     await field(page, /Carrier/).selectOption("sagawa");
-    await field(page, /\(Shipping\)/).fill("990");
-    await field(page, /\(Cool delivery\)/).fill("330");
+    await fillParcels(page, [{ fee: 990, kind: "cool", extra: 330 }]);
     await expect(total(page)).toHaveText("¥1,860"); // 540 + 990 + 330
     await expect(page.getByTestId("tax-line")).toHaveCount(2);
     await expect(page.getByTestId("tax-line").first()).toContainText(/10%.*Before tax/);
@@ -671,7 +671,8 @@ test.describe("home delivery", () => {
       fulfillment: "delivery", delivery_name: "IIDA YUPAWAN", delivery_phone: "0436231542", delivery_postal_code: "290-0051",
       delivery_address: "千葉県市原市君塚2-13-11 パールグレイ1階", carrier: "sagawa", delivery_status: "preparing", payment_method: "bank_transfer", total: 1860,
     });
-    expect((await sql<{ code: string; amount: number }>("select code, amount from sale_fees order by position")).map((f) => [f.code, f.amount])).toEqual([["shipping", 990], ["cool", 330]]);
+    expect(await sql("select position, kind, delivery_fee, extra_fee from sale_parcels order by position")).toEqual([{ position: 1, kind: "cool", delivery_fee: 990, extra_fee: 330 }]);
+    expect(await sql("select 1 from sale_fees")).toHaveLength(0);
     expect(await stockOf("FOOD")).toBe(9);
   });
 
@@ -686,13 +687,14 @@ test.describe("home delivery", () => {
     await codRadio(page).click();
     await expect(page.getByLabel(/Cash received/)).toHaveCount(0);
     await field(page, /\(COD fee\)/).fill("330");
-    await field(page, /\(Shipping\)/).fill("990");
+    await fillParcels(page, [{ fee: 990 }]);
     await expect(total(page)).toHaveText("¥2,320");
     await pay(page).click();
     await expect(page.getByTestId("receipt-number")).toBeVisible();
     await expect(page.getByTestId("delivery-summary")).toContainText(/To collect on delivery\): ¥2,320/);
     expect((await sql<{ payment_method: string; cash_received: number | null; total: number }>("select payment_method, cash_received, total from sales"))[0]).toEqual({ payment_method: "cod", cash_received: null, total: 2320 });
-    expect((await sql<{ code: string }>("select code from sale_fees order by position")).map((f) => f.code)).toEqual(["shipping", "cod"]);
+    expect((await sql<{ code: string }>("select code from sale_fees order by position")).map((f) => f.code)).toEqual(["cod"]);
+    expect(await sql("select delivery_fee from sale_parcels")).toEqual([{ delivery_fee: 990 }]);
   });
 
   test("going back to pickup removes the charges and the cash-on-delivery option", async ({ page }) => {
@@ -702,7 +704,7 @@ test.describe("home delivery", () => {
     await scan(page, "FOOD");
     await deliveryRadio(page).click();
     await codRadio(page).click();
-    await field(page, /\(Shipping\)/).fill("990");
+    await fillParcels(page, [{ fee: 990 }]);
     await expect(total(page)).toHaveText("¥1,990");
     await pickupRadio(page).click();
     await expect(total(page)).toHaveText("¥1,000");
@@ -712,6 +714,7 @@ test.describe("home delivery", () => {
     await pay(page).click();
     await expect(page.getByTestId("receipt-number")).toBeVisible();
     expect(await sql("select 1 from sale_fees")).toHaveLength(0);
+    expect(await sql("select 1 from sale_parcels")).toHaveLength(0);
     expect((await sql<{ fulfillment: string }>("select fulfillment from sales"))[0].fulfillment).toBe("pickup");
   });
 
@@ -765,11 +768,13 @@ test.describe("home delivery", () => {
     await fillRecipient(page, { postal: "123" });
     await expect(pay(page)).toBeDisabled();
     await field(page, /Postal code/).fill("2900051");
+    await expect(pay(page)).toBeDisabled(); // the parcels are still missing
+    await fillParcels(page, [{ fee: 500 }]);
     await expect(pay(page)).toBeEnabled();
-    await field(page, /\(Shipping\)/).fill("abc");
-    await expect(page.getByRole("alert").filter({ hasText: "Invalid charge" })).toBeVisible();
+    await field(page, /Delivery fee\) 1/).fill("abc");
     await expect(pay(page)).toBeDisabled();
-    await field(page, /\(Shipping\)/).fill("");
+    await expect(page.getByTestId("pay-blockers")).toContainText("Fill in the delivery fee of every parcel");
+    await field(page, /Delivery fee\) 1/).fill("990");
     await expect(pay(page)).toBeEnabled();
   });
 
@@ -782,13 +787,13 @@ test.describe("home delivery", () => {
     await deliveryRadio(page).click();
     await page.getByRole("radio", { name: /Bank transfer/ }).click();
     await fillRecipient(page);
-    await field(page, /\(Shipping\)/).fill("990");
+    await fillParcels(page, [{ fee: 990 }]);
     await expect(pay(page)).toBeEnabled();
     await sql("update products set stock_quantity = 1 where sku = 'HOT'");
     await pay(page).click();
     await expect(page.getByRole("alert").filter({ hasText: "Not enough stock" })).toBeVisible();
     expect(await sales()).toEqual([]);
-    expect(await sql("select 1 from sale_fees")).toHaveLength(0);
+    expect(await sql("select 1 from sale_parcels")).toHaveLength(0);
   });
 
   test("the audit log shows a delivery sale without the address or phone", async ({ page }) => {
@@ -799,6 +804,7 @@ test.describe("home delivery", () => {
     await deliveryRadio(page).click();
     await page.getByRole("radio", { name: /Bank transfer/ }).click();
     await fillRecipient(page, { name: "Private Person", address: "Secret Street 9" });
+    await fillParcels(page);
     await pay(page).click();
     await expect(page.getByTestId("receipt-number")).toBeVisible();
     await page.goto("/audit?area=sale");
@@ -817,6 +823,7 @@ test.describe("home delivery", () => {
     await deliveryRadio(page).click();
     await codRadio(page).click();
     await fillRecipient(page);
+    await fillParcels(page, [{ fee: 500, kind: "freeze", extra: 300 }, { fee: 500 }, { fee: 500, kind: "cool", extra: 200 }]);
     await field(page, /\(COD fee\)/).fill("330");
     const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
     expect(fits).toBe(true);
@@ -848,6 +855,8 @@ test.describe("why the Pay button is off", () => {
     await expect(blockers(page)).not.toContainText("postal code");
 
     await field(page, /Address/).fill("千葉県市原市君塚2-13-11");
+    await expect(blockers(page)).toContainText("number of parcels"); // the parcels are still missing
+    await fillParcels(page);
     await expect(blockers(page)).toHaveCount(0);
     await expect(pay(page)).toBeEnabled();
     await pay(page).click();

@@ -238,6 +238,32 @@ export const saleItems = pgTable(
   ],
 ).enableRLS();
 
+// The parcels of a home delivery, one row per parcel as typed at the register: its type (cool, freeze or
+// normal), its delivery fee and, for cool and freeze, the additional fee. Both fees are tax-included
+// and taxed at the standard 10% rate with the rest of the sale. Append-only like the lines.
+export const saleParcels = pgTable(
+  "sale_parcels",
+  {
+    saleId: uuid("sale_id")
+      .notNull()
+      .references(() => sales.id, { onDelete: "restrict" }),
+    position: integer("position").notNull(),
+    kind: text("kind").notNull(),
+    deliveryFee: integer("delivery_fee").notNull(),
+    // Only a cool or freeze parcel has one.
+    extraFee: integer("extra_fee"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.saleId, table.position] }),
+    check("sale_parcels_kind_check", sql`${table.kind} in ('cool', 'freeze', 'normal')`),
+    check("sale_parcels_delivery_fee_check", sql`${table.deliveryFee} > 0`),
+    check(
+      "sale_parcels_extra_fee_check",
+      sql`(${table.kind} = 'normal' and ${table.extraFee} is null) or (${table.kind} in ('cool', 'freeze') and ${table.extraFee} is not null and ${table.extraFee} > 0)`,
+    ),
+  ],
+).enableRLS();
+
 // The discount of a sale, one row per tax rate that was discounted (8% and 10% are separate boxes at the
 // register). `value` is what was typed (yen, or a whole percent) and `amount` the yen actually taken off
 // that rate's products (delivery charges are never discounted). Append-only like the lines.
@@ -337,5 +363,6 @@ export const saleFees = pgTable(
 export type Sale = typeof sales.$inferSelect;
 export type SaleFee = typeof saleFees.$inferSelect;
 export type SaleDiscount = typeof saleDiscounts.$inferSelect;
+export type SaleParcel = typeof saleParcels.$inferSelect;
 export type SaleItem = typeof saleItems.$inferSelect;
 export type SaleTaxLine = typeof saleTaxLines.$inferSelect;

@@ -13,7 +13,7 @@ import { REDUCED_TAX_RATE } from "@/server/sales/calc";
 import { type CheckoutResponse, checkoutSale, customerDeliveryDetails, quoteCart } from "@/server/sales/actions";
 import { saveOrderEdit } from "@/server/sales/edit-actions";
 import Link from "next/link";
-import { CARRIERS, CARRIER_NAMES, type Carrier, FEE_CODES, FEE_NAMES, type FeeCode, type RecipientField, cleanRecipient, recipientProblems } from "@/server/sales/delivery";
+import { CARRIERS, CARRIER_NAMES, type Carrier, FEE_NAMES, type FeeCode, MAX_PARCELS, type ParcelKind, type RecipientField, cleanRecipient, parcelHasExtraFee, recipientProblems } from "@/server/sales/delivery";
 import type { Quote, QuoteLine, QuoteProblem, QuoteSet } from "@/server/sales/quote";
 import type { SetSuggestion } from "@/server/sets/service";
 
@@ -207,6 +207,16 @@ const text = {
     address: "ที่อยู่ (Address)",
     carrier: "บริษัทขนส่ง (Carrier)",
     fees: "ค่าบริการจัดส่ง ราคารวมภาษี 10% (Delivery charges, 10% tax included)",
+    parcels: "กล่องที่จะจัดส่ง ราคารวมภาษี 10% (Parcels, 10% tax included)",
+    parcelCount: "จำนวนกล่อง สูงสุด 20 (Number of parcels, up to 20)",
+    parcelCountBad: "ใส่จำนวนเต็ม 1-20 (Enter a whole number from 1 to 20)",
+    parcelN: (n: number) => `กล่องที่ ${n} (Parcel ${n})`,
+    parcelDeliveryFee: "ค่าส่ง (Delivery fee)",
+    parcelType: "ประเภท (Type)",
+    parcelExtraFee: "ค่าบริการเพิ่ม (Additional fee)",
+    parcelNoExtra: "ไม่มี (None)",
+    parcelKinds: { freeze: "แช่แข็ง (Freeze)", cool: "แช่เย็น (Cool)", normal: "ทั่วไป (Normal)" },
+    parcelLegacy: "ออเดอร์นี้เคยมีค่าส่งและค่าแช่เย็นแยกกัน ระบบรวมเป็น 1 กล่องให้ กรุณาตรวจสอบจำนวนกล่องและค่าบริการ (This order had separate shipping and cool charges; they were turned into one parcel. Check the parcels and fees)",
     codTransfer: "เก็บเงินปลายทาง (Cash on delivery)",
     codNote: "ผู้ขนส่งเก็บเงินจากลูกค้าตอนส่งของ ไม่รับเงินที่ร้าน (The carrier collects the money on delivery; nothing is taken here)",
     toCollect: "เก็บเงินปลายทาง (To collect on delivery)",
@@ -219,6 +229,8 @@ const text = {
       items: "มีรายการที่มีปัญหา ดูข้อความสีแดงในตะกร้า (Something in the cart has a problem; see the red messages)",
       recipient: (fields: string) => `ข้อมูลผู้รับยังไม่ครบ: ${fields} (The recipient is incomplete: ${fields})`,
       fee: "ค่าบริการจัดส่งไม่ถูกต้อง (A delivery charge is not valid)",
+      parcelCount: "ยังไม่ได้ระบุจำนวนกล่อง 1-20 (Enter the number of parcels, 1 to 20)",
+      parcelFees: "ใส่ค่าส่งของทุกกล่อง และค่าบริการเพิ่มของกล่องแช่เย็น/แช่แข็ง (Fill in the delivery fee of every parcel, and the additional fee of cool and freeze parcels)",
       discount: "ส่วนลดไม่ถูกต้อง (The discount is not valid)",
       discountNote: "ต้องระบุเหตุผลที่ให้ส่วนลด (A reason is needed for the discount)",
       free: "ต้องระบุเหตุผลที่ให้ฟรี (A reason is needed for the free items)",
@@ -358,6 +370,16 @@ const text = {
     address: "住所 (Address)",
     carrier: "配送業者 (Carrier)",
     fees: "配送料金（10%税込） (Delivery charges, 10% tax included)",
+    parcels: "発送する荷物（10%税込） (Parcels, 10% tax included)",
+    parcelCount: "荷物の個数・20個まで (Number of parcels, up to 20)",
+    parcelCountBad: "1〜20の整数を入力してください (Enter a whole number from 1 to 20)",
+    parcelN: (n: number) => `荷物${n} (Parcel ${n})`,
+    parcelDeliveryFee: "送料 (Delivery fee)",
+    parcelType: "種類 (Type)",
+    parcelExtraFee: "追加料金 (Additional fee)",
+    parcelNoExtra: "なし (None)",
+    parcelKinds: { freeze: "冷凍 (Freeze)", cool: "冷蔵 (Cool)", normal: "常温 (Normal)" },
+    parcelLegacy: "この注文には送料とクール料金が別々にありました。1個の荷物にまとめました。個数と料金を確認してください (This order had separate shipping and cool charges; they were turned into one parcel. Check the parcels and fees)",
     codTransfer: "代金引換 (Cash on delivery)",
     codNote: "配送業者が配達時に代金を受け取ります。店頭では受け取りません (The carrier collects the money on delivery; nothing is taken here)",
     toCollect: "代引き請求額 (To collect on delivery)",
@@ -370,6 +392,8 @@ const text = {
       items: "問題のある商品があります。カートの赤いメッセージを確認してください (Something in the cart has a problem; see the red messages)",
       recipient: (fields: string) => `お届け先の入力が不足しています：${fields} (The recipient is incomplete: ${fields})`,
       fee: "配送料金が正しくありません (A delivery charge is not valid)",
+      parcelCount: "荷物の個数（1〜20）を入力してください (Enter the number of parcels, 1 to 20)",
+      parcelFees: "すべての荷物の送料と、冷蔵・冷凍の追加料金を入力してください (Fill in the delivery fee of every parcel, and the additional fee of cool and freeze parcels)",
       discount: "割引が正しくありません (The discount is not valid)",
       discountNote: "割引の理由を入力してください (A reason is needed for the discount)",
       free: "無償の理由を入力してください (A reason is needed for the free items)",
@@ -426,6 +450,9 @@ export type EditOrder = {
   discountNote: string;
   legacyDiscount: number;
   fees: Record<FeeCode, string>;
+  // The parcels as typed (fees as text); `legacyParcel` = an older order's shipping and cool charges turned into one.
+  parcels: { kind: ParcelKind; delivery: string; extra: string }[];
+  legacyParcel: boolean;
   free: { reason: FreeReasonCode; note: string };
 };
 
@@ -459,6 +486,10 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
   const [recipient, setRecipient] = useState(edit?.recipient ?? { name: "", phone: "", postalCode: "", address: "" });
   const [carrier, setCarrier] = useState<Carrier>(edit?.carrier ?? "yamato");
   const [feeTexts, setFeeTexts] = useState<Record<FeeCode, string>>(edit?.fees ?? { shipping: "", cool: "", cod: "" });
+  // How many parcels (as typed) and each parcel's type and fees. Rows are kept when the number goes down and
+  // comes back up, but only the first `parcelCount` are used.
+  const [parcelCountText, setParcelCountText] = useState(edit && edit.parcels.length > 0 ? String(edit.parcels.length) : "");
+  const [parcelRows, setParcelRows] = useState<{ kind: ParcelKind; delivery: string; extra: string }[]>(edit?.parcels ?? []);
   const [cashText, setCashText] = useState("");
   const [freeReason, setFreeReason] = useState<FreeReasonCode>(edit?.free.reason ?? "gift");
   const [freeNote, setFreeNote] = useState(edit?.free.note ?? "");
@@ -517,7 +548,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
   const customerId = customer?.id ?? null;
   const delivery = fulfillment === "delivery";
   // Delivery charges: only on a delivery, and the cash-on-delivery fee only when paying that way.
-  const activeFeeCodes = FEE_CODES.filter((code) => delivery && (code !== "cod" || method === "cod"));
+  const activeFeeCodes = (["cod"] as const).filter((code) => delivery && method === "cod" && code === "cod");
   const feeInvalid = activeFeeCodes.some((code) => {
     const typed = feeTexts[code].trim();
     if (typed === "") return false;
@@ -537,7 +568,23 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [feeKey],
   );
-  const quoteKey = JSON.stringify({ sendable, sendableSets, customerId, givenKey, fees, refresh });
+  // Parcels: the number typed (1-20), then each of the first that many rows.
+  const parcelCountValue = parseWhole(parcelCountText);
+  const parcelCount = parcelCountValue !== null && parcelCountValue >= 1 && parcelCountValue <= MAX_PARCELS ? parcelCountValue : 0;
+  const parcelCountBad = parcelCountText.trim() !== "" && parcelCount === 0;
+  const shownParcels = delivery ? parcelRows.slice(0, parcelCount) : [];
+  const parcelChecks = shownParcels.map((row) => {
+    const deliveryFee = parseWhole(row.delivery);
+    const extraFee = parseWhole(row.extra);
+    const deliveryOk = deliveryFee !== null && deliveryFee >= 1;
+    const extraOk = !parcelHasExtraFee(row.kind) || (extraFee !== null && extraFee >= 1);
+    return { deliveryFee, extraFee, deliveryBad: row.delivery.trim() !== "" && !deliveryOk, extraBad: row.extra.trim() !== "" && parcelHasExtraFee(row.kind) && !extraOk, complete: deliveryOk && extraOk };
+  });
+  const parcelsIncomplete = delivery && (parcelCount === 0 || parcelChecks.some((check) => !check.complete));
+  const parcelsKey = JSON.stringify(
+    shownParcels.flatMap((row, index) => (parcelChecks[index].complete ? [{ kind: row.kind, deliveryFee: parcelChecks[index].deliveryFee, extraFee: parcelHasExtraFee(row.kind) ? parcelChecks[index].extraFee : null }] : [])),
+  );
+  const quoteKey = JSON.stringify({ sendable, sendableSets, customerId, givenKey, fees, parcelsKey, refresh });
 
   // The server prices the cart (after a short pause) every time something changes.
   useEffect(() => {
@@ -545,7 +592,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
     let stale = false;
     const timer = setTimeout(async () => {
       try {
-        const response = await quoteCart({ lines: sendable, sets: sendableSets, customerId, discount: discountOf(givenKey), fees, editSaleId: edit?.saleId });
+        const response = await quoteCart({ lines: sendable, sets: sendableSets, customerId, discount: discountOf(givenKey), fees, parcels: JSON.parse(parcelsKey), editSaleId: edit?.saleId });
         if (!stale && response.status === "ok") setAnswer({ key: quoteKey, quote: response.quote });
       } catch {
         // The next change asks again.
@@ -555,7 +602,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
       stale = true;
       clearTimeout(timer);
     };
-  }, [quoteKey, sendable, sendableSets, customerId, givenKey, fees, edit?.saleId]);
+  }, [quoteKey, sendable, sendableSets, customerId, givenKey, fees, parcelsKey, edit?.saleId]);
 
   // With nothing priceable in the cart (a weight line still waiting for its weight, or a
   // quantity that is not valid) there is nothing to ask the server, so nothing is "updating".
@@ -710,7 +757,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
   const change = method === "cash" && total !== 0 && cash !== null && total !== null && cash >= total ? cash - total : null;
   const quantitiesValid = lines.every((line) => quantityOf(line) !== null) && cartSets.every((set) => (parseWhole(set.qty) ?? 0) >= 1);
   const recipientOk = cleanRecipient(recipient) !== null;
-  const deliveryOk = !delivery || (recipientOk && !feeInvalid);
+  const deliveryOk = !delivery || (recipientOk && !feeInvalid && !parcelsIncomplete);
   const canPay =
     !done && !paying && !updating && quote?.ready === true && quantitiesValid && !discountInvalid && !discountNeedsNote && !freeNeedsNote && cashOk && deliveryOk;
 
@@ -726,6 +773,8 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
       const missing = recipientProblems(recipient);
       if (missing.length > 0) blockers.push(t.blocks.recipient(missing.map((field: RecipientField) => t.recipientFields[field]).join(", ")));
       if (feeInvalid) blockers.push(t.blocks.fee);
+      if (parcelCount === 0) blockers.push(t.blocks.parcelCount);
+      else if (parcelsIncomplete) blockers.push(t.blocks.parcelFees);
     }
     if (discountInvalid) blockers.push(t.blocks.discount);
     if (discountNeedsNote) blockers.push(t.blocks.discountNote);
@@ -748,6 +797,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
           discountNote: discountNote.trim(),
           free: anyFree ? { reason: freeReason, note: freeNote.trim() } : null,
           fees,
+          parcels: JSON.parse(parcelsKey),
         });
         if (response.status === "ok") {
           setSavedEdit({ saleId: response.saleId, receiptNumber: response.receiptNumber, total: response.total });
@@ -778,6 +828,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
         free: anyFree ? { reason: freeReason, note: freeNote.trim() } : null,
         fulfillment: delivery ? { type: "delivery", recipient, carrier } : { type: "pickup" },
         fees,
+        parcels: delivery ? JSON.parse(parcelsKey) : [],
         payment:
           method === "cash"
             ? { method: "cash", cashReceived: cash ?? 0 }
@@ -835,6 +886,8 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
     setRecipient({ name: "", phone: "", postalCode: "", address: "" });
     setCarrier("yamato");
     setFeeTexts({ shipping: "", cool: "", cod: "" });
+    setParcelCountText("");
+    setParcelRows([]);
     setNotice(null);
     setFailure(null);
     setDone(null);
@@ -1340,6 +1393,88 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
               {!recipientOk ? <p className="text-xs text-slate-500">{t.deliveryIncomplete}</p> : null}
             </SubGroup>
             )}
+            <SubGroup icon="box" title={t.parcels}>
+              {edit?.legacyParcel ? <p role="status" className="rounded-lg bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800" data-testid="legacy-parcel">{t.parcelLegacy}</p> : null}
+              <label className="block text-xs font-semibold">
+                {t.parcelCount}
+                <input
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={2}
+                  value={parcelCountText}
+                  data-testid="parcel-count"
+                  onChange={(event) => {
+                    const text = event.target.value;
+                    setParcelCountText(text);
+                    setFailure(null);
+                    // Rows are made as the number is typed (existing rows keep what was typed in them).
+                    const wanted = parseWhole(text);
+                    if (wanted !== null && wanted >= 1 && wanted <= MAX_PARCELS) {
+                      setParcelRows((current) => (current.length >= wanted ? current : [...current, ...Array.from({ length: wanted - current.length }, () => ({ kind: "normal" as ParcelKind, delivery: "", extra: "" }))]));
+                    }
+                  }}
+                  className={`mt-1 h-10 w-full rounded-xl border px-3 text-sm font-normal ${parcelCountBad ? "border-red-400 bg-red-50" : "border-line"}`}
+                />
+                {parcelCountBad ? <span role="alert" className="text-xs font-semibold text-red-600">{t.parcelCountBad}</span> : null}
+              </label>
+              {shownParcels.map((row, index) => {
+                const check = parcelChecks[index];
+                const change = (patch: Partial<{ kind: ParcelKind; delivery: string; extra: string }>) => {
+                  setParcelRows((current) => current.map((entry, at) => (at === index ? { ...entry, ...patch } : entry)));
+                  setFailure(null);
+                };
+                const cold = parcelHasExtraFee(row.kind);
+                return (
+                  <div key={index} data-testid="parcel-row" className="space-y-1 rounded-xl border border-slate-200 bg-white p-2">
+                    <p className="text-xs font-bold">{t.parcelN(index + 1)}</p>
+                    <div className="grid grid-cols-3 gap-2">
+                      <label className="block text-[11px] font-semibold leading-tight">
+                        {t.parcelDeliveryFee}
+                        <input
+                          aria-label={`${t.parcelDeliveryFee} ${index + 1}`}
+                          inputMode="numeric"
+                          autoComplete="off"
+                          value={row.delivery}
+                          placeholder="¥"
+                          onChange={(event) => change({ delivery: event.target.value })}
+                          className={`mt-1 h-10 w-full rounded-lg border px-2 text-right text-sm font-normal ${check.deliveryBad ? "border-red-400 bg-red-50" : "border-line"}`}
+                        />
+                      </label>
+                      <label className="block text-[11px] font-semibold leading-tight">
+                        {t.parcelType}
+                        <select
+                          aria-label={`${t.parcelType} ${index + 1}`}
+                          value={row.kind}
+                          onChange={(event) => change({ kind: event.target.value as ParcelKind, extra: parcelHasExtraFee(event.target.value as ParcelKind) ? row.extra : "" })}
+                          className="mt-1 h-10 w-full rounded-lg border border-line bg-white px-1 text-sm font-normal"
+                        >
+                          {(["cool", "freeze", "normal"] as const).map((kind) => (
+                            <option key={kind} value={kind}>{t.parcelKinds[kind]}</option>
+                          ))}
+                        </select>
+                      </label>
+                      {cold ? (
+                        <label className="block text-[11px] font-semibold leading-tight">
+                          {t.parcelExtraFee}
+                          <input
+                            aria-label={`${t.parcelExtraFee} ${index + 1}`}
+                            inputMode="numeric"
+                            autoComplete="off"
+                            value={row.extra}
+                            placeholder="¥"
+                            onChange={(event) => change({ extra: event.target.value })}
+                            className={`mt-1 h-10 w-full rounded-lg border px-2 text-right text-sm font-normal ${check.extraBad || row.extra.trim() === "" ? "border-amber-400 bg-amber-50" : "border-line"}`}
+                          />
+                        </label>
+                      ) : (
+                        <div aria-hidden="true" className="mt-[1.125rem] h-10 rounded-lg border border-slate-200 bg-[repeating-linear-gradient(135deg,#f1f5f9,#f1f5f9_4px,#e2e8f0_4px,#e2e8f0_5px)]" />
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </SubGroup>
+            {activeFeeCodes.length > 0 ? (
             <SubGroup icon="receipt" title={t.fees}>
               {activeFeeCodes.map((code) => {
                 const typed = feeTexts[code].trim();
@@ -1361,6 +1496,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
                 );
               })}
             </SubGroup>
+            ) : null}
             </div>
           ) : null}
           </div>

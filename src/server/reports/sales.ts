@@ -47,9 +47,11 @@ export async function loadSalesReport(range: ReportRange, topProducts = 10): Pro
     from sales s where ${inRange(range)}`);
 
   const [feeRow] = await rowsOf(sql`
-    select coalesce(sum(f.amount), 0)::int as fees
-    from sale_fees f join sales s on s.id = f.sale_id
-    where s.status = 'completed' and ${inRange(range)}`);
+    select (
+      select coalesce(sum(f.amount), 0) from sale_fees f join sales s on s.id = f.sale_id where s.status = 'completed' and ${inRange(range)}
+    ) + (
+      select coalesce(sum(p.delivery_fee + coalesce(p.extra_fee, 0)), 0) from sale_parcels p join sales s on s.id = p.sale_id where s.status = 'completed' and ${inRange(range)}
+    ) as fees`);
 
   const taxRows = await rowsOf(sql`
     select t.tax_rate_percentage::float8 as rate, sum(t.taxable_incl)::int as taxable, sum(t.tax_amount)::int as tax

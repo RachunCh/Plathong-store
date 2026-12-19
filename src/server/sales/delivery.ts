@@ -25,6 +25,47 @@ export const FEE_NAMES: Record<FeeCode, { th: string; ja: string; en: string }> 
 
 export const FEE_TAX_RATE = 10;
 
+// The parcels of a home delivery: how many (at most 20), and for each its type, its delivery fee and, for
+// cool and freeze, an additional fee. All tax-included yen at the standard 10% rate. The order here is the
+// order the parcels are listed on the delivery note.
+export const PARCEL_KINDS = ["freeze", "cool", "normal"] as const;
+export type ParcelKind = (typeof PARCEL_KINDS)[number];
+export const MAX_PARCELS = 20;
+
+export const PARCEL_NAMES: Record<ParcelKind, { th: string; ja: string; en: string }> = {
+  freeze: { th: "แช่แข็ง", ja: "冷凍", en: "Freeze" },
+  cool: { th: "แช่เย็น", ja: "冷蔵", en: "Cool" },
+  normal: { th: "ทั่วไป", ja: "常温", en: "Normal" },
+};
+
+export type Parcel = { kind: ParcelKind; deliveryFee: number; extraFee: number | null };
+// What a request carries: a normal parcel may leave the additional fee out.
+export type ParcelInput = { kind: ParcelKind; deliveryFee: number; extraFee?: number | null };
+
+// Only cool and freeze parcels have an additional fee.
+export const parcelHasExtraFee = (kind: ParcelKind) => kind !== "normal";
+
+// One block per type that is present (freeze, cool, normal), with its parcels merged: parcels of the same
+// type with the same fees are one row with a count (2 parcels at ¥600 = one row "2 x 600").
+export type ParcelGroup = { kind: ParcelKind; count: number; rows: { deliveryFee: number; extraFee: number | null; count: number }[] };
+
+export function groupParcels(parcels: readonly Parcel[]): ParcelGroup[] {
+  return PARCEL_KINDS.flatMap((kind): ParcelGroup[] => {
+    const own = parcels.filter((parcel) => parcel.kind === kind);
+    if (own.length === 0) return [];
+    const rows: ParcelGroup["rows"] = [];
+    for (const parcel of own) {
+      const found = rows.find((row) => row.deliveryFee === parcel.deliveryFee && row.extraFee === parcel.extraFee);
+      if (found) found.count += 1;
+      else rows.push({ deliveryFee: parcel.deliveryFee, extraFee: parcel.extraFee, count: 1 });
+    }
+    return [{ kind, count: own.length, rows }];
+  });
+}
+
+// What the parcels add up to in yen (both fees of each).
+export const parcelsTotal = (parcels: readonly Parcel[]) => parcels.reduce((sum, parcel) => sum + parcel.deliveryFee + (parcel.extraFee ?? 0), 0);
+
 // The phone is optional (some cash-on-delivery customers have none): empty means "no phone".
 export type Recipient = { name: string; phone: string; postalCode: string; address: string };
 

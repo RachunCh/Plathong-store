@@ -6,7 +6,7 @@ import { type SalePack, type SaleProduct, loadCustomer, loadFeeRate, loadGroupPr
 import { bundleSplit } from "./bundles";
 import { type LineRequest, mergeLines, stockMilli } from "./lines";
 import { type SetRequest, loadSets, mergeSets } from "./sets";
-import type { FeeCode } from "./delivery";
+import type { FeeCode, ParcelInput } from "./delivery";
 import { type Discount, MAX_LINES, MAX_QUANTITY, calculateSale, discountRates } from "./calc";
 
 export type QuoteProblem =
@@ -97,6 +97,8 @@ export type QuoteInput = {
   customerId: string | null;
   discount: Discount;
   fees?: { code: FeeCode; amount: number }[];
+  // The parcels of a home delivery: their delivery and additional fees are taxed at the standard 10% rate.
+  parcels?: ParcelInput[];
   // Stock the order being edited holds (product id -> units): it is put back when saving, so it counts
   // as available here.
   giveBack?: Map<string, number>;
@@ -219,8 +221,9 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
   // Price every line that can be priced; the others are shown with their problem.
   const pricing = lines.filter((line) => line.problem === null || line.problem === "out_of_stock");
   const fees = input.fees ?? [];
-  const feeRate = fees.length > 0 ? await loadFeeRate(db) : null;
-  const feeProblem: Quote["feeProblem"] = fees.length > 0 && !feeRate ? "fee_tax_rate_missing" : null;
+  const parcels = input.parcels ?? [];
+  const feeRate = fees.length > 0 || parcels.length > 0 ? await loadFeeRate(db) : null;
+  const feeProblem: Quote["feeProblem"] = (fees.length > 0 || parcels.length > 0) && !feeRate ? "fee_tax_rate_missing" : null;
   // The products first, then the delivery charges (their totals are not shown per line).
   // A bundled line is worked out as its packs and its left-over pieces, shown as one line.
   const partsOf = (line: QuoteLine) =>
@@ -250,6 +253,17 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
         free: false,
       })),
     ),
+    ...(feeRate
+      ? parcels.flatMap((parcel) =>
+          [parcel.deliveryFee, ...(parcel.extraFee ? [parcel.extraFee] : [])].map((amount) => ({
+            taxRateId: String(Number(feeRate.ratePercentage)),
+            ratePercentage: feeRate.ratePercentage,
+            unitPrice: amount,
+            quantity: 1,
+            noDiscount: true,
+          })),
+        )
+      : []),
     ...(feeRate
       ? fees.map((fee) => ({
           taxRateId: String(Number(feeRate.ratePercentage)),
