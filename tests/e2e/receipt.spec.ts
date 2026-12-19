@@ -79,6 +79,11 @@ test.describe("the receipt", () => {
     await expect(receipt.getByTestId("total")).toHaveText("¥218");
     await expect(receipt.getByTestId("tax-10")).toContainText("¥100"); // 110 - tax 10
     await expect(receipt.getByTestId("tax-8")).toContainText("¥100"); // 108 - tax 8
+    await expect(receipt.getByTestId("tax-8")).toContainText("軽減税率8%対象（税抜）");
+    await expect(receipt.getByTestId("tax-8")).toContainText("消費税（8%）");
+    await expect(receipt.getByTestId("tax-total")).toContainText("消費税計");
+    await expect(receipt.getByTestId("tax-total")).toContainText("¥18"); // 10 + 8
+    await expect(receipt.getByTestId("receipt")).not.toContainText("レシート");
     await expect(receipt.getByTestId("payment")).toContainText("現金");
     await expect(receipt.getByTestId("payment")).toContainText("¥1,000");
     await expect(receipt.getByTestId("payment")).toContainText("¥782");

@@ -49,10 +49,15 @@ function Totals({ sale, money = yen }: { sale: ReceiptData; money?: Money }) {
       <Row label="合計 (税込)" value={money(sale.total)} strong testId="total" />
       {summary.map((row) => (
         <div key={row.rate} className="text-xs text-black" data-testid={`tax-${row.rate}`}>
-          <Row label={`${row.rate}%対象 (税抜)`} value={money(row.excl)} />
-          <Row label={`消費税 ${row.rate}%`} value={money(row.tax)} />
+          <Row label={`${Number(row.rate) === 8 ? "軽減税率" : ""}${row.rate}%対象（税抜）`} value={money(row.excl)} />
+          <Row label={`消費税（${row.rate}%）`} value={money(row.tax)} />
         </div>
       ))}
+      {summary.length > 0 ? (
+        <div className="text-xs text-black" data-testid="tax-total">
+          <Row label="消費税計" value={money(summary.reduce((sum, row) => sum + row.tax, 0))} />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -139,7 +144,6 @@ export function ReceiptView({ sale }: { sale: ReceiptData }) {
     <article className="print-receipt mx-auto w-full max-w-[80mm] space-y-3 bg-white p-3 text-black shadow-sm print:p-0 print:shadow-none" data-testid="receipt">
       {sale.status === "cancelled" ? <CancelledBanner /> : null}
       <StoreHeader store={sale.store} align="center" />
-      <p className="text-center text-sm font-semibold">レシート</p>
       <div className="text-xs">
         <p>No. <span className="font-mono" data-testid="receipt-no">{sale.receiptNumber}</span></p>
         <p>{formatTokyoDateTime(sale.createdAt)}</p>
