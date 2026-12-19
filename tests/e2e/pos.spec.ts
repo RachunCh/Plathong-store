@@ -676,23 +676,23 @@ test.describe("home delivery", () => {
     expect(await stockOf("FOOD")).toBe(9);
   });
 
-  test("cash on delivery: the carrier collects the money, there is no cash box, and the COD fee appears", async ({ page }) => {
+  test("cash on delivery: the carrier collects the money, there is no cash box, and there is no COD fee box", async ({ page }) => {
     await addProduct({ sku: "FOOD", price: 1000, stock: 5, taxPercentage: 8 });
     await loginAs(page, "staff");
     await openPos(page);
     await scan(page, "FOOD");
     await deliveryRadio(page).click();
     await fillRecipient(page);
-    await expect(field(page, /\(COD fee\)/)).toHaveCount(0);
     await codRadio(page).click();
     await expect(page.getByLabel(/Cash received/)).toHaveCount(0);
-    await field(page, /\(COD fee\)/).fill("330");
+    await expect(field(page, /\(COD fee\)/)).toHaveCount(0);
+    await expect(page.getByText(/Delivery charges, 10% tax included/)).toHaveCount(0);
     await fillParcels(page, [{ fee: 990 }]);
-    await expect(total(page)).toHaveText("¥2,320");
+    await expect(total(page)).toHaveText("¥1,990");
     await pay(page).click();
     await expect(page.getByTestId("receipt-number")).toBeVisible();
-    await expect(page.getByTestId("delivery-summary")).toContainText(/To collect on delivery\): ¥2,320/);
-    expect((await sql<{ payment_method: string; cash_received: number | null; total: number }>("select payment_method, cash_received, total from sales"))[0]).toEqual({ payment_method: "cod", cash_received: null, total: 2320 });
+    await expect(page.getByTestId("delivery-summary")).toContainText(/To collect on delivery\): ¥1,990/);
+    expect((await sql<{ payment_method: string; cash_received: number | null; total: number }>("select payment_method, cash_received, total from sales"))[0]).toEqual({ payment_method: "cod", cash_received: null, total: 1990 });
     expect((await sql<{ code: string }>("select code from sale_fees order by position")).map((f) => f.code)).toEqual(["cod"]);
     expect(await sql("select delivery_fee from sale_parcels")).toEqual([{ delivery_fee: 990 }]);
   });
@@ -824,7 +824,6 @@ test.describe("home delivery", () => {
     await codRadio(page).click();
     await fillRecipient(page);
     await fillParcels(page, [{ fee: 500, kind: "freeze", extra: 300 }, { fee: 500 }, { fee: 500, kind: "cool", extra: 200 }]);
-    await field(page, /\(COD fee\)/).fill("330");
     const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
     expect(fits).toBe(true);
     await pay(page).click();

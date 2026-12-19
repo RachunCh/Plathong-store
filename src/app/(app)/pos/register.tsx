@@ -548,7 +548,9 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
   const customerId = customer?.id ?? null;
   const delivery = fulfillment === "delivery";
   // Delivery charges: only on a delivery, and the cash-on-delivery fee only when paying that way.
-  const activeFeeCodes = (["cod"] as const).filter((code) => delivery && method === "cod" && code === "cod");
+  // The cash-on-delivery fee is no longer typed at the register. Only an order that was made with one keeps its box
+  // when it is edited, so saving it never changes its total by itself.
+  const activeFeeCodes = (["cod"] as const).filter((code) => delivery && method === "cod" && (edit?.fees.cod ?? "") !== "" && code === "cod");
   const feeInvalid = activeFeeCodes.some((code) => {
     const typed = feeTexts[code].trim();
     if (typed === "") return false;

@@ -40,7 +40,6 @@ async function sellCodDelivery(page: Page) {
   await form.getByLabel(/Address/).fill("千葉県市原市君塚2-13-11 パールグレイ1階");
   await page.getByRole("radio", { name: /Cash on delivery/ }).click();
   await fillParcels(page, [{ fee: 990 }]);
-  await form.getByLabel(/\(COD fee\)/).fill("330");
   await pay(page).click();
   await expect(page.getByTestId("receipt-number")).toBeVisible();
   return (await sql<{ id: string }>("select id from sales order by created_at desc limit 1"))[0].id;
@@ -109,15 +108,14 @@ test.describe("the receipt", () => {
     await expect(note.getByTestId("recipient")).toContainText("〒290-0051");
     await expect(note.getByTestId("recipient")).toContainText("千葉県市原市君塚2-13-11 パールグレイ1階");
     await expect(note.getByTestId("recipient")).toContainText("TEL 0436231542");
-    await expect(note.getByTestId("note-total")).toHaveText("2,320円"); // the delivery note prints 円 after its totals, never the ¥ sign
+    await expect(note.getByTestId("note-total")).toHaveText("1,990円"); // the delivery note prints 円 after its totals, never the ¥ sign
     await expect(view).toContainText("代引きご請求金額");
-    await expect(note.getByTestId("note-lines")).toContainText("代引き手数料");
     // The shipping fee is a parcel now: it is in the shipping information block.
     await expect(note.getByTestId("parcels")).toContainText("発送個数 1個");
     await expect(note.getByTestId("parcel-fee")).toContainText("送料");
     await expect(note.getByTestId("parcel-fee")).toContainText("990");
     await expect(note.getByTestId("payment")).toContainText("代金引換");
-    await expect(note.getByTestId("tax-10")).toContainText("120円"); // 1,320 incl: tax 120
+    await expect(note.getByTestId("tax-10")).toContainText("90円"); // 990 incl: tax 90
     await expect(view).toContainText("配送業者: ヤマト運輸");
     await expect(view).toContainText("T9040001055774");
 
