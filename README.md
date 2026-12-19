@@ -269,7 +269,7 @@ no longer charges a COD fee; an older COD order that has one keeps its box when 
 number keeps what was typed in the removed rows if it is raised again. The parcels' fees are taxed at 10% with the
 rest of the sale, are never discounted, and are stored in `sale_parcels` (append-only, one row per parcel, migration
 `0025`). On the **A4 delivery note** (and the narrow receipt) a "配送情報 発送個数 N個" block lists the parcels grouped by
-type (① 冷凍, ② 冷蔵, ③ 常温): for cool and freeze an "オプション n" row (the additional fee) and a "送料" row, for
+type (① 冷凍, ② 冷蔵, ③ 常温): for cool and freeze an "クール料金 n" row (the additional fee) and a "送料" row, for
 normal a "送料 n" row, each with a count, a unit price and an amount; parcels of the same type with the same fees
 are merged into one row with a count (2 x 600 = 1,200). The Sales and Profit reports count the fees as delivery
 charges. Older orders keep their shipping / cool charges as before; editing such a COD order turns them into one

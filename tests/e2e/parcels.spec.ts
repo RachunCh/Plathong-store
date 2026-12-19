@@ -110,9 +110,9 @@ test.describe("parcels of a home delivery", () => {
     await expect(parcels.getByTestId("parcel-group-normal")).toContainText("③ 常温（3個）");
     // Freeze: Option 1 (600) with its delivery fee (200), then Option 2 (300) with 100.
     const options = parcels.getByTestId("parcel-option");
-    await expect(options.nth(0)).toContainText("オプション 1");
+    await expect(options.nth(0)).toContainText("クール料金 1");
     await expect(options.nth(0)).toContainText("600");
-    await expect(options.nth(1)).toContainText("オプション 2");
+    await expect(options.nth(1)).toContainText("クール料金 2");
     await expect(options.nth(1)).toContainText("300");
     // Normal: the same fee is one row with a count: 送料 2, 2 x 600 = 1,200.
     const fees = parcels.getByTestId("parcel-fee");

@@ -180,7 +180,7 @@ function ParcelRows({ parcels, money, compact }: { parcels: ReceiptData["parcels
                 if (cold) {
                   rows.push(
                     <tr key={`${group.kind}-${rowIndex}-option`} data-testid="parcel-option">
-                      <td className={`${rowCell} pl-4`}>オプション{number}</td>
+                      <td className={`${rowCell} pl-4`}>クール料金{number}</td>
                       <td className={`${rowCell} text-right tabular-nums`}>{row.count}</td>
                       <td className={`${rowCell} text-right tabular-nums`}>{money(row.extraFee ?? 0)}</td>
                       <td className={`${rowCell} text-right tabular-nums`}>{money(row.count * (row.extraFee ?? 0))}</td>
