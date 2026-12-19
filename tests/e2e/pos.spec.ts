@@ -354,6 +354,30 @@ test.describe("discounts", () => {
     await expect(pay(page)).toBeEnabled(); // the 10% discount (and so its reason) no longer applies
   });
 
+  test("a too-large discount on one rate is said under that rate's box only, and the other rate's correct discount keeps working", async ({ page }) => {
+    await addProduct({ sku: "FOOD", price: 4630, stock: 10, taxPercentage: 8 });
+    await addProduct({ sku: "TOOL", price: 220, stock: 10, taxPercentage: 10 });
+    await loginAs(page, "staff");
+    await openPos(page);
+    await scan(page, "FOOD");
+    await scan(page, "TOOL");
+    await rateBox(page, 10).getByRole("radio", { name: /\(¥\)/ }).click();
+    await rateBox(page, 10).getByLabel(/Discount value/).fill("1000");
+    await rateBox(page, 8).getByRole("radio", { name: /\(¥\)/ }).click();
+    await rateBox(page, 8).getByLabel(/Discount value/).fill("100");
+    await reason(page).fill("test");
+    const tooLarge = "more than the products of its tax rate";
+    await expect(rateBox(page, 10).getByRole("alert")).toContainText(tooLarge);
+    await expect(rateBox(page, 8).getByRole("alert")).toHaveCount(0); // the correct one has no warning
+    await expect(total(page)).toHaveText("¥4,750"); // 4,850 - the 8% discount of 100
+    await page.getByRole("radio", { name: /Bank transfer/ }).click();
+    await expect(pay(page)).toBeDisabled();
+    await rateBox(page, 10).getByLabel(/Discount value/).fill("20");
+    await expect(page.getByRole("alert").filter({ hasText: tooLarge })).toHaveCount(0);
+    await expect(total(page)).toHaveText("¥4,730");
+    await expect(pay(page)).toBeEnabled();
+  });
+
   test("a discount above its products, or one that isn't a number, is refused before paying", async ({ page }) => {
     await addProduct({ sku: "A", price: 100, stock: 10 });
     await loginAs(page, "staff");

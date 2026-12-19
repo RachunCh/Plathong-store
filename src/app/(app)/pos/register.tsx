@@ -504,8 +504,10 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
   const discountEntries = rates.map(({ rate, base }) => {
     const entry = rateDiscounts[String(rate)] ?? { kind: "none" as DiscountKind, text: "" };
     const value = entry.kind === "none" ? null : parseWhole(entry.text);
-    const invalid = entry.kind !== "none" && entry.text.trim() !== "" && (value === null || value < 1 || (entry.kind === "percent" && value > 100));
-    return { rate, base, kind: entry.kind, text: entry.text, value, invalid };
+    // More yen than the products of this rate cost: said under THIS box, not in a general message.
+    const tooLarge = entry.kind === "amount" && value !== null && value > base;
+    const invalid = entry.kind !== "none" && entry.text.trim() !== "" && (value === null || value < 1 || (entry.kind === "percent" && value > 100) || tooLarge);
+    return { rate, base, kind: entry.kind, text: entry.text, value, invalid, tooLarge };
   });
   const discountInvalid = discountEntries.some((entry) => entry.invalid);
   const givenKey = JSON.stringify(discountEntries.flatMap((entry) => (entry.kind !== "none" && entry.value !== null && !entry.invalid ? [{ rate: entry.rate, type: entry.kind, value: entry.value }] : [])));
@@ -1403,13 +1405,13 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
                       onChange={(event) => set({ kind: entry.kind, text: event.target.value })}
                       className={`h-10 w-full rounded-xl border px-3 ${entry.invalid ? "border-red-400 bg-red-50" : "border-line"}`}
                     />
-                    {entry.invalid ? <p role="alert" className="mt-1 text-xs font-semibold text-red-600">{t.invalidDiscount}</p> : null}
+                    {entry.invalid ? <p role="alert" className="mt-1 text-xs font-semibold text-red-600">{entry.tooLarge ? t.discountProblems.discount_too_large : t.invalidDiscount}</p> : null}
                   </div>
                 ) : null}
               </div>
             );
           })}
-          {quote?.discountProblem ? <p role="alert" className="text-xs font-semibold text-red-600">{t.discountProblems[quote.discountProblem]}</p> : null}
+          {quote?.discountProblem && !discountInvalid ? <p role="alert" className="text-xs font-semibold text-red-600">{t.discountProblems[quote.discountProblem]}</p> : null}
           {discountEntries.some((entry) => entry.kind !== "none") ? (
             <label className="block text-xs font-semibold">
               {t.discountReason} <span className="font-normal text-slate-600">· {t.discountReasonHint}</span>
