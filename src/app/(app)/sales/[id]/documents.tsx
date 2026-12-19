@@ -157,18 +157,20 @@ export function ReceiptView({ sale }: { sale: ReceiptData }) {
           ...(startsSet(sale.items, index) ? [
             <li key={`${item.id}-set`} data-testid="set-title" className="bg-slate-100 px-1 py-1 text-xs font-semibold"><SetTitle set={item.set!} /></li>,
           ] : []),
-          <li key={item.id} className={`py-1 ${item.set ? "pl-3" : ""}`}>
-            <p className="font-medium">
+          <li key={item.id} className={item.set ? "py-0.5 pl-3" : "py-1"}>
+            {/* A line inside a set is smaller and takes two rows (names, then quantity and amount). */}
+            <p className={item.set ? "text-xs leading-tight" : "font-medium"}>
               {isReduced(item.ratePercentage) ? "※" : ""}{item.nameJa}
               {item.free ? <span className="ml-1 rounded border border-slate-500 px-1 text-xs font-semibold">無償</span> : null}
+              {item.set ? <span className="ml-1 text-[10px]">{item.nameTh}</span> : null}
             </p>
-            <p className="text-xs text-black">{item.nameTh}</p>
-            <div className="flex justify-between gap-2 text-xs">
+            {item.set ? null : <p className="text-xs text-black">{item.nameTh}</p>}
+            <div className={`flex justify-between gap-2 ${item.set ? "text-[10px] leading-tight" : "text-xs"}`}>
               <span>
                 {formatQuantity(item.quantity)}{item.soldByWeight ? " kg" : ""}
                 {item.pack ? ` × ${packText(item.pack)}` : ""} × {yen(item.unitPrice)}{item.soldByWeight ? "/kg" : ""}
               </span>
-              <span className="text-sm tabular-nums">{yen(item.lineTotal)}</span>
+              <span className={`tabular-nums ${item.set ? "text-xs" : "text-sm"}`}>{yen(item.lineTotal)}</span>
             </div>
           </li>,
         ])}
