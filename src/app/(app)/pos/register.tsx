@@ -990,6 +990,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
                 hideLabel
                 autoFocus
                 clearOnSelect
+                scanLang={lang}
                 onSelect={addSuggestion}
                 onEnter={onEnter}
                 renderItem={(item, query) => {

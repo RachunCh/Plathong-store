@@ -1,6 +1,8 @@
 "use client";
 
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import type { Lang } from "@/lib/language";
+import { CameraScanButton } from "./camera-scanner";
 
 // Search box with a suggestion popup that updates as the user types. Results
 // come from `endpoint` (a server route that checks permissions and returns only
@@ -19,6 +21,7 @@ export function SearchCombobox<T extends { id: string }>({
   clearOnSelect = false,
   autoFocus = false,
   hideLabel = false,
+  scanLang,
 }: {
   endpoint: string;
   // When set, Enter without a highlighted suggestion submits the surrounding form.
@@ -40,6 +43,9 @@ export function SearchCombobox<T extends { id: string }>({
   autoFocus?: boolean;
   // Keep the label for screen readers only (the surrounding panel already shows it as a title).
   hideLabel?: boolean;
+  // Adds a button that opens the camera scanner (phones and tablets), in this language. Every code it reads is
+  // put through the same lookup as a typed code followed by Enter, so it needs `onEnter`.
+  scanLang?: Lang;
 }) {
   const listId = useId();
   const [query, setQuery] = useState(defaultValue);
@@ -141,8 +147,8 @@ export function SearchCombobox<T extends { id: string }>({
   // cancel it. If `onEnter` doesn't take the text (nothing found, or several matches) and
   // nothing new was typed meanwhile, the text comes back with its suggestions so it can be
   // corrected or chosen from.
-  async function enter() {
-    const trimmed = query.trim();
+  async function enter(code?: string): Promise<boolean> {
+    const trimmed = (code ?? query).trim();
     if (timerRef.current) clearTimeout(timerRef.current);
     abortRef.current?.abort();
     reset();
@@ -153,13 +159,17 @@ export function SearchCombobox<T extends { id: string }>({
     } catch {
       found = [];
     }
-    if (onEnter?.(trimmed, found) === true) return;
+    if (onEnter?.(trimmed, found) === true) return true;
     if (editsRef.current === edits) {
       setQuery(trimmed);
       setItems(found);
       setOpen(true);
     }
+    return false;
   }
+
+  // A code from the camera: looked up like a scanner gun's code. Whether the screen used it goes back to the scanner.
+  const scanned = async (code: string) => (code.trim() === "" ? false : enter(code.trim().slice(0, 100)));
 
   function onKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     if (event.key === "ArrowDown") {
@@ -195,27 +205,30 @@ export function SearchCombobox<T extends { id: string }>({
       <label htmlFor={`${listId}-input`} className={hideLabel ? "sr-only" : "block text-sm font-semibold"}>
         {label}
       </label>
-      <input
-        id={`${listId}-input`}
-        name={name}
-        type="search"
-        role="combobox"
-        aria-expanded={showPopup}
-        aria-controls={listId}
-        aria-autocomplete="list"
-        aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
-        autoComplete="off"
-        autoFocus={autoFocus}
-        value={query}
-        placeholder={placeholder}
-        maxLength={100}
-        onChange={(event) => search(event.target.value)}
-        onFocus={() => {
-          if (query.trim() && items.length > 0) setOpen(true);
-        }}
-        onKeyDown={onKeyDown}
-        className="mt-1 h-10 w-full rounded-xl border border-line bg-white px-3 outline-none transition focus:border-accent focus:ring-4 focus:ring-accent/15"
-      />
+      <div className="mt-1 flex items-center gap-2">
+        <input
+          id={`${listId}-input`}
+          name={name}
+          type="search"
+          role="combobox"
+          aria-expanded={showPopup}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
+          autoComplete="off"
+          autoFocus={autoFocus}
+          value={query}
+          placeholder={placeholder}
+          maxLength={100}
+          onChange={(event) => search(event.target.value)}
+          onFocus={() => {
+            if (query.trim() && items.length > 0) setOpen(true);
+          }}
+          onKeyDown={onKeyDown}
+          className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-white px-3 outline-none transition focus:border-accent focus:ring-4 focus:ring-accent/15"
+        />
+        {scanLang && onEnter ? <CameraScanButton lang={scanLang} onCode={scanned} /> : null}
+      </div>
 
       {showPopup ? (
         <ul

@@ -246,6 +246,19 @@ like one added by hand, and one `inventory.import` entry summarises the file. Lo
 `src/server/stock-import` (`parse.ts` file reading, `plan.ts` row rules, `service.ts`
 database).
 
+## Camera scanner (phones and tablets)
+
+The register (`/pos`) and Receive Stock (`/stock/receive`) search boxes have a **Scan with camera** button that opens
+a full-screen scanner (`src/components/camera-scanner.tsx`, switched on with the `scanLang` prop of `SearchCombobox`).
+It reads JAN/EAN-13, EAN-8, UPC-A/E, Code 128 and QR codes, shows an aiming frame and a flash switch where the camera
+has one, beeps, vibrates and flashes green on a read, and has a box to type the code when the camera can't be used.
+A code is looked up exactly like a scanner gun's code (the box's `onEnter`), so the screens need no scanner code of
+their own. The same code seen again within 1.2 s (and for as long as it stays in view) is ignored, so a double read
+never adds a second one. The camera needs HTTPS (or localhost) and the user's permission; denied, no camera, camera
+in use, unsupported browser and plain http each show a Thai/Japanese message. Frames are read with the browser's
+`BarcodeDetector` when it supports all six formats, otherwise with `@zxing/library` (Safari on iPhone/iPad), loaded
+only when the scanner opens (`src/lib/barcode-decode.ts`). No image leaves the device.
+
 ## Prices and tax from a file
 
 Products → **Prices & tax** (`/products/prices`, `product.price.edit`) is for changing many prices at once, for

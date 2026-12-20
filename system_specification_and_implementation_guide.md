@@ -57,6 +57,8 @@
   - The tax rate column needs `product.manage` and the cost column `product.cost.edit` and `product.cost.view` (the export leaves those columns out otherwise, and a file that has them is refused).
   - A preview shows each change as old → new and saves nothing; confirming applies everything in one transaction, or nothing if any row is wrong. Audit: `product.price_update` per product, `product.cost_update` for costs, and `product.price_import` for the file.
 
+- **Camera Barcode / QR Scanner (built, optional):** On the POS register and the Receive Stock screen a "Scan with camera" button opens a scanner for phones and iPads (HTTPS required). It reads JAN/EAN, UPC, Code 128 and QR codes, shows an aiming frame, a flash switch where the camera supports it, and a beep/vibration/green flash when a code is read. A scanned code is put through the same lookup as a typed barcode and adds the product; the same code seen again within 1.2 seconds is ignored so a double read never adds extra quantity. If permission is denied or the camera is missing, in use or unsupported, a clear Thai/Japanese message is shown and the barcode can be typed instead. Nothing is recorded or uploaded from the camera.
+
 ### B. Dynamic Tax Engine & Qualified Invoice System (インボイス制度)
 - **Dynamic Tax Rates Master Table (`tax_rates`):**
   - Instead of hardcoding only 8% and 10%, the system uses a relational `tax_rates` table (`id`, `name`, `rate_percentage`, `is_active`) to support standard rates, reduced rates, and custom rates (e.g., 2%, 5%, or any future adjustments).

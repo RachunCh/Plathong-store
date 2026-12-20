@@ -257,6 +257,7 @@ export function ReceiveForm({ lang, maxLines }: { lang: Lang; maxLines: number }
             hideLabel
             autoFocus
             clearOnSelect
+            scanLang={lang}
             onSelect={add}
             onEnter={onEnter}
             renderItem={(item, query) => (
