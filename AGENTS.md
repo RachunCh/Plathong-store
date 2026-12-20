@@ -147,6 +147,12 @@ form never shows old values.
   defines the file format; a new column goes in the template, `parse.ts` aliases, `plan.ts` rules and the
   preview together. An existing product is never edited by the file (only its stock); creating a product
   needs `product.manage` + `product.price.edit`, checked with the same rules as the Add product form.
+- **Price update from a file** (`src/server/price-update`, page `/products/prices`, export `/api/products/prices/export`):
+  the export has only SKU, names (read only), tax rate, price, cost, pack price and group prices of active products. An
+  empty cell or a missing column changes nothing; all or nothing, re-checked inside the transaction on confirm. The tax
+  column needs `product.manage` and the cost column `product.cost.edit`+`.view` in both the export and the import (a file
+  with a column the person may not import is refused, never silently ignored). A new price field goes in `columns.ts`,
+  `parse.ts`, `plan.ts`, `export.ts` and the preview together. Group prices and pack group prices are one column per customer group each (`Group price:` / `Pack group price:` headers).
 - **Cancelling a sale** (`src/server/sales/cancel.ts`, `sale.cancel`, Staff included): a reason is required, the sale
   row is locked first, lines return to stock as `return` movements in the same transaction, a sale is cancelled
   once, shipped/delivered deliveries must go back to `preparing` first. Never delete a sale.

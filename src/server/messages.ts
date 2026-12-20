@@ -391,6 +391,51 @@ export const MESSAGES = {
     ja: "現在の在庫と同じため、この行はスキップされます",
     en: "Same as the current stock; this row is skipped",
   },
+  price_update_missing_sku: {
+    th: "ไม่พบหัวคอลัมน์ SKU ในไฟล์ (ใช้ไฟล์ที่ส่งออกจากหน้านี้)",
+    ja: "SKU列が見つかりません（この画面から書き出したファイルを使ってください）",
+    en: "The SKU column was not found (use the file exported from this page)",
+  },
+  price_update_no_columns: {
+    th: "ไฟล์นี้ไม่มีคอลัมน์ราคาหรือภาษีที่แก้ไขได้",
+    ja: "このファイルには、変更できる価格・税率の列がありません",
+    en: "This file has no price or tax column to change",
+  },
+  price_update_no_pack: {
+    th: "สินค้านี้ไม่มีแพ็ค จึงใส่ราคาแพ็คไม่ได้",
+    ja: "この商品にはパックがないため、パック価格は設定できません",
+    en: "This product has no pack, so it can't have a pack price",
+  },
+  price_update_group_unknown: {
+    th: "ไม่พบกลุ่มลูกค้านี้ (ชื่อกลุ่มในหัวคอลัมน์ต้องตรงกับในระบบ)",
+    ja: "この顧客グループはありません（列見出しのグループ名をシステムと一致させてください）",
+    en: "No such customer group (the group name in the column header must match the system)",
+  },
+  price_update_cost_denied: {
+    th: "คุณไม่มีสิทธิ์แก้ราคาทุน กรุณาลบคอลัมน์ราคาทุนออกจากไฟล์",
+    ja: "仕入原価を変更する権限がありません。ファイルから仕入原価の列を削除してください",
+    en: "You aren't allowed to change cost prices. Remove the cost column from the file.",
+  },
+  price_update_tax_denied: {
+    th: "คุณไม่มีสิทธิ์เปลี่ยนอัตราภาษีของสินค้า กรุณาลบคอลัมน์อัตราภาษีออกจากไฟล์",
+    ja: "商品の税率を変更する権限がありません。ファイルから税率の列を削除してください",
+    en: "You aren't allowed to change a product's tax rate. Remove the tax rate column from the file.",
+  },
+  price_update_unchanged: {
+    th: "ราคาเท่าเดิม จะข้ามแถวนี้",
+    ja: "価格が同じため、この行はスキップされます",
+    en: "Same prices as now; this row is skipped",
+  },
+  price_update_nothing_to_do: {
+    th: "ไม่มีราคาหรือภาษีที่เปลี่ยน",
+    ja: "変更される価格・税率がありません",
+    en: "No price or tax would change",
+  },
+  price_update_done: {
+    th: "อัปเดตราคาเสร็จแล้ว",
+    ja: "価格を更新しました",
+    en: "Prices updated",
+  },
   sale_empty_cart: {
     th: "ยังไม่มีสินค้าในตะกร้า",
     ja: "カートに商品がありません",

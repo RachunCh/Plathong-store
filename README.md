@@ -246,6 +246,20 @@ like one added by hand, and one `inventory.import` entry summarises the file. Lo
 `src/server/stock-import` (`parse.ts` file reading, `plan.ts` row rules, `service.ts`
 database).
 
+## Prices and tax from a file
+
+Products → **Prices & tax** (`/products/prices`, `product.price.edit`) is for changing many prices at once, for
+example when a tax rate changes. **Export** downloads the active products as Excel or CSV: SKU and the two names
+(read only), tax rate, price, cost, pack price and, per customer group, a `Group price: NAME` and a `Pack group price: NAME` column. Stock and every
+other field are not in the file. Edit it in Excel and upload it: **Check file** shows each change as old → new and saves
+nothing; **Confirm update** saves in one transaction (all or nothing). An empty cell means "no change", a column that
+is not in the file is not touched, prices are whole yen above zero (cost may be 0), the tax rate must be an active one,
+and a pack price needs a pack. The tax rate column needs `product.manage` and the cost column `product.cost.edit` +
+`product.cost.view`; people without them get a file without those columns, and a file that has them is refused.
+Each changed product gets a `product.price_update` audit entry (cost on its own `product.cost_update`) and one
+`product.price_import` entry summarises the file. Logic lives in `src/server/price-update` (`parse.ts`, `plan.ts`,
+`service.ts`, `export.ts`); it reads files with the same `readGrid` as the stock import.
+
 ## Sales (POS) — in progress
 
 Built so far: the register screen at `/pos` (scan or search products, cart, optional

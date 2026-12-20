@@ -38,7 +38,7 @@ export type FileError =
 
 export type ParseResult = { ok: true; rows: RawRow[] } | { ok: false; error: FileError };
 
-type Column =
+export type Column =
   | "sku" | "barcode" | "type" | "quantity" | "note"
   | "nameTh" | "nameJa" | "category" | "price" | "cost" | "taxRate" | "soldByWeight" | "lowStock"
   | "packName" | "packContents" | "packPrice" | "packBarcode";
@@ -135,14 +135,14 @@ const ALIAS_LIST: Record<string, Column> = {
   "パックバーコード": "packBarcode",
 };
 
-const clean = (value: string) => value.normalize("NFKC").trim().toLowerCase();
+export const clean = (value: string) => value.normalize("NFKC").trim().toLowerCase();
 
 // Keys are normalized like the header text (Thai "ำ" changes under NFKC, so a plain
 // literal would never match).
 const ALIASES = new Map(Object.entries(ALIAS_LIST).map(([key, column]) => [clean(key), column]));
 
 // "รหัสสินค้า / 商品コード (SKU)" -> the part in brackets, else the whole text.
-function columnOf(header: string): Column | null {
+export function columnOf(header: string): Column | null {
   const text = clean(header);
   const inBrackets = text.match(/\(([^()]*)\)\s*$/)?.[1];
   for (const candidate of [inBrackets?.trim(), text]) {
@@ -285,19 +285,26 @@ async function xlsxToGrid(bytes: Uint8Array): Promise<string[][]> {
   return Array.from(grid, (row) => row ?? []);
 }
 
-export async function parseImportFile(fileName: string, bytes: Uint8Array): Promise<ParseResult> {
+// The cells of an uploaded Excel (first sheet) or CSV file, as plain text. Shared by the stock import and the
+// price update, so both read files with the same safety checks.
+export async function readGrid(fileName: string, bytes: Uint8Array): Promise<{ ok: true; grid: string[][] } | { ok: false; error: FileError }> {
   const extension = fileName.toLowerCase().split(".").pop();
   try {
     if (extension === "xlsx") {
       const isZip = bytes.length > 4 && bytes[0] === 0x50 && bytes[1] === 0x4b;
       if (!isZip || !zipLooksSafe(bytes)) return { ok: false, error: "import_file_unreadable" };
-      return gridToRows(await xlsxToGrid(bytes));
+      return { ok: true, grid: await xlsxToGrid(bytes) };
     }
     if (extension === "csv" || extension === "txt") {
-      return gridToRows(csvToGrid(decodeCsv(bytes)));
+      return { ok: true, grid: csvToGrid(decodeCsv(bytes)) };
     }
     return { ok: false, error: "import_file_type" };
   } catch {
     return { ok: false, error: "import_file_unreadable" };
   }
+}
+
+export async function parseImportFile(fileName: string, bytes: Uint8Array): Promise<ParseResult> {
+  const read = await readGrid(fileName, bytes);
+  return read.ok ? gridToRows(read.grid) : read;
 }

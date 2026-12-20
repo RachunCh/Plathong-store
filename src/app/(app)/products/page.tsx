@@ -29,6 +29,7 @@ const text = {
     outOnly: "หมด (Out)",
     add: "+ เพิ่มสินค้า (Add product)",
     importStock: "นำเข้าสินค้า (Import products)",
+    prices: "ราคาและภาษี (Prices & tax)",
     empty: "ไม่พบสินค้า (No products found)",
     sku: "SKU",
     name: "ชื่อสินค้า (Name)",
@@ -57,6 +58,7 @@ const text = {
     outOnly: "なし (Out)",
     add: "+ 商品を追加 (Add product)",
     importStock: "商品を取り込み (Import products)",
+    prices: "価格・税率 (Prices & tax)",
     empty: "商品が見つかりません (No products found)",
     sku: "SKU",
     name: "商品名 (Name)",
@@ -99,6 +101,7 @@ export default async function ProductsPage({
   const canEdit = hasPermission(user, "product.manage");
   const canAdd = canEdit && hasPermission(user, "product.price.edit") && hasPermission(user, "product.cost.edit");
   const canImport = hasPermission(user, "inventory.adjust");
+  const canPrices = hasPermission(user, "product.price.edit");
   const [{ rows, total }, categories] = await Promise.all([
     listProducts(filter),
     listCategories(),
@@ -155,6 +158,9 @@ export default async function ProductsPage({
           ) : null}
           {canImport ? (
             <Link href="/products/import" className={buttonClasses("neutral")}>{t.importStock}</Link>
+          ) : null}
+          {canPrices ? (
+            <Link href="/products/prices" className={buttonClasses("neutral")}>{t.prices}</Link>
           ) : null}
         </div>
       </form>
