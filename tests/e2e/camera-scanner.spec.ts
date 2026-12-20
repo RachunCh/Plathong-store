@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ean13Modules } from "../support/ean13";
-import { addProduct, loginAs, reset } from "./helpers";
+import { addProduct, loginAs, reset, sql } from "./helpers";
 
 test.beforeEach(async () => {
   await reset();
@@ -69,9 +69,11 @@ async function stubCamera(page: Page, mode: Camera) {
 const show = (page: Page, code: string) => page.evaluate((value) => ((window as unknown as { __code: string }).__code = value), code);
 const dialog = (page: Page) => page.getByTestId("scanner-dialog");
 const status = (page: Page) => page.getByTestId("scanner-status");
-const openScanner = async (page: Page) => {
+const openScanner = async (page: Page, options: { keep?: boolean } = {}) => {
   await page.getByRole("button", { name: /\(Scan with camera\)/ }).click();
   await expect(dialog(page)).toBeVisible();
+  // Most tests scan several times in one go, so they keep the window open.
+  if (options.keep) await dialog(page).getByLabel(/Keep scanning/).check();
 };
 
 const posSearch = (page: Page) => page.getByRole("combobox", { name: /Scan or search a product/ });
@@ -89,7 +91,7 @@ test.describe("camera scanner at the register", () => {
     await stubCamera(page, "works");
     await loginAs(page, "staff");
     await page.goto("/pos");
-    await openScanner(page);
+    await openScanner(page, { keep: true });
 
     await show(page, MILK);
     await expect(status(page)).toContainText(`Scanned) ${MILK}`);
@@ -114,6 +116,23 @@ test.describe("camera scanner at the register", () => {
 
     await page.keyboard.press("Escape");
     await expect(dialog(page)).toHaveCount(0);
+  });
+
+  test("by default the window closes after a scan, so the cart behind it is in view", async ({ page }) => {
+    await seed();
+    await stubCamera(page, "works");
+    await loginAs(page, "staff");
+    await page.goto("/pos");
+    await openScanner(page);
+
+    await show(page, MILK);
+    await expect(status(page)).toContainText(`Scanned) ${MILK}`);
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(quantityOf(page, "MILK")).toHaveValue("1");
+    // Nothing else is read while it closes, and the camera is released.
+    await show(page, TEA);
+    await page.waitForTimeout(800);
+    await expect(cartLine(page, "TEA")).toHaveCount(0);
   });
 
   test("an unknown code says so, and comes back in the search box", async ({ page }) => {
@@ -175,7 +194,7 @@ test.describe("camera scanner when receiving stock", () => {
     await stubCamera(page, "works");
     await loginAs(page, "admin");
     await page.goto("/stock/receive");
-    await openScanner(page);
+    await openScanner(page, { keep: true });
 
     await show(page, MILK);
     await expect(status(page)).toContainText(`Scanned) ${MILK}`);
@@ -188,5 +207,52 @@ test.describe("camera scanner when receiving stock", () => {
     await expect(page.getByTestId("receive-count")).toContainText("1 / 500");
     await page.keyboard.press("Escape");
     await expect(dialog(page)).toHaveCount(0);
+  });
+});
+
+test.describe("camera scanner on the product form", () => {
+  const barcodeField = (page: Page) => page.locator('input[name="barcode"]');
+  // The button sits beside the barcode field it fills.
+  const scanBeside = (page: Page) => barcodeField(page).locator("xpath=..").getByRole("button", { name: /\(Scan with camera\)/ });
+
+  test("scanning fills the barcode field, keeps the rest of the form, and the product saves with it", async ({ page }) => {
+    await stubCamera(page, "works");
+    await loginAs(page, "admin");
+    await page.goto("/products/new");
+    await expect(page.locator('input[name="sku"]')).not.toHaveValue("");
+    await page.locator('input[name="nameTh"]').fill("นมสด");
+    await page.locator('input[name="nameJa"]').fill("牛乳");
+    await page.locator('input[name="standardPrice"]').fill("200");
+    await page.locator('input[name="costPrice"]').fill("120");
+
+    await scanBeside(page).click();
+    // One scan per opening: there is no Keep scanning box.
+    await expect(dialog(page).getByLabel(/Keep scanning/)).toHaveCount(0);
+    await show(page, MILK);
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(barcodeField(page)).toHaveValue(MILK);
+    await expect(page.locator('input[name="nameTh"]')).toHaveValue("นมสด");
+    await expect(page).toHaveURL(/\/products\/new/);
+
+    await page.getByRole("button", { name: /\(Add product\)/ }).click();
+    await expect(page).toHaveURL(/\/products\?saved=created/);
+    expect((await sql<{ barcode: string }>("select barcode from products where name_ja = '牛乳'"))[0].barcode).toBe(MILK);
+  });
+
+  test("on an existing product a scan replaces the barcode, and a camera that can't be used still lets the code be typed", async ({ page }) => {
+    const id = await addProduct({ sku: "OLD-1", barcode: "111", stock: 3 });
+    await stubCamera(page, "denied");
+    await loginAs(page, "admin");
+    await page.goto(`/products/${id}`);
+    await expect(barcodeField(page)).toHaveValue("111");
+
+    await scanBeside(page).click();
+    await expect(page.getByTestId("scanner-problem")).toContainText("Camera permission was denied");
+    await dialog(page).getByLabel(/Or type the barcode/).fill(TEA);
+    await dialog(page).getByRole("button", { name: /\(Search\)/ }).click();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(barcodeField(page)).toHaveValue(TEA);
+    // Typing in the scanner window never submitted the form.
+    await expect(page).toHaveURL(new RegExp(`/products/${id}$`));
   });
 });

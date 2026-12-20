@@ -23,6 +23,7 @@ const text = {
     starting: "กำลังเปิดกล้อง… (Starting camera…)",
     torchOn: "เปิดไฟฉาย (Flash on)",
     torchOff: "ปิดไฟฉาย (Flash off)",
+    keep: "สแกนต่อเนื่อง ไม่ปิดหน้าต่างหลังสแกน (Keep scanning: don't close after each scan)",
     used: (code: string) => `✓ สแกนแล้ว (Scanned) ${code}`,
     notUsed: (code: string) => `ไม่พบสินค้านี้ หรือมีหลายรายการ ดูที่ช่องค้นหา (Not found, or several match: see the search box) ${code}`,
     manual: "หรือกรอกบาร์โค้ด / SKU เอง (Or type the barcode / SKU)",
@@ -45,6 +46,7 @@ const text = {
     starting: "カメラを起動中… (Starting camera…)",
     torchOn: "ライトをつける (Flash on)",
     torchOff: "ライトを消す (Flash off)",
+    keep: "連続スキャン：スキャン後に閉じない (Keep scanning: don't close after each scan)",
     used: (code: string) => `✓ スキャンしました (Scanned) ${code}`,
     notUsed: (code: string) => `商品が見つからないか、複数該当します。検索欄を確認してください (Not found, or several match: see the search box) ${code}`,
     manual: "またはバーコード / SKUを入力 (Or type the barcode / SKU)",
@@ -63,6 +65,8 @@ const text = {
 
 // The same code read again within this many milliseconds is the same scan.
 const DEBOUNCE_MS = 1200;
+// After a code the screen used, the window closes this many milliseconds later (long enough to see the green flash).
+const CLOSE_MS = 700;
 // How often a frame is read.
 const FRAME_MS = 120;
 
@@ -93,7 +97,9 @@ function beep(audio: AudioContext | null, used: boolean) {
   }
 }
 
-export function CameraScanButton({ lang, onCode }: { lang: Lang; onCode: (code: string) => Promise<boolean> }) {
+// `single`: one scan per opening (the window always closes after a used code and has no Keep scanning box), for
+// filling a form field.
+export function CameraScanButton({ lang, onCode, single = false }: { lang: Lang; onCode: (code: string) => Promise<boolean>; single?: boolean }) {
   const t = text[lang];
   const [open, setOpen] = useState(false);
   const [audio, setAudio] = useState<AudioContext | null>(null);
@@ -117,17 +123,20 @@ export function CameraScanButton({ lang, onCode }: { lang: Lang; onCode: (code: 
         <Icon name="scan" className="size-4" />
         <span className="hidden sm:inline">{t.open}</span>
       </button>
-      {open ? createPortal(<ScannerDialog lang={lang} audio={audio} onCode={onCode} onClose={hide} />, document.body) : null}
+      {open ? createPortal(<ScannerDialog lang={lang} audio={audio} onCode={onCode} onClose={hide} single={single} />, document.body) : null}
     </>
   );
 }
 
-function ScannerDialog({ lang, audio, onCode, onClose }: { lang: Lang; audio: AudioContext | null; onCode: (code: string) => Promise<boolean>; onClose: () => void }) {
+function ScannerDialog({ lang, audio, onCode, onClose, single }: { lang: Lang; audio: AudioContext | null; onCode: (code: string) => Promise<boolean>; onClose: () => void; single: boolean }) {
   const t = text[lang];
   const videoRef = useRef<HTMLVideoElement>(null);
   const trackRef = useRef<MediaStreamTrack | null>(null);
   const onCodeRef = useRef(onCode);
+  const onCloseRef = useRef(onClose);
+  const keepRef = useRef(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [support] = useState(() => cameraSupport({ isSecureContext: window.isSecureContext, getUserMedia: navigator.mediaDevices?.getUserMedia }));
   const [problem, setProblem] = useState<CameraProblem | null>(null);
   const [ready, setReady] = useState(false);
@@ -135,9 +144,13 @@ function ScannerDialog({ lang, audio, onCode, onClose }: { lang: Lang; audio: Au
   const [last, setLast] = useState<{ code: string; used: boolean } | null>(null);
   const [flash, setFlash] = useState(false);
   const [typed, setTyped] = useState("");
+  // Off: the window closes after a scan so the cart or list behind it is visible. On: it stays for the next scan.
+  const [keep, setKeep] = useState(false);
 
   useEffect(() => {
     onCodeRef.current = onCode;
+    onCloseRef.current = onClose;
+    keepRef.current = keep && !single;
   });
 
   // Esc closes, and the page behind doesn't scroll while the window is open.
@@ -157,6 +170,8 @@ function ScannerDialog({ lang, audio, onCode, onClose }: { lang: Lang; audio: Au
   useEffect(() => {
     if (support !== "ok") return;
     let stopped = false;
+    // Set once the window is about to close, so no further code is read meanwhile.
+    let finished = false;
     let stream: MediaStream | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const gate = createScanGate(DEBOUNCE_MS);
@@ -175,6 +190,10 @@ function ScannerDialog({ lang, audio, onCode, onClose }: { lang: Lang; audio: Au
       setFlash(true);
       if (flashTimer.current) clearTimeout(flashTimer.current);
       flashTimer.current = setTimeout(() => setFlash(false), DEBOUNCE_MS);
+      if (used && !keepRef.current) {
+        finished = true;
+        closeTimer.current = setTimeout(() => onCloseRef.current(), CLOSE_MS);
+      }
     }
 
     async function start() {
@@ -213,14 +232,14 @@ function ScannerDialog({ lang, audio, onCode, onClose }: { lang: Lang; audio: Au
         return;
       }
       const tick = async () => {
-        if (stopped) return;
+        if (stopped || finished) return;
         try {
           const code = await decoder.detect(video);
           if (code && gate.accept(code, Date.now())) await handle(code);
         } catch {
           // A frame that can't be read is skipped.
         }
-        if (!stopped) timer = setTimeout(tick, FRAME_MS);
+        if (!stopped && !finished) timer = setTimeout(tick, FRAME_MS);
       };
       void tick();
     }
@@ -230,6 +249,7 @@ function ScannerDialog({ lang, audio, onCode, onClose }: { lang: Lang; audio: Au
       stopped = true;
       if (timer) clearTimeout(timer);
       if (flashTimer.current) clearTimeout(flashTimer.current);
+      if (closeTimer.current) clearTimeout(closeTimer.current);
       stream?.getTracks().forEach((track) => track.stop());
       trackRef.current = null;
     };
@@ -249,6 +269,8 @@ function ScannerDialog({ lang, audio, onCode, onClose }: { lang: Lang; audio: Au
 
   async function submitTyped(event: React.FormEvent) {
     event.preventDefault();
+    // The window is rendered outside the page but React still passes events up to the form that opened it.
+    event.stopPropagation();
     const code = typed.trim();
     if (!code) return;
     // The typed code is looked up like a scanned one; the window closes so the result is on the screen.
@@ -286,6 +308,12 @@ function ScannerDialog({ lang, audio, onCode, onClose }: { lang: Lang; audio: Au
             </div>
             <div className="space-y-2 px-4 pt-3">
               <p className="text-xs text-slate-600">{t.aim}</p>
+              {single ? null : (
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
+                  <input type="checkbox" checked={keep} onChange={(event) => setKeep(event.target.checked)} className="size-4" />
+                  {t.keep}
+                </label>
+              )}
               {torch.supported ? (
                 <button type="button" onClick={toggleTorch} aria-pressed={torch.on} className={buttonClasses(torch.on ? "primary" : "ghost", "!h-9 !px-3 !text-sm")}>
                   {torch.on ? t.torchOff : t.torchOn}

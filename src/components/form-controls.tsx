@@ -1,7 +1,9 @@
 "use client";
 
 import { useFormStatus } from "react-dom";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { CameraScanButton } from "@/components/camera-scanner";
+import type { Lang } from "@/lib/language";
 import { InfoTip } from "@/components/info-tip";
 import { StatusIcon } from "@/components/status-badge";
 import {
@@ -19,10 +21,24 @@ type TextFieldProps = Omit<React.ComponentProps<"input">, "id" | "name"> & {
   info?: string;
   // Short text shown inside the left edge of the field, e.g. "¥".
   prefix?: string;
+  // Adds a camera button that fills the field with the barcode or QR code it reads (in this language).
+  scanLang?: Lang;
 };
 
-export function TextField({ name, label, error, hint, info, prefix, className, ...input }: TextFieldProps) {
+export function TextField({ name, label, error, hint, info, prefix, className, scanLang, ref, ...input }: TextFieldProps) {
   const id = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // The field is uncontrolled, so the value is set the way typing would: through the browser's own setter, then an
+  // input event, so anything listening to the field sees it.
+  async function fill(code: string): Promise<boolean> {
+    const element = inputRef.current;
+    if (!element || code.trim() === "") return false;
+    const value = element.maxLength > 0 ? code.trim().slice(0, element.maxLength) : code.trim();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(element, value);
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  }
   const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
 
   return (
@@ -33,7 +49,7 @@ export function TextField({ name, label, error, hint, info, prefix, className, .
         </label>
         {info ? <InfoTip text={info} /> : null}
       </div>
-      <div className="relative mt-1">
+      <div className="relative mt-1 flex items-center gap-2">
         {prefix ? (
           <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-500">
             {prefix}
@@ -41,11 +57,17 @@ export function TextField({ name, label, error, hint, info, prefix, className, .
         ) : null}
         <input
           {...input}
+          // Both the caller's ref and ours point at the input.
+          ref={(element) => {
+            inputRef.current = element;
+            if (typeof ref === "function") ref(element);
+            else if (ref) ref.current = element;
+          }}
           id={id}
           name={name}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
-          className={`h-10 w-full rounded-xl border bg-white outline-none transition read-only:bg-slate-100 read-only:text-slate-500 focus:ring-4 ${
+          className={`h-10 w-full min-w-0 rounded-xl border bg-white outline-none transition read-only:bg-slate-100 read-only:text-slate-500 focus:ring-4 ${
             prefix ? "pl-7 pr-3" : "px-3"
           } ${
             error
@@ -53,6 +75,7 @@ export function TextField({ name, label, error, hint, info, prefix, className, .
               : "border-line focus:border-accent focus:ring-accent/15"
           }`}
         />
+        {scanLang && !input.readOnly && !input.disabled ? <CameraScanButton lang={scanLang} onCode={fill} single /> : null}
       </div>
       {error ? (
         <p id={`${id}-error`} className="mt-1 text-xs text-red-600">

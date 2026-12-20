@@ -277,6 +277,7 @@ export function ProductForm({
               label={t.barcode}
               info={t.infoBarcode}
               inputMode="numeric"
+              scanLang={lang}
               defaultValue={v("barcode", product?.barcode ?? "")}
               error={state.fieldErrors.barcode}
               maxLength={32}
@@ -468,6 +469,7 @@ export function ProductForm({
             name="packBarcode"
             label={t.packBarcode}
             inputMode="numeric"
+            scanLang={lang}
             defaultValue={v("packBarcode", product?.pack?.barcode ?? "")}
             error={state.fieldErrors.packBarcode}
             maxLength={32}

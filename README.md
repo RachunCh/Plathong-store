@@ -248,10 +248,10 @@ database).
 
 ## Camera scanner (phones and tablets)
 
-The register (`/pos`) and Receive Stock (`/stock/receive`) search boxes have a **Scan with camera** button that opens
+The product form's **Barcode** and **Pack barcode** fields also have a camera button (`scanLang` on `TextField`): one scan fills the field and the window closes. The register (`/pos`) and Receive Stock (`/stock/receive`) search boxes have a **Scan with camera** button that opens
 a full-screen scanner (`src/components/camera-scanner.tsx`, switched on with the `scanLang` prop of `SearchCombobox`).
 It reads JAN/EAN-13, EAN-8, UPC-A/E, Code 128 and QR codes, shows an aiming frame and a flash switch where the camera
-has one, beeps, vibrates and flashes green on a read, and has a box to type the code when the camera can't be used.
+has one, beeps, vibrates and flashes green on a read, and has a box to type the code when the camera can't be used. The window closes about 0.7 s after a successful scan so the cart or list behind it is visible; the **Keep scanning** checkbox keeps it open for many items.
 A code is looked up exactly like a scanner gun's code (the box's `onEnter`), so the screens need no scanner code of
 their own. The same code seen again within 1.2 s (and for as long as it stays in view) is ignored, so a double read
 never adds a second one. The camera needs HTTPS (or localhost) and the user's permission; denied, no camera, camera

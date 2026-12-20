@@ -150,7 +150,7 @@ form never shows old values.
 - **Camera scanner** (`src/components/camera-scanner.tsx`, `src/lib/{barcode-decode,scan-gate,camera}.ts`): optional, added to a
   search box with `<SearchCombobox scanLang={lang} onEnter=... />` (needs `onEnter`; POS and Receive Stock have it). It reuses the
   box's Enter lookup, so a new screen only passes `scanLang`. Keep the 1.2 s duplicate gate, the typed-code fallback and the
-  bilingual error messages; the AudioContext is created inside the tap (iOS). Tests fake the camera with a canvas stream
+  bilingual error messages; the AudioContext is created inside the tap (iOS). A form field gets it with `<TextField scanLang={lang} />` (one scan fills the field, no Keep scanning box; hidden when the field is read-only). Tests fake the camera with a canvas stream
   (`tests/e2e/camera-scanner.spec.ts`, `tests/support/ean13.ts`).
 - **Price update from a file** (`src/server/price-update`, page `/products/prices`, export `/api/products/prices/export`):
   the export has only SKU, names (read only), tax rate, price, cost, pack price and group prices of active products. An
