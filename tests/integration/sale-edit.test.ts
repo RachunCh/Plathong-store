@@ -254,9 +254,10 @@ describe("editing the discount of a cash-on-delivery order", () => {
     expect(await edit(id, lines, { discount: ten })).toMatchObject({ ok: false, error: "discount_reason_required" });
     expect(await rows("select discount_amount, discount_note from sales")).toEqual([{ discount_amount: 100, discount_note: "first reason" }]);
 
-    expect(await edit(id, lines, { discount: ten, discountNote: "second reason" })).toMatchObject({ ok: true, revision: 1, after: { total: 1500 - 100 + 330 } });
-    expect(await rows("select discount_amount, discount_note from sales")).toEqual([{ discount_amount: 100, discount_note: "second reason" }]);
-    expect(await rows("select tax_rate_percentage::float r, type, value, amount from sale_discounts")).toEqual([{ r: 10, type: "percent", value: 20, amount: 100 }]);
+    expect(await edit(id, lines, { discount: ten, discountNote: "second reason" })).toMatchObject({ ok: true, revision: 1, after: { total: 1500 + 330 - 166 } });
+    expect(await rows("select discount_amount, discount_note from sales")).toEqual([{ discount_amount: 166, discount_note: "second reason" }]);
+    // 20% of the 10% rate: the ¥500 product and the ¥330 COD fee (also 10%).
+    expect(await rows("select tax_rate_percentage::float r, type, value, amount from sale_discounts")).toEqual([{ r: 10, type: "percent", value: 20, amount: 166 }]);
     const [revision] = await rows<{ snapshot: { discountNote: string; discounts: { taxRatePercentage: string; amount: number }[] } }>("select snapshot from sale_revisions");
     expect(revision.snapshot.discountNote).toBe("first reason");
     expect(revision.snapshot.discounts).toEqual([{ taxRatePercentage: "8.00", type: "amount", value: 100, amount: 100 }]);

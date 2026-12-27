@@ -32,7 +32,7 @@ export async function addSeedSale(userId: string, seed: SeedSale): Promise<strin
   const calc = calculateSale(
     [
       ...lines.map((line) => ({ taxRateId: String(line.rate), ratePercentage: line.rate, unitPrice: line.unitPrice, quantity: line.quantity })),
-      ...feeAmounts.map((amount) => ({ taxRateId: "10", ratePercentage: 10, unitPrice: amount, quantity: 1, noDiscount: true })),
+      ...feeAmounts.map((amount) => ({ taxRateId: "10", ratePercentage: 10, unitPrice: amount, quantity: 1 })),
     ],
     seed.discount ? { type: "rates", rates: seed.discount } : { type: "none" },
   );

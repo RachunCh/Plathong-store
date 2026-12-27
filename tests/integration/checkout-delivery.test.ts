@@ -90,17 +90,18 @@ describe("a delivery order", () => {
     expect(await send([[id, 1]], { fulfillment: delivery(), fees: [...fees], payment: { method: "cod" } })).toMatchObject({ ok: true, total: 830 });
   });
 
-  it("a discount comes off the products of its rate only: delivery charges (10%) are never discounted, and the tax still adds up", async () => {
+  it("the 10% discount covers the products and the delivery charges (also a discount on the shipping alone), and the tax still adds up", async () => {
     const food = await addProduct({ price: 1000, stock: 10, taxPercentage: 8 });
     const tool = await addProduct({ price: 600, stock: 10, taxPercentage: 10 });
     const fees = [{ code: "shipping", amount: 1000 }] as const;
     const result = await send([[food, 1], [tool, 1]], { fulfillment: delivery(), fees: [...fees], discount: off(10, "percent", 100), discountNote: "promo" });
-    // The whole 10% product is free of charge; the ¥1,000 shipping (also 10%) stays.
-    expect(result).toMatchObject({ ok: true, subtotal: 2600, discountAmount: 600, total: 2000 });
+    // 100% off the 10% rate: the ¥600 product and the ¥1,000 shipping (also 10%) are both free of charge.
+    expect(result).toMatchObject({ ok: true, subtotal: 2600, discountAmount: 1600, total: 1000 });
     const tax = await rows<{ taxable_incl: number }>("select taxable_incl from sale_tax_lines");
-    expect(tax.reduce((sum, row) => sum + row.taxable_incl, 0)).toBe(2000);
-    // And a yen discount can't reach into the charges.
-    expect(await send([[food, 1], [tool, 1]], { fulfillment: delivery(), fees: [...fees], discount: off(10, "amount", 601), discountNote: "promo" })).toEqual({ ok: false, error: "discount_too_large" });
+    expect(tax.reduce((sum, row) => sum + row.taxable_incl, 0)).toBe(1000);
+    // A yen discount may be the shipping alone, but no more than the products and charges of that rate.
+    expect(await send([[food, 1], [tool, 1]], { fulfillment: delivery(), fees: [...fees], discount: off(10, "amount", 1601), discountNote: "promo" })).toEqual({ ok: false, error: "discount_too_large" });
+    expect(await send([[food, 1], [tool, 1]], { fulfillment: delivery(), fees: [...fees], discount: off(10, "amount", 1000), discountNote: "free shipping" })).toMatchObject({ ok: true, discountAmount: 1000, total: 1600 });
   });
 });
 

@@ -260,7 +260,6 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
             ratePercentage: feeRate.ratePercentage,
             unitPrice: amount,
             quantity: 1,
-            noDiscount: true,
           })),
         )
       : []),
@@ -270,7 +269,6 @@ export async function quoteSale(input: QuoteInput): Promise<Quote> {
           ratePercentage: feeRate.ratePercentage,
           unitPrice: fee.amount,
           quantity: 1,
-          noDiscount: true,
         }))
       : []),
   ];

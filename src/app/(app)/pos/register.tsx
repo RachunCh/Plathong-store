@@ -123,9 +123,9 @@ const text = {
     discountAmount: "เยน (¥)",
     discountPercent: "เปอร์เซ็นต์ (%)",
     discountValue: "จำนวนส่วนลด (Discount value)",
-    discountOnRate: (rate: number) => `สินค้า ภาษี ${rate}% (Products at ${rate}% tax)`,
-    discountBase: (amount: string) => `ยอดสินค้า ${amount} (Products ${amount})`,
-    discountEmpty: "เพิ่มสินค้าก่อน จึงใส่ส่วนลดตามอัตราภาษีได้ (Add products first; a discount is given per tax rate)",
+    discountOnRate: (rate: number) => `ภาษี ${rate}% (Tax ${rate}%)`,
+    discountBase: (amount: string) => `ยอดที่ลดได้ ${amount} (Can be discounted ${amount})`,
+    discountNothing: "ยังไม่มีรายการในอัตรานี้ (Nothing at this rate yet)",
     discountReason: "เหตุผลที่ให้ส่วนลด (Why a discount is given)",
     discountReasonHint: "จำเป็นต้องระบุ (Required)",
     discountLegacy: (amount: string) => `ออเดอร์นี้เคยมีส่วนลด ${amount} ทั้งใบ ซึ่งแยกตามอัตราภาษีไม่ได้ ถ้าจะให้ส่วนลดต่อ กรุณาใส่ใหม่ตามอัตราภาษี (This order had a ${amount} discount on the whole receipt; it can't be split by tax rate. Enter it again per rate to keep it)`,
@@ -286,9 +286,9 @@ const text = {
     discountAmount: "円 (¥)",
     discountPercent: "割合 (%)",
     discountValue: "割引の値 (Discount value)",
-    discountOnRate: (rate: number) => `税率${rate}%の商品 (Products at ${rate}% tax)`,
-    discountBase: (amount: string) => `商品合計 ${amount} (Products ${amount})`,
-    discountEmpty: "先に商品を追加してください。割引は税率ごとに入力します (Add products first; a discount is given per tax rate)",
+    discountOnRate: (rate: number) => `税率${rate}% (Tax ${rate}%)`,
+    discountBase: (amount: string) => `割引対象 ${amount} (Can be discounted ${amount})`,
+    discountNothing: "この税率の対象はまだありません (Nothing at this rate yet)",
     discountReason: "割引の理由 (Why a discount is given)",
     discountReasonHint: "必須 (Required)",
     discountLegacy: (amount: string) => `この注文には会計全体で${amount}の割引がありました。税率ごとに分けられないため、続ける場合は税率ごとに入力し直してください (This order had a ${amount} discount on the whole receipt; it can't be split by tax rate. Enter it again per rate to keep it)`,
@@ -458,9 +458,9 @@ export type EditOrder = {
 
 const segmentGroup = "flex w-full gap-1 rounded-xl bg-slate-100 p-1";
 const segmentButton = (active: boolean) =>
-  `flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-center text-sm font-semibold leading-tight transition ${active ? "bg-white text-indigo-700 shadow ring-1 ring-indigo-200" : "text-slate-500 hover:text-ink"}`;
+  `flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-center text-sm font-semibold leading-tight transition disabled:cursor-not-allowed disabled:opacity-40 ${active ? "bg-white text-indigo-700 shadow ring-1 ring-indigo-200" : "text-slate-500 hover:text-ink"}`;
 
-export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }: { lang: Lang; canPickCustomer: boolean; canCancel: boolean; canGiveFree: boolean; edit?: EditOrder }) {
+export function Register({ lang, discountRates, canPickCustomer, canCancel, canGiveFree, edit }: { lang: Lang; discountRates: number[]; canPickCustomer: boolean; canCancel: boolean; canGiveFree: boolean; edit?: EditOrder }) {
   const t = text[lang];
   const [lines, setLines] = useState<CartLine[]>(edit?.lines ?? []);
   // The cart as of this very moment. A scanner can send the next code before React has
@@ -531,9 +531,14 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
     [cartSets],
   );
   // The tax rates of the products in the cart, from the server's latest quote (highest first).
-  const rates = sendable.length > 0 || sendableSets.length > 0 ? (answer?.quote.rates ?? []) : [];
+  const quotedRates = sendable.length > 0 || sendableSets.length > 0 ? (answer?.quote.rates ?? []) : [];
+  // Every active tax rate always has its discount box (the 10% one also covers the delivery charges); a rate with
+  // nothing to discount yet (base 0) is shown but can't be used.
+  const rates = [...new Set([...discountRates, ...quotedRates.map((entry) => entry.rate)])]
+    .sort((a, b) => b - a)
+    .map((rate) => ({ rate, base: quotedRates.find((entry) => entry.rate === rate)?.base ?? 0 }));
   const discountEntries = rates.map(({ rate, base }) => {
-    const entry = rateDiscounts[String(rate)] ?? { kind: "none" as DiscountKind, text: "" };
+    const entry = base > 0 ? (rateDiscounts[String(rate)] ?? { kind: "none" as DiscountKind, text: "" }) : { kind: "none" as DiscountKind, text: "" };
     const value = entry.kind === "none" ? null : parseWhole(entry.text);
     // More yen than the products of this rate cost: said under THIS box, not in a general message.
     const tooLarge = entry.kind === "amount" && value !== null && value > base;
@@ -1508,7 +1513,6 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
           {edit && edit.legacyDiscount > 0 ? (
             <p role="status" className="rounded-lg bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800" data-testid="legacy-discount">{t.discountLegacy(yen(edit.legacyDiscount))}</p>
           ) : null}
-          {discountEntries.length === 0 ? <p className="text-xs text-slate-600">{t.discountEmpty}</p> : null}
           {discountEntries.map((entry) => {
             const key = String(entry.rate);
             const set = (next: { kind: DiscountKind; text: string }) => { setRateDiscounts((current) => ({ ...current, [key]: next })); setFailure(null); };
@@ -1516,7 +1520,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
               <div key={key} className="space-y-2" data-testid="rate-discount" data-rate={key}>
                 <p className="text-sm font-semibold">
                   {t.discountOnRate(entry.rate)}
-                  <span className="ml-2 text-xs font-normal text-slate-600">{t.discountBase(yen(entry.base))}</span>
+                  <span className="ml-2 text-xs font-normal text-slate-600">{entry.base > 0 ? t.discountBase(yen(entry.base)) : t.discountNothing}</span>
                 </p>
                 <div role="radiogroup" aria-label={`${t.discount} ${entry.rate}%`} className={segmentGroup}>
                   {([["none", t.discountNone, "ban"], ["amount", t.discountAmount, "yen"], ["percent", t.discountPercent, "percent"]] as const).map(([value, label, icon]) => (
@@ -1525,6 +1529,7 @@ export function Register({ lang, canPickCustomer, canCancel, canGiveFree, edit }
                       type="button"
                       role="radio"
                       aria-checked={entry.kind === value}
+                      disabled={entry.base === 0 && value !== "none"}
                       onClick={() => set({ kind: value, text: value === "none" ? "" : entry.text })}
                       className={segmentButton(entry.kind === value)}
                     >

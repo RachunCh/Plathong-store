@@ -4,6 +4,7 @@ import { z } from "zod";
 import { NoAccess } from "@/components/page-chrome";
 import { hasPermission, requireUser } from "@/server/auth/session";
 import { loadEditableOrder } from "@/server/sales/edit-load";
+import { listActiveRatePercentages } from "@/server/tax-rates/service";
 import { Register } from "../../../pos/register";
 
 export const metadata: Metadata = { title: "Edit order" };
@@ -24,6 +25,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
     <Register
       key={`${id}:${order.revision}`}
       lang={lang}
+      discountRates={await listActiveRatePercentages()}
       edit={order}
       canPickCustomer={false}
       canCancel={false}

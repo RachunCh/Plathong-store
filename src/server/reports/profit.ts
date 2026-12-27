@@ -2,6 +2,7 @@ import "server-only";
 
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
+import { FEE_TAX_RATE } from "@/server/sales/delivery";
 import { type ReportRange, eachDay } from "./range";
 
 // The Profit report. SENSITIVE: it is built from the cost prices, so only the Owner may ever
@@ -10,8 +11,9 @@ import { type ReportRange, eachDay } from "./range";
 //
 // How profit is worked out, per sale line sold in the period (cancelled sales left out):
 //  - revenue = the line's price after its share of the discount (a discount is given per tax rate and
-//    spread over the products of that rate in proportion to what they cost the customer; an older sale
-//    had one discount on the whole receipt, spread over every line);
+//    spread over everything of that rate in proportion to what it cost the customer, the delivery charges
+//    included, so only the products' share counts here; an older sale had one discount on the whole receipt,
+//    spread over every line);
 //  - cost = the cost price the product had WHEN IT WAS SOLD (kept on the line) x quantity;
 //  - "before tax" figures take the line's own tax rate out of both revenue and cost, so they
 //    show the real profit; the "tax-included" figures are the same without that.
@@ -70,13 +72,21 @@ export async function loadProfitReport(range: ReportRange): Promise<ProfitReport
            i.unit_cost,
            case
              when exists (select 1 from sale_discounts d0 where d0.sale_id = s.id) then
-               case when rb.base = 0 then 0 else i.line_total::float8 * (1 - coalesce(d.amount, 0)::float8 / rb.base) end
+               case when rb.base = 0 then 0 else i.line_total::float8 * (1 - coalesce(d.amount, 0)::float8 / (rb.base + case when i.tax_rate_percentage = ${FEE_TAX_RATE} then coalesce(fb.fee, 0) else 0 end)) end
              when s.subtotal = 0 then 0
              else i.line_total::float8 * s.total / s.subtotal
            end as rev_incl,
            1 + i.tax_rate_percentage::float8 / 100 as factor,
            i.unit_cost::float8 * i.quantity::float8 as cost_incl
     from sale_items i join sales s on s.id = i.sale_id
+    -- the delivery charges of the sale (all at the fee rate), which a discount on that rate also comes off
+    left join (
+      select sale_id, sum(amount) as fee from (
+        select sale_id, amount from sale_fees
+        union all
+        select sale_id, delivery_fee + coalesce(extra_fee, 0) from sale_parcels
+      ) charges group by sale_id
+    ) fb on fb.sale_id = i.sale_id
     -- what the products of this line's tax rate cost in the sale, and the discount given on that rate
     left join (select sale_id, tax_rate_percentage, sum(line_total) as base from sale_items group by sale_id, tax_rate_percentage) rb
       on rb.sale_id = i.sale_id and rb.tax_rate_percentage = i.tax_rate_percentage

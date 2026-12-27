@@ -27,8 +27,6 @@ export type CalcLine = {
   quantity: number;
   // Given away: it costs the customer nothing (the unit price is ignored and the line is ¥0).
   free?: boolean;
-  // Counted in the sale but never discounted (delivery charges).
-  noDiscount?: boolean;
 };
 
 // A discount on the products of one tax rate: yen, or a whole percent.
@@ -123,7 +121,7 @@ export function calculateSale(lines: CalcLine[], discount: Discount): Calculatio
   }
 
   // One group per tax rate, highest rate first (a stable order for the receipt). `base` is what a discount can
-  // come off: the products of the rate, not the delivery charges.
+  // come off: everything of that rate, delivery charges (10%) included.
   const groups = new Map<string, { taxRateId: string; ratePercentage: number; amount: number; base: number }>();
   lines.forEach((line, index) => {
     const group = groups.get(line.taxRateId) ?? {
@@ -133,7 +131,7 @@ export function calculateSale(lines: CalcLine[], discount: Discount): Calculatio
       base: 0,
     };
     group.amount += lineTotals[index];
-    if (!line.noDiscount) group.base += lineTotals[index];
+    group.base += lineTotals[index];
     groups.set(line.taxRateId, group);
   });
   // A tax rate that only covers free lines has nothing to show.

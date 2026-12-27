@@ -40,6 +40,16 @@ const snapshotColumns = {
   isDefault: taxRates.isDefault,
 };
 
+// The percentages of the active tax rates, highest first: the register always offers a discount box for each.
+export async function listActiveRatePercentages(): Promise<number[]> {
+  const rows = await db
+    .select({ ratePercentage: taxRates.ratePercentage })
+    .from(taxRates)
+    .where(eq(taxRates.isActive, true))
+    .orderBy(desc(taxRates.ratePercentage));
+  return rows.map((row) => Number(row.ratePercentage));
+}
+
 export async function listTaxRates(): Promise<TaxRateRow[]> {
   return db
     .select({ ...snapshotColumns, productCount: count(products.id) })

@@ -100,9 +100,11 @@ describe("quoteSale", () => {
     const discounted = await quote([[food, 1], [tool, 1]], { discount: { type: "rates", rates: [{ rate: 8, type: "amount", value: 100 }, { rate: 10, type: "percent", value: 50 }] } });
     expect(discounted.rates).toEqual([{ rate: 10, base: 600, discount: 300 }, { rate: 8, base: 1000, discount: 100 }]);
     expect(discounted).toMatchObject({ discountAmount: 400, total: 1200, ready: true });
-    // The delivery charges (10%) are not part of what can be discounted.
+    // The delivery charges (10%) are part of what can be discounted at 10%.
     const withFee = await quote([[food, 1]], { fees: [{ code: "shipping", amount: 990 }] });
-    expect(withFee.rates).toEqual([{ rate: 8, base: 1000, discount: 0 }]);
+    expect(withFee.rates).toEqual([{ rate: 10, base: 990, discount: 0 }, { rate: 8, base: 1000, discount: 0 }]);
+    const shippingOff = await quote([[food, 1]], { fees: [{ code: "shipping", amount: 990 }], discount: { type: "rates", rates: [{ rate: 10, type: "amount", value: 990 }] } });
+    expect(shippingOff).toMatchObject({ discountAmount: 990, total: 1000, ready: true });
   });
 
   it("leaves out a discount for a tax rate that is no longer in the cart (the checkout is strict, the preview is not)", async () => {

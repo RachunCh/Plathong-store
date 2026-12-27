@@ -266,7 +266,7 @@ export const saleParcels = pgTable(
 
 // The discount of a sale, one row per tax rate that was discounted (8% and 10% are separate boxes at the
 // register). `value` is what was typed (yen, or a whole percent) and `amount` the yen actually taken off
-// that rate's products (delivery charges are never discounted). Append-only like the lines.
+// that rate's products (the 10% discount also covers the delivery charges). Append-only like the lines.
 export const saleDiscounts = pgTable(
   "sale_discounts",
   {

@@ -294,7 +294,7 @@ Normal by default) and, only for Cool and Freeze, an **additional fee** (both ta
 These replace the old Shipping and Cool delivery boxes, and the optional **COD fee** box (代引き手数料, tax-included yen, taxed at 10%) is
 shown when a home delivery is paid by cash on delivery; empty means no fee, and it is kept when a COD order is edited. Lowering the
 number keeps what was typed in the removed rows if it is raised again. The parcels' fees are taxed at 10% with the
-rest of the sale, are never discounted, and are stored in `sale_parcels` (append-only, one row per parcel, migration
+rest of the sale, can be discounted by the 10% discount, and are stored in `sale_parcels` (append-only, one row per parcel, migration
 `0025`). On the **A4 delivery note** (and the narrow receipt) a "配送情報 発送個数 N個" block lists the parcels grouped by
 type (① 冷凍, ② 冷蔵, ③ 常温): for cool and freeze an "クール料金 n" row (the additional fee) and a "送料" row, for
 normal a "送料 n" row, each with a count, a unit price and an amount; parcels of the same type with the same fees
@@ -346,17 +346,18 @@ number and status (preparing, shipped, delivered). The shipped and delivered tim
 and a wrong click can be corrected backwards. Each change is audited (`sale.shipping_update`).
 Pickups and cancelled sales have no shipping page.
 
-**Discounts (per tax rate, with a reason).** The register has one discount box for each tax rate that is in
-the cart (for example one for the 8% products and one for the 10% products), each with None / ¥ / %, and
-shows what that rate's products add up to. A discount comes off the products of its rate only; delivery
-charges (taxed at 10%) are never discounted. **Every discount needs a reason**: a note box appears as soon as
+**Discounts (per tax rate, with a reason).** The register always has one discount box for each active tax
+rate (for example 8% and 10%), each with None / ¥ / %, and shows what that rate can be discounted by (a rate with
+nothing in the cart yet is shown but can't be used). A discount comes off everything of its rate: the products and,
+at 10%, the delivery charges (parcel fees and COD fee), so a cashier can give free or cheaper shipping with a yen
+discount in the 10% box (a percent discount is of products and charges together). **Every discount needs a reason**: a note box appears as soon as
 a discount is typed and Pay stays off until it is filled in (the server refuses it too). The receipt and the
 delivery note show one line per discounted rate ("値引き（8%対象）"); the reason is shown on the order page on
 screen only, kept in the audit log, and never printed. The discount is stored per rate (`sale_discounts`,
 append-only like the lines) with the reason in `sales.discount_note`, and `sales.discount_amount` is the total.
 Orders made before this had one discount on the whole receipt: they still print as before, and editing such a
 COD order says the old discount can't be split by rate and starts without it. The Profit report spreads each rate's
-discount over that rate's products. Migration `0024`.
+discount over that rate's products and, at 10%, the delivery charges (only the products' share counts as profit). Migration `0024`.
 
 **Giving items away free (¥0).** With `sale.free` (**Owner, Admin and Staff** by default), each cart
 line has a **Free** button. A free line costs ¥0 but still comes off the stock; the order is a normal
@@ -420,7 +421,7 @@ up to 366 days) and leave **cancelled sales out of every figure** (they are only
   changed database row can't open it). Profit before tax (the real profit) with its margin, and the
   tax-included figures next to it, by day and by product. It uses the product's **cost price as it was
   when the sale was made** (copied onto each sale line, `sale_items.unit_cost`, migration 0018), so
-  changing a cost later never rewrites past profit. A discount is spread over the products of its tax
+  changing a cost later never rewrites past profit. A discount is spread over the products and delivery charges of its tax
   rate (an older sale's single discount over all its lines); delivery charges are not part of the profit; a line whose product had **no cost price** is
   not counted (it would look like 100% profit) and the report says how many lines and how much. Cost
   is never sent to the register, receipts, lists or exports. Code in `src/server/reports/`.

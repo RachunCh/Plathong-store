@@ -43,6 +43,18 @@ describe("the Profit report", () => {
     expect(x).toMatchObject({ revenueIncl: 900, costIncl: 600, profitIncl: 300, revenueExcl: 818, costExcl: 545, profitExcl: 273 });
   });
 
+  it("a discount given on the shipping (10%) comes off the delivery charges, not the products' profit", async () => {
+    // X 1 x 1000 (10%, cost 600) with ¥1,000 shipping (10%) and ¥1,000 off the 10% rate: half of it is the
+    // shipping's, so X keeps 500 of its 1000 (the delivery charges are not part of the profit either way).
+    await addSeedSale(user, { at: "2026-12-01T03:00:00Z", discount: [{ rate: 10, type: "amount", value: 1000 }], fees: [1000], items: [{ sku: "X", quantity: 1, unitPrice: 1000, rate: 10, cost: 600 }] });
+    // The same discount fully on the shipping leaves the product's revenue alone.
+    await addSeedSale(user, { at: "2026-12-02T03:00:00Z", discount: [{ rate: 10, type: "amount", value: 1000 }], fees: [1000, 1000], items: [{ sku: "X", quantity: 1, unitPrice: 1000, rate: 10, cost: 600 }] });
+    const first = await loadProfitReport(range("2026-12-01"));
+    expect(first.totals).toMatchObject({ revenueIncl: 500, costIncl: 600 });
+    const second = await loadProfitReport(range("2026-12-02"));
+    expect(second.totals).toMatchObject({ revenueIncl: 667, costIncl: 600 });
+  });
+
   it("an older sale with one discount on the whole receipt is still spread over all its lines", async () => {
     // X 1000 (10%) + Y 1000 (8%), ¥200 off the whole receipt: each line keeps 1800/2000.
     await addSeedSale(user, { at: "2026-12-01T03:00:00Z", legacyDiscount: 200, items: [{ sku: "X", quantity: 1, unitPrice: 1000, rate: 10, cost: 500 }, { sku: "Y", quantity: 1, unitPrice: 1000, rate: 8, cost: 500 }] });

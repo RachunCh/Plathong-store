@@ -385,7 +385,6 @@ if (early) return { ok: false as const, result: early };
           ratePercentage: feeRate!.ratePercentage,
           unitPrice: amount,
           quantity: 1,
-          noDiscount: true,
         })),
       ),
       ...fees.map((fee) => ({
@@ -393,8 +392,6 @@ if (early) return { ok: false as const, result: early };
         ratePercentage: feeRate!.ratePercentage,
         unitPrice: fee.amount,
         quantity: 1,
-        // Delivery charges are never discounted.
-        noDiscount: true,
       })),
     ],
     input.discount,

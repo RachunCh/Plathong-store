@@ -128,7 +128,7 @@ describe("the store's real delivery note", () => {
 const off = (rate: number, type: "amount" | "percent", value: number): Discount => ({ type: "rates", rates: [{ rate, type, value }] });
 const offBoth = (eight: ["amount" | "percent", number], ten: ["amount" | "percent", number]): Discount =>
   ({ type: "rates", rates: [{ rate: 8, type: eight[0], value: eight[1] }, { rate: 10, type: ten[0], value: ten[1] }] });
-const fee = (amount: number): CalcLine => ({ taxRateId: TEN, ratePercentage: "10.00", unitPrice: amount, quantity: 1, noDiscount: true });
+const fee = (amount: number): CalcLine => ({ taxRateId: TEN, ratePercentage: "10.00", unitPrice: amount, quantity: 1 });
 
 describe("discounts (one per tax rate)", () => {
   it("a yen discount on one rate comes off that rate only", () => {
@@ -157,14 +157,19 @@ describe("discounts (one per tax rate)", () => {
     expect(ok([line(1)], off(8, "percent", 50))).toMatchObject({ discountAmount: 0, total: 1 });
   });
 
-  it("delivery charges are never discounted: a 100% discount on 10% leaves the fees to pay", () => {
+  it("the 10% discount can come off the delivery charges too (a discount on the shipping)", () => {
     const result = ok([line(500, 1, "10"), fee(990)], off(10, "percent", 100));
-    expect(result).toMatchObject({ subtotal: 1490, discountAmount: 500, total: 990 });
-    expect(result.taxLines).toEqual([{ taxRateId: TEN, ratePercentage: 10, taxableIncl: 990, taxAmount: 90 }]);
-    expect(result.rateBases).toEqual([{ rate: 10, base: 500 }]);
-    // A yen discount can't reach into the fees either.
-    expect(calc([line(500, 1, "10"), fee(990)], off(10, "amount", 501))).toEqual({ ok: false, error: "discount_too_large" });
-    expect(calc([line(500, 1, "10"), fee(990)], off(10, "amount", 500)).ok).toBe(true);
+    expect(result).toMatchObject({ subtotal: 1490, discountAmount: 1490, total: 0 });
+    expect(result.rateBases).toEqual([{ rate: 10, base: 1490 }]);
+    // A yen discount may be as large as the products and the charges of that rate together, and no larger.
+    expect(calc([line(500, 1, "10"), fee(990)], off(10, "amount", 1491))).toEqual({ ok: false, error: "discount_too_large" });
+    const shipping = ok([line(500, 1, "10"), fee(990)], off(10, "amount", 990));
+    expect(shipping).toMatchObject({ discountAmount: 990, total: 500 });
+    expect(shipping.taxLines).toEqual([{ taxRateId: TEN, ratePercentage: 10, taxableIncl: 500, taxAmount: 45 }]);
+  });
+
+  it("8% products with shipping: the 10% discount is for the shipping", () => {
+    expect(ok([line(500, 1, "8"), fee(990)], off(10, "amount", 90))).toMatchObject({ discountAmount: 90, total: 1400 });
   });
 
   it("a discount up to the whole products of a rate is allowed and leaves ¥0 of them to pay", () => {

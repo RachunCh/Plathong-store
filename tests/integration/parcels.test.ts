@@ -54,11 +54,13 @@ describe("the parcels of a home delivery", () => {
     expect(receipt?.total).toBe(1000 + 990 + 330 + 330);
   });
 
-  it("discounts never reach the parcels' charges", async () => {
+  it("the 10% discount reaches the parcels' charges too, up to what the products and charges of that rate cost", async () => {
     const tool = await addProduct({ price: 500, stock: 10, taxPercentage: 10 });
     const parcels: ParcelInput[] = [{ kind: "normal", deliveryFee: 990 }];
-    expect(await send(tool, parcels, { discount: off(10, "percent", 100), discountNote: "promo" })).toMatchObject({ ok: true, total: 990, discountAmount: 500 });
-    expect(await send(tool, parcels, { discount: off(10, "amount", 501), discountNote: "promo" })).toEqual({ ok: false, error: "discount_too_large" });
+    expect(await send(tool, parcels, { discount: off(10, "percent", 100), discountNote: "promo" })).toMatchObject({ ok: true, total: 0, discountAmount: 1490 });
+    // Free shipping: a yen discount of exactly the delivery fee.
+    expect(await send(tool, parcels, { discount: off(10, "amount", 990), discountNote: "free shipping" })).toMatchObject({ ok: true, total: 500, discountAmount: 990 });
+    expect(await send(tool, parcels, { discount: off(10, "amount", 1491), discountNote: "promo" })).toEqual({ ok: false, error: "discount_too_large" });
   });
 
   it("refuses bad parcels and saves nothing: too many, a missing or zero fee, an additional fee on a normal parcel or none on a cool one, a pickup", async () => {
