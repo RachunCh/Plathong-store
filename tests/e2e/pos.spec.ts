@@ -676,7 +676,7 @@ test.describe("home delivery", () => {
     expect(await stockOf("FOOD")).toBe(9);
   });
 
-  test("cash on delivery: the carrier collects the money, there is no cash box, and there is no COD fee box", async ({ page }) => {
+  test("cash on delivery: the carrier collects the money and there is no cash box; the optional COD fee box is empty", async ({ page }) => {
     await addProduct({ sku: "FOOD", price: 1000, stock: 5, taxPercentage: 8 });
     await loginAs(page, "staff");
     await openPos(page);
@@ -685,8 +685,8 @@ test.describe("home delivery", () => {
     await fillRecipient(page);
     await codRadio(page).click();
     await expect(page.getByLabel(/Cash received/)).toHaveCount(0);
-    await expect(field(page, /\(COD fee\)/)).toHaveCount(0);
-    await expect(page.getByText(/Delivery charges, 10% tax included/)).toHaveCount(0);
+    await expect(field(page, /\(COD fee\)/)).toBeVisible();
+    await expect(field(page, /\(COD fee\)/)).toHaveValue("");
     await fillParcels(page, [{ fee: 990 }]);
     await expect(total(page)).toHaveText("¥1,990");
     await pay(page).click();
@@ -695,6 +695,29 @@ test.describe("home delivery", () => {
     expect((await sql<{ payment_method: string; cash_received: number | null; total: number }>("select payment_method, cash_received, total from sales"))[0]).toEqual({ payment_method: "cod", cash_received: null, total: 1990 });
     expect(await sql("select 1 from sale_fees")).toHaveLength(0);
     expect(await sql("select delivery_fee from sale_parcels")).toEqual([{ delivery_fee: 990 }]);
+  });
+
+  test("a COD fee typed in its box is added to the total as a 10% charge, and goes when the payment is no longer COD", async ({ page }) => {
+    await addProduct({ sku: "FOOD", price: 1000, stock: 5, taxPercentage: 8 });
+    await loginAs(page, "staff");
+    await openPos(page);
+    await scan(page, "FOOD");
+    await deliveryRadio(page).click();
+    await fillRecipient(page);
+    await fillParcels(page, [{ fee: 990 }]);
+    // The box only belongs to cash on delivery.
+    await expect(field(page, /\(COD fee\)/)).toHaveCount(0);
+    await codRadio(page).click();
+    await field(page, /\(COD fee\)/).fill("330");
+    await expect(total(page)).toHaveText("¥2,320");
+    await field(page, /\(COD fee\)/).fill("0");
+    await expect(page.getByRole("alert").filter({ hasText: /./ }).first()).toBeVisible();
+    await expect(pay(page)).toBeDisabled();
+    await field(page, /\(COD fee\)/).fill("330");
+    await pay(page).click();
+    await expect(page.getByTestId("receipt-number")).toBeVisible();
+    expect((await sql<{ total: number }>("select total from sales"))[0].total).toBe(2320);
+    expect(await sql("select code, amount from sale_fees")).toEqual([{ code: "cod", amount: 330 }]);
   });
 
   test("going back to pickup removes the charges and the cash-on-delivery option", async ({ page }) => {

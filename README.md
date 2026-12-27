@@ -291,8 +291,8 @@ Sagawa, Japan Post, other); the address can be saved on the customer and fills t
 **Parcels.** Choosing Home delivery shows one box, **the number of parcels** (1-20, required). Typing it makes
 one row per parcel with three boxes: the **delivery fee**, the **type** (Cool 冷蔵 / Freeze 冷凍 / Normal 常温,
 Normal by default) and, only for Cool and Freeze, an **additional fee** (both tax-included whole yen, at least ¥1).
-These replace the old Shipping and Cool delivery boxes, and the cash-on-delivery fee box is gone too (the register
-no longer charges a COD fee; an older COD order that has one keeps its box when it is edited, so its total never changes by itself). Lowering the
+These replace the old Shipping and Cool delivery boxes, and the optional **COD fee** box (代引き手数料, tax-included yen, taxed at 10%) is
+shown when a home delivery is paid by cash on delivery; empty means no fee, and it is kept when a COD order is edited. Lowering the
 number keeps what was typed in the removed rows if it is raised again. The parcels' fees are taxed at 10% with the
 rest of the sale, are never discounted, and are stored in `sale_parcels` (append-only, one row per parcel, migration
 `0025`). On the **A4 delivery note** (and the narrow receipt) a "配送情報 発送個数 N個" block lists the parcels grouped by
