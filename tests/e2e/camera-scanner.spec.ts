@@ -215,6 +215,27 @@ test.describe("camera scanner on the product form", () => {
   // The button sits beside the barcode field it fills.
   const scanBeside = (page: Page) => barcodeField(page).locator("xpath=..").getByRole("button", { name: /\(Scan with camera\)/ });
 
+  test("scanner buttons leave the product and pack barcode fields usable at desktop and mobile widths", async ({ page }) => {
+    await loginAs(page, "admin");
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/products/new");
+      for (const name of ["barcode", "packBarcode"]) {
+        const field = page.locator(`input[name="${name}"]`);
+        const button = field.locator("xpath=..").getByRole("button", { name: /\(Scan with camera\)/ });
+        await expect(field).toBeVisible();
+        await expect(button).toBeVisible();
+        const fieldBox = await field.boundingBox();
+        const buttonBox = await button.boundingBox();
+        expect(fieldBox).not.toBeNull();
+        expect(buttonBox).not.toBeNull();
+        expect(fieldBox!.width).toBeGreaterThanOrEqual(100);
+        expect(buttonBox!.width).toBeLessThanOrEqual(48);
+        expect(buttonBox!.x + buttonBox!.width).toBeLessThanOrEqual(width);
+      }
+    }
+  });
+
   test("scanning fills the barcode field, keeps the rest of the form, and the product saves with it", async ({ page }) => {
     await stubCamera(page, "works");
     await loginAs(page, "admin");

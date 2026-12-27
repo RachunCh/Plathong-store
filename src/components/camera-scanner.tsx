@@ -119,9 +119,9 @@ export function CameraScanButton({ lang, onCode, single = false }: { lang: Lang;
 
   return (
     <>
-      <button type="button" ref={opener} onClick={show} aria-label={t.open} title={t.open} className={buttonClasses("search", "!h-10 !px-3 !text-sm")}>
-        <Icon name="scan" className="size-4" />
-        <span className="hidden sm:inline">{t.open}</span>
+      <button type="button" ref={opener} onClick={show} aria-label={t.open} title={t.open} className={buttonClasses("search", single ? "!h-10 !w-10 !p-0" : "!h-10 !px-3 !text-sm")}>
+        <Icon name="scan" className={single ? "size-5" : "size-4"} />
+        {!single ? <span className="hidden sm:inline">{t.open}</span> : null}
       </button>
       {open ? createPortal(<ScannerDialog lang={lang} audio={audio} onCode={onCode} onClose={hide} single={single} />, document.body) : null}
     </>
