@@ -39,6 +39,16 @@ body {
 }
 .print-a4 {
   page: a4;
+  /* Every font size on the A4 delivery note is this share of the normal one (Tailwind sizes come from these variables). */
+  --a4-scale: 0.8;
+  --text-xs: calc(0.75rem * var(--a4-scale));
+  --text-sm: calc(0.875rem * var(--a4-scale));
+  --text-base: calc(1rem * var(--a4-scale));
+  --text-lg: calc(1.125rem * var(--a4-scale));
+  --text-xl: calc(1.25rem * var(--a4-scale));
+  --text-2xl: calc(1.5rem * var(--a4-scale));
+  --text-3xl: calc(1.875rem * var(--a4-scale));
+  font-size: calc(1rem * var(--a4-scale));
 }
 @media print {
   body {

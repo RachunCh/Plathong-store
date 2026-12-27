@@ -360,8 +360,8 @@ nothing in the cart yet is shown but can't be used). A discount comes off everyt
 at 10%, the delivery charges (parcel fees and COD fee), so a cashier can give free or cheaper shipping with a yen
 discount in the 10% box (a percent discount is of products and charges together). **Every discount needs a reason**: a note box appears as soon as
 a discount is typed and Pay stays off until it is filled in (the server refuses it too). The receipt and the
-delivery note show one line per discounted rate ("値引き（8%対象）"); the reason is shown on the order page on
-screen only, kept in the audit log, and never printed. The discount is stored per rate (`sale_discounts`,
+delivery note show one line per discounted rate ("値引き（8%対象）"); the reason is shown on screen only (behind the
+**Reasons** button on the order page), kept in the audit log, and never printed. The discount is stored per rate (`sale_discounts`,
 append-only like the lines) with the reason in `sales.discount_note`, and `sales.discount_amount` is the total.
 Orders made before this had one discount on the whole receipt: they still print as before, and editing such a
 COD order says the old discount can't be split by rate and starts without it. The Profit report spreads each rate's
@@ -372,7 +372,7 @@ line has a **Free** button. A free line costs ¥0 but still comes off the stock;
 one with a receipt number (even a whole order can be free: total ¥0, no cash to type). One reason is
 required for the order (gift, for the manufacturer, or other) **and a note is always required**, whatever
 the reason. Product prices are never
-set to 0. The receipt marks free lines "無償" and prints the reason (gift, manufacturer, other); the note is shown on the order page on screen only, never printed; the audit log gets `sale.create`
+set to 0. The receipt marks free lines "無償" and prints the reason (gift, manufacturer, other); the note is shown on screen only (behind the **Reasons** button on the order page, never above the paper), never printed; the audit log gets `sale.create`
 and a separate `sale.free` entry. The Sales report counts the order at ¥0 and the Profit report counts
 the cost of what was given away as a loss. Migration `0020` adds it and grants the permission to
 Admin and Staff.

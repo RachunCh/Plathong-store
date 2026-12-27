@@ -10,6 +10,7 @@ import { getReceipt } from "@/server/sales/receipt";
 import { DeliveryNoteView, ReceiptView } from "./documents";
 import { Icon } from "@/components/panel";
 import { HistoryButton } from "./history-button";
+import { type NoteRow, NotesButton } from "./notes-button";
 import { PrintButton } from "./print-button";
 
 export const metadata: Metadata = { title: "Receipt" };
@@ -25,6 +26,7 @@ const text = {
     cancel: "ยกเลิกรายการขาย (Cancel sale)",
     edit: "แก้ไขสินค้า (Edit items)",
     savedEdited: "บันทึกการแก้ไขแล้ว (Changes saved)",
+    notesTitle: "เหตุผล (Reasons)",
     historyTitle: "ประวัติการแก้ไข (Change history)",
     historyRow: (n: number) => `การแก้ไขครั้งที่ ${n} (Change ${n})`,
     historyTotal: "ยอดรวม (Total)",
@@ -45,6 +47,7 @@ const text = {
     cancel: "販売を取り消す (Cancel sale)",
     edit: "商品を変更 (Edit items)",
     savedEdited: "変更を保存しました (Changes saved)",
+    notesTitle: "理由 (Reasons)",
     historyTitle: "変更履歴 (Change history)",
     historyRow: (n: number) => `第${n}回の訂正 (Change ${n})`,
     historyTotal: "合計 (Total)",
@@ -79,6 +82,11 @@ export default async function SalePage({
   const viewParam = (await searchParams).view;
   const view = (Array.isArray(viewParam) ? viewParam[0] : viewParam) === "note" && sale.delivery ? "note" : "receipt";
   const t = text[lang];
+  // The reasons for a free item or a discount: in a window behind a button, so they never push the paper down.
+  const notes: NoteRow[] = [
+    ...(sale.free?.note ? [{ label: t.freeNote, text: sale.free.note, tone: "emerald" as const, testId: "free-note-screen" }] : []),
+    ...(sale.discountNote ? [{ label: t.discountReason, text: sale.discountNote, tone: "amber" as const, testId: "discount-note" }] : []),
+  ];
 
   return (
     <div className="space-y-5">
@@ -110,6 +118,7 @@ export default async function SalePage({
         {sale.status === "completed" && hasPermission(user, "sale.cancel") ? (
           <Link href={`/sales/${sale.id}/cancel`} className={buttonClasses("danger")}><Icon name="ban" className="size-3.5" />{t.cancel}</Link>
         ) : null}
+        {notes.length > 0 ? <NotesButton label={t.notesTitle} closeLabel={t.close} rows={notes} /> : null}
         {sale.revisions.length > 0 ? (
           <HistoryButton
             label={t.historyTitle}
@@ -139,16 +148,6 @@ export default async function SalePage({
             {sale.cancellation.byName ? <> · <span className="font-semibold">{t.by}:</span> {sale.cancellation.byName}</> : null}
           </p>
           <p><span className="font-semibold">{t.reason}:</span> {sale.cancellation.reason}</p>
-        </div>
-      ) : null}
-      {sale.free?.note ? (
-        <div className="mx-auto max-w-xl rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950 print:hidden" data-testid="free-note-screen">
-          <p><span className="font-semibold">{t.freeNote}:</span> {sale.free.note}</p>
-        </div>
-      ) : null}
-      {sale.discountNote ? (
-        <div className="mx-auto max-w-xl rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950 print:hidden" data-testid="discount-note">
-          <p><span className="font-semibold">{t.discountReason}:</span> {sale.discountNote}</p>
         </div>
       ) : null}
       {view === "note" ? <DeliveryNoteView sale={sale} /> : <ReceiptView sale={sale} />}

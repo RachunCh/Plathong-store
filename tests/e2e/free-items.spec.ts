@@ -54,8 +54,13 @@ test.describe("giving items away free (¥0) at the register", () => {
     await page.goto(`/sales/${sale.id}`);
     await expect(page.getByTestId("receipt-lines")).toContainText("無償");
     await expect(page.getByTestId("free-note")).toContainText("景品・ギフト");
-    // The note is for the staff: on the order page on screen, not on the paper.
+    // The note is for the staff: behind the Reasons button on screen (it never pushes the paper down), not on the paper.
+    await expect(page.getByTestId("free-note-screen")).toBeHidden();
+    await page.getByTestId("notes-button").click();
+    await expect(page.getByTestId("free-note-screen")).toBeVisible();
     await expect(page.getByTestId("free-note-screen")).toContainText("for a regular customer");
+    await page.getByTestId("notes-dialog").getByRole("button", { name: /\(Close\)/ }).first().click();
+    await expect(page.getByTestId("notes-dialog")).toBeHidden();
     await expect(page.getByTestId("receipt")).not.toContainText("for a regular customer");
   });
 

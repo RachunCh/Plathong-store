@@ -336,6 +336,9 @@ test.describe("discounts", () => {
     await expect(page.getByTestId("receipt")).toContainText("値引き（10%対象 10%引）");
     await expect(page.getByTestId("discount-8")).toHaveText("-¥100");
     await expect(page.getByTestId("receipt")).toContainText("値引き（8%対象）");
+    // The reason is behind the Reasons button, not above the paper.
+    await expect(page.getByTestId("discount-note")).toBeHidden();
+    await page.getByTestId("notes-button").click();
     await expect(page.getByTestId("discount-note")).toContainText("closing sale");
     await expect(page.getByTestId("receipt")).not.toContainText("closing sale");
   });
