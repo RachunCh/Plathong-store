@@ -755,6 +755,44 @@ test.describe("home delivery", () => {
     expect((await sql<{ total: number }>("select total from sales"))[0].total).toBe(1000);
   });
 
+  test("a note typed for the customer is printed on the A4 delivery note, left of the totals; without one nothing is printed", async ({ page }) => {
+    await addProduct({ sku: "FOOD", price: 1000, stock: 5, taxPercentage: 8 });
+    await loginAs(page, "staff");
+    await openPos(page);
+    await scan(page, "FOOD");
+    await deliveryRadio(page).click();
+    await fillRecipient(page);
+    await fillParcels(page, [{ fee: 990 }]);
+    await page.getByRole("radio", { name: /Bank transfer/ }).click();
+    // Optional: Pay is on without it.
+    await expect(pay(page)).toBeEnabled();
+    await expect(page.getByTestId("print-note-input")).toHaveAttribute("maxlength", "300");
+    await page.getByTestId("print-note-input").fill("ขอบคุณค่ะ\nありがとうございます");
+    await pay(page).click();
+    await expect(page.getByTestId("receipt-number")).toBeVisible();
+
+    const [sale] = await sql<{ id: string; print_note: string }>("select id, print_note from sales");
+    expect(sale.print_note).toBe("ขอบคุณค่ะ\nありがとうございます");
+    await page.goto(`/sales/${sale.id}?view=note`);
+    const note = page.getByTestId("delivery-note");
+    await expect(note.getByTestId("print-note")).toContainText("ありがとうございます");
+    await expect(note.getByTestId("total")).toBeVisible();
+    const noteBox = await note.getByTestId("print-note").boundingBox();
+    const totalBox = await note.getByTestId("total").boundingBox();
+    expect(noteBox!.x + noteBox!.width).toBeLessThanOrEqual(totalBox!.x);
+
+    // No note, nothing printed.
+    await openPos(page);
+    await scan(page, "FOOD");
+    await page.getByRole("radio", { name: /Bank transfer/ }).click();
+    await pay(page).click();
+    await expect(page.getByTestId("receipt-number")).toBeVisible();
+    const [plain] = await sql<{ id: string; print_note: string | null }>("select id, print_note from sales order by created_at desc limit 1");
+    expect(plain.print_note).toBeNull();
+    await page.goto(`/sales/${plain.id}?view=receipt`);
+    await expect(page.getByTestId("print-note")).toHaveCount(0);
+  });
+
   test("going back to pickup removes the charges and the cash-on-delivery option", async ({ page }) => {
     await addProduct({ sku: "FOOD", price: 1000, stock: 5 });
     await loginAs(page, "staff");

@@ -38,6 +38,32 @@ async function makeOrder(page: Page, skus: string[], how: "cod" | "pickup") {
   return sale.id;
 }
 
+test.describe("the note for the customer when an order is edited", () => {
+  test("the editor starts with the saved note, a changed note is printed on the A4 note, and clearing it removes it", async ({ page }) => {
+    await addProduct({ sku: "MILK", price: 100, stock: 10, taxPercentage: 8 });
+    await loginAs(page, "admin");
+    const id = await makeOrder(page, ["MILK"], "cod");
+    expect((await sql<{ print_note: string | null }>("select print_note from sales"))[0].print_note).toBeNull();
+
+    await page.goto(`/sales/${id}/edit`);
+    const box = page.getByTestId("print-note-input").filter({ visible: true });
+    await expect(box).toHaveValue("");
+    await box.fill("Please ring the bell");
+    await button(page, "Save changes").click();
+    await expect(page.getByTestId("edit-saved")).toBeVisible();
+    expect((await sql<{ print_note: string | null }>("select print_note from sales"))[0].print_note).toBe("Please ring the bell");
+    await page.goto(`/sales/${id}?view=note`);
+    await expect(page.getByTestId("delivery-note").getByTestId("print-note")).toHaveText("Please ring the bell");
+
+    await page.goto(`/sales/${id}/edit`);
+    await expect(box).toHaveValue("Please ring the bell");
+    await box.fill("");
+    await button(page, "Save changes").click();
+    await expect(page.getByTestId("edit-saved")).toBeVisible();
+    expect((await sql<{ print_note: string | null }>("select print_note from sales"))[0].print_note).toBeNull();
+  });
+});
+
 test.describe("changing the items of a cash-on-delivery order", () => {
   test("the Admin opens it, changes the items, and the order keeps its number with a record of what it was", async ({ page }) => {
     await addProduct({ sku: "MILK", price: 100, stock: 10, taxPercentage: 8 });
@@ -90,7 +116,7 @@ test.describe("changing the items of a cash-on-delivery order", () => {
     // The delivery note says it was revised too.
     await page.goto(`/sales/${id}?view=note`);
     await expect(page.getByTestId("delivery-note").getByTestId("revised-note")).toBeVisible();
-    await expect(page.getByTestId("note-total")).toHaveText("1,100円"); // 円 after the figure, no ¥ sign on the delivery note
+    await expect(page.getByTestId("delivery-note").getByTestId("total")).toHaveText("1,100円"); // 円 after the figure, no ¥ sign on the delivery note
   });
 
   test("opening Edit items again after a save shows the editor with the current order, not the old success screen", async ({ page }) => {

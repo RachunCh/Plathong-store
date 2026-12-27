@@ -147,6 +147,9 @@ form never shows old values.
   defines the file format; a new column goes in the template, `parse.ts` aliases, `plan.ts` rules and the
   preview together. An existing product is never edited by the file (only its stock); creating a product
   needs `product.manage` + `product.price.edit`, checked with the same rules as the Add product form.
+- **Note for the customer** (`sales.print_note`, `printNote` in the checkout/edit requests, migration 0026): an optional free text (<= 300)
+  from the register, printed on the A4 delivery note left of the totals (`documents.tsx`, `data-testid="print-note"`). It changes only with a
+  COD edit (`protect_sales` allows `print_note` then; the revision snapshot keeps the old one). The discount and free notes stay on screen only.
 - **Camera scanner** (`src/components/camera-scanner.tsx`, `src/lib/{barcode-decode,scan-gate,camera}.ts`): optional, added to a
   search box with `<SearchCombobox scanLang={lang} onEnter=... />` (needs `onEnter`; POS and Receive Stock have it). It reuses the
   box's Enter lookup, so a new screen only passes `scanLang`. Keep the 1.2 s duplicate gate, the typed-code fallback and the

@@ -22,6 +22,8 @@ export type EditInput = {
   discount: Discount;
   // Why a discount was given (required when there is one).
   discountNote?: string;
+  // The note printed on the A4 delivery note (empty removes it).
+  printNote?: string;
   fees: { code: FeeCode; amount: number }[];
   // The parcels the order should have now (the old ones are replaced).
   parcels?: ParcelInput[];
@@ -70,6 +72,7 @@ export async function editSale(input: EditInput): Promise<EditResult> {
         discountValue: sales.discountValue,
         discountAmount: sales.discountAmount,
         discountNote: sales.discountNote,
+        printNote: sales.printNote,
         total: sales.total,
         freeReason: sales.freeReason,
         freeNote: sales.freeNote,
@@ -170,6 +173,7 @@ export async function editSale(input: EditInput): Promise<EditResult> {
         discountValue: sale.discountValue,
         discountAmount: sale.discountAmount,
         discountNote: sale.discountNote,
+        printNote: sale.printNote,
         discounts: oldDiscounts.map((entry) => ({ taxRatePercentage: entry.taxRatePercentage, type: entry.type, value: entry.value, amount: entry.amount })),
         total: sale.total,
         freeReason: sale.freeReason,
@@ -203,6 +207,7 @@ export async function editSale(input: EditInput): Promise<EditResult> {
         discountValue: calculation.discountAmount,
         discountAmount: calculation.discountAmount,
         discountNote: calculation.discounts.length > 0 ? discountNote : null,
+        printNote: input.printNote?.trim() || null,
         total: calculation.total,
         freeReason: anyFree ? input.free!.reason : null,
         freeNote: anyFree ? freeNote : null,

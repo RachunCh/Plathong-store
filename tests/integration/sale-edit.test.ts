@@ -27,6 +27,7 @@ import { editSale } from "@/server/sales/edit";
 import { saveOrderEdit } from "@/server/sales/edit-actions";
 import { heldStock, loadEditableOrder } from "@/server/sales/edit-load";
 import { quoteSale } from "@/server/sales/quote";
+import { getReceipt } from "@/server/sales/receipt";
 import { updateShipping } from "@/server/sales/shipping";
 
 let actorId: string;
@@ -239,6 +240,38 @@ describe("saveOrderEdit (the action)", () => {
     await cod([{ productId: milk, quantity: 1 }]);
     await signIn(["sale.edit"]);
     expect(await saveOrderEdit({ saleId: await saleId(), lines: [{ productId: milk, quantity: 2, free: true }], discount: { type: "none" }, fees: [{ code: "cod", amount: 330 }], free: { reason: "gift", note: "" } })).toMatchObject({ status: "error" });
+  });
+});
+
+describe("the note for the customer", () => {
+  it("is saved with the order, comes back on the receipt data, and is optional (blank means none)", async () => {
+    const milk = await addProduct({ sku: "MILK", price: 100, stock: 10, taxPercentage: 8 });
+    await cod([{ productId: milk, quantity: 1 }], { printNote: "  ありがとう\nขอบคุณค่ะ  " });
+    const id = await saleId();
+    expect(await rows("select print_note from sales")).toEqual([{ print_note: "ありがとう\nขอบคุณค่ะ" }]);
+    expect((await getReceipt(id))!.printNote).toBe("ありがとう\nขอบคุณค่ะ");
+    await cod([{ productId: milk, quantity: 1 }], { printNote: "   " });
+    expect(await rows("select print_note from sales order by created_at desc limit 1")).toEqual([{ print_note: null }]);
+  });
+
+  it("changes with an edit (the old one is kept in the revision) and can be taken away", async () => {
+    const milk = await addProduct({ sku: "MILK", price: 100, stock: 10, taxPercentage: 8 });
+    await cod([{ productId: milk, quantity: 1 }], { printNote: "first" });
+    const id = await saleId();
+    expect(await edit(id, [{ productId: milk, quantity: 1 }], { printNote: "second" })).toMatchObject({ ok: true, revision: 1 });
+    expect(await rows("select print_note from sales")).toEqual([{ print_note: "second" }]);
+    const [revision] = await rows<{ snapshot: { printNote: string } }>("select snapshot from sale_revisions");
+    expect(revision.snapshot.printNote).toBe("first");
+    expect(await edit(id, [{ productId: milk, quantity: 1 }], { printNote: "" })).toMatchObject({ ok: true, revision: 2 });
+    expect(await rows("select print_note from sales")).toEqual([{ print_note: null }]);
+  });
+
+  it("can't be changed by anything but an edit, and is limited to 300 characters", async () => {
+    const milk = await addProduct({ sku: "MILK", price: 100, stock: 10, taxPercentage: 8 });
+    await cod([{ productId: milk, quantity: 1 }], { printNote: "keep" });
+    await expect(run("update sales set print_note = 'changed'")).rejects.toThrow();
+    await expect(run("update sales set print_note = $1 where false", ["x".repeat(301)])).resolves.not.toThrow();
+    await expect(cod([{ productId: milk, quantity: 1 }], { printNote: "x".repeat(301) })).rejects.toThrow();
   });
 });
 

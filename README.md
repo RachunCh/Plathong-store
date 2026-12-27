@@ -246,6 +246,14 @@ like one added by hand, and one `inventory.import` entry summarises the file. Lo
 `src/server/stock-import` (`parse.ts` file reading, `plan.ts` row rules, `service.ts`
 database).
 
+## Note for the customer
+
+The register has an optional **Note for the customer** box (up to 300 characters, line breaks allowed) above the
+summary. It is saved in `sales.print_note` (migration `0026`) and printed on the **A4 delivery note**, in the free space
+left of the totals (not on the narrow receipt). Unlike the discount and free-sale notes, which stay on screen, this one is
+meant for the customer. It can be changed or cleared when a COD order is edited (the old one is kept in the revision) and
+is audited as `printNote`.
+
 ## Camera scanner (phones and tablets)
 
 The product form's **Barcode** and **Pack barcode** fields also have a camera button (`scanLang` on `TextField`): one scan fills the field and the window closes. The register (`/pos`) and Receive Stock (`/stock/receive`) search boxes have a **Scan with camera** button that opens

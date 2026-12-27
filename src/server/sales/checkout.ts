@@ -24,6 +24,8 @@ export type CheckoutInput = {
   discount: Discount;
   // Why a discount was given. Required when there is a discount.
   discountNote?: string;
+  // A note for the customer, printed on the A4 delivery note. Optional.
+  printNote?: string;
   // Why the free lines (the ones with `free: true`) are given away. A reason AND a note are required when there is one.
   free?: FreeReason | null;
   // Store pickup (the default), or home delivery to someone, by a carrier.
@@ -535,6 +537,7 @@ export async function checkout(input: CheckoutInput): Promise<CheckoutResult> {
         discountValue: calculation.discountAmount,
         discountAmount: calculation.discountAmount,
         discountNote: calculation.discounts.length > 0 ? discountNote : null,
+        printNote: input.printNote?.trim() || null,
         total: calculation.total,
         paymentMethod: input.payment.method,
         cashReceived,

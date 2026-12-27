@@ -43,6 +43,7 @@ export async function loadEditableOrder(id: string): Promise<EditOrder | null> {
       customerPhone: customers.phone,
       discountAmount: sales.discountAmount,
       discountNote: sales.discountNote,
+      printNote: sales.printNote,
       freeReason: sales.freeReason,
       freeNote: sales.freeNote,
       deliveryName: sales.deliveryName,
@@ -156,6 +157,7 @@ export async function loadEditableOrder(id: string): Promise<EditOrder | null> {
     // can't be split by rate, so it starts empty and the editor says how much it was.
     discounts: Object.fromEntries(discounts.map((entry) => [String(Number(entry.rate)), { kind: entry.type as "amount" | "percent", text: String(entry.value) }])),
     discountNote: sale.discountNote ?? "",
+    printNote: sale.printNote ?? "",
     legacyDiscount: discounts.length === 0 ? sale.discountAmount : 0,
     fees: feeTexts,
     parcels,

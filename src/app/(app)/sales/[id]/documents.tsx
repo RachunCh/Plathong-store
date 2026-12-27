@@ -93,7 +93,7 @@ function Payment({ sale, money = yen }: { sale: ReceiptData; money?: Money }) {
           <Row label="お釣り" value={money(sale.changeGiven)} />
         </>
       ) : null}
-      {sale.paymentMethod === "cod" ? <Row label="代引きご請求額" value={money(sale.total)} strong /> : null}
+      {sale.paymentMethod === "cod" ? <Row label="合計 (税込)" value={money(sale.total)} strong /> : null}
     </div>
   );
 }
@@ -288,11 +288,6 @@ export function DeliveryNoteView({ sale }: { sale: ReceiptData }) {
         </div>
       </div>
 
-      <div className="flex items-baseline justify-between rounded border border-slate-400 px-4 py-2">
-        <span className="text-sm">{sale.paymentMethod === "cod" ? "代引きご請求金額 (税込)" : "合計金額 (税込)"}</span>
-        <span className="text-2xl font-bold tabular-nums" data-testid="note-total">{yenAfter(sale.total)}</span>
-      </div>
-
       <table className="w-full border-collapse text-sm" data-testid="note-lines">
         <thead>
           <tr className="border-y border-slate-500 text-left text-xs">
@@ -333,10 +328,18 @@ export function DeliveryNoteView({ sale }: { sale: ReceiptData }) {
 
       <ParcelRows parcels={sale.parcels} money={plainAmount} />
 
-      <div className="ml-auto w-72 space-y-3">
-        <Totals sale={sale} money={yenAfter} />
-        <Payment sale={sale} money={yenAfter} />
-        <FreeNote sale={sale} />
+      <div className="flex items-start gap-6">
+        {/* The cashier's note for the customer sits left of the totals. */}
+        <div className="min-w-0 flex-1">
+          {sale.printNote ? (
+            <p className="whitespace-pre-wrap break-words text-sm" data-testid="print-note">{sale.printNote}</p>
+          ) : null}
+        </div>
+        <div className="w-72 shrink-0 space-y-3">
+          <Totals sale={sale} money={yenAfter} />
+          <Payment sale={sale} money={yenAfter} />
+          <FreeNote sale={sale} />
+        </div>
       </div>
 
       <div className="text-xs text-black">

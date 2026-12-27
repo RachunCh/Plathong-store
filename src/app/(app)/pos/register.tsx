@@ -133,6 +133,9 @@ const text = {
     discountLine: "ส่วนลด (Discount)",
     taxBase: "ยอดก่อนภาษี (Before tax)",
     tax: "ภาษี (Tax)",
+    printNoteTitle: "หมายเหตุถึงลูกค้า (Note for the customer)",
+    printNoteInfo: "ไม่บังคับ ข้อความนี้จะพิมพ์บนใบส่งสินค้า A4 ด้านซ้ายของยอดรวม (Optional. Printed on the A4 delivery note, left of the totals)",
+    printNotePlaceholder: "เช่น ฝากของถึงคุณ… (Optional note, printed on the A4 delivery note)",
     summary: "สรุปยอด (Summary)",
     total: "ยอดที่ต้องชำระ (Total)",
     payment: "การชำระเงิน (Payment)",
@@ -296,6 +299,9 @@ const text = {
     discountLine: "割引 (Discount)",
     taxBase: "税抜金額 (Before tax)",
     tax: "消費税 (Tax)",
+    printNoteTitle: "お客様へのメモ (Note for the customer)",
+    printNoteInfo: "任意。A4納品書の合計の左側に印刷されます (Optional. Printed on the A4 delivery note, left of the totals)",
+    printNotePlaceholder: "例：○○様へのメッセージ… (Optional note, printed on the A4 delivery note)",
     summary: "お会計 (Summary)",
     total: "お支払い合計 (Total)",
     payment: "支払方法 (Payment)",
@@ -448,6 +454,7 @@ export type EditOrder = {
   // receipt: it can't be split by rate, so `legacyDiscount` (yen) is only told to the person editing.
   discounts: Record<string, { kind: DiscountKind; text: string }>;
   discountNote: string;
+  printNote: string;
   legacyDiscount: number;
   fees: Record<FeeCode, string>;
   // The parcels as typed (fees as text); `legacyParcel` = an older order's shipping and cool charges turned into one.
@@ -481,6 +488,8 @@ export function Register({ lang, discountRates, canPickCustomer, canCancel, canG
   // One discount box per tax rate in the cart, keyed by the rate ("8", "10"); and the reason for them.
   const [rateDiscounts, setRateDiscounts] = useState<Record<string, { kind: DiscountKind; text: string }>>(edit?.discounts ?? {});
   const [discountNote, setDiscountNote] = useState(edit?.discountNote ?? "");
+  // The cashier's note for the customer, printed on the A4 delivery note (optional).
+  const [printNote, setPrintNote] = useState(edit?.printNote ?? "");
   const [method, setMethod] = useState<"cash" | "bank_transfer" | "cod">(edit ? "cod" : "cash");
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">(edit ? "delivery" : "pickup");
   const [recipient, setRecipient] = useState(edit?.recipient ?? { name: "", phone: "", postalCode: "", address: "" });
@@ -800,6 +809,7 @@ export function Register({ lang, discountRates, canPickCustomer, canCancel, canG
           sets: sendableSets,
           discount: discountOf(givenKey),
           discountNote: discountNote.trim(),
+          printNote: printNote.trim(),
           free: anyFree ? { reason: freeReason, note: freeNote.trim() } : null,
           fees,
           parcels: JSON.parse(parcelsKey),
@@ -819,7 +829,7 @@ export function Register({ lang, discountRates, canPickCustomer, canCancel, canG
       setPaying(false);
       return;
     }
-    const key = JSON.stringify({ quoteKey, method, cash, fulfillment, recipient, carrier, freeReason, freeNote, discountNote });
+    const key = JSON.stringify({ quoteKey, method, cash, fulfillment, recipient, carrier, freeReason, freeNote, discountNote, printNote });
     // A retry of the same cart reuses the id, so a repeat can never make a second sale.
     if (attempt.current?.key !== key) attempt.current = { key, id: crypto.randomUUID() };
     try {
@@ -830,6 +840,7 @@ export function Register({ lang, discountRates, canPickCustomer, canCancel, canG
         customerId,
         discount: discountOf(givenKey),
         discountNote: discountNote.trim(),
+        printNote: printNote.trim(),
         free: anyFree ? { reason: freeReason, note: freeNote.trim() } : null,
         fulfillment: delivery ? { type: "delivery", recipient, carrier } : { type: "pickup" },
         fees,
@@ -883,6 +894,7 @@ export function Register({ lang, discountRates, canPickCustomer, canCancel, canG
     setCustomer(null);
     setRateDiscounts({});
     setDiscountNote("");
+    setPrintNote("");
     setMethod("cash");
     setCashText("");
     setFreeReason("gift");
@@ -1599,6 +1611,21 @@ export function Register({ lang, discountRates, canPickCustomer, canCancel, canG
             </div>
           </Panel>
         ) : null}
+
+        <Panel icon="printer" title={t.printNoteTitle} tone="sky" badge={<InfoTip text={t.printNoteInfo} />}>
+          <div className="p-4">
+            <textarea
+              aria-label={t.printNoteTitle}
+              value={printNote}
+              maxLength={300}
+              rows={3}
+              placeholder={t.printNotePlaceholder}
+              onChange={(event) => { setPrintNote(event.target.value); setFailure(null); }}
+              data-testid="print-note-input"
+              className="w-full resize-y rounded-xl border border-line bg-white px-3 py-2 text-sm"
+            />
+          </div>
+        </Panel>
 
         <Panel icon="receipt" title={t.summary} tone="slate" label={t.total}>
           <div className="space-y-2 p-4">

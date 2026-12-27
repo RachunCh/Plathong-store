@@ -183,6 +183,13 @@
       "when": 1797669368450,
       "tag": "0025_sale_parcels",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798382241440,
+      "tag": "0026_sale_print_note",
+      "breakpoints": true
     }
   ]
 }

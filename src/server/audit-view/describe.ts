@@ -89,6 +89,7 @@ const FIELDS: Record<string, Label> = {
   receiptNumber: { th: "เลขที่ใบเสร็จ", ja: "レシート番号", en: "Receipt no." },
   total: { th: "ยอดรวม", ja: "合計", en: "Total" },
   discountAmount: { th: "ส่วนลด", ja: "割引", en: "Discount" },
+  printNote: { th: "หมายเหตุสำหรับลูกค้า (พิมพ์)", ja: "お客様へのメモ（印刷）", en: "Note for the customer (printed)" },
   discountNote: { th: "เหตุผลที่ให้ส่วนลด", ja: "割引の理由", en: "Discount reason" },
   paymentMethod: { th: "ชำระโดย", ja: "支払方法", en: "Payment" },
   lines: { th: "จำนวนรายการ", ja: "明細数", en: "Lines" },

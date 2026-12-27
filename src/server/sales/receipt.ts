@@ -23,6 +23,8 @@ export type ReceiptData = {
   discounts: { ratePercentage: string; type: "amount" | "percent"; value: number; amount: number }[];
   // Why the discount was given: screen only, never on the paper.
   discountNote: string | null;
+  // The cashier's note for the customer: printed on the A4 delivery note.
+  printNote: string | null;
   total: number;
   paymentMethod: "cash" | "bank_transfer" | "cod";
   cashReceived: number | null;
@@ -83,6 +85,7 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
       discountValue: sales.discountValue,
       discountAmount: sales.discountAmount,
       discountNote: sales.discountNote,
+      printNote: sales.printNote,
       total: sales.total,
       paymentMethod: sales.paymentMethod,
       cashReceived: sales.cashReceived,
@@ -184,6 +187,7 @@ export async function getReceipt(id: string): Promise<ReceiptData | null> {
       .map((entry) => ({ ...entry, type: entry.type as "amount" | "percent" }))
       .sort((a, b) => Number(b.ratePercentage) - Number(a.ratePercentage)),
     discountNote: sale.discountNote,
+    printNote: sale.printNote,
     total: sale.total,
     paymentMethod: sale.paymentMethod as ReceiptData["paymentMethod"],
     cashReceived: sale.cashReceived,

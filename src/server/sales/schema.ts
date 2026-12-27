@@ -23,6 +23,8 @@ const discount = z.discriminatedUnion("type", [
 ]);
 // Why a discount was given: required when there is one (checked on the server).
 const discountNote = z.string().max(300).optional();
+// A note for the customer, printed on the A4 delivery note (optional).
+const printNote = z.string().max(300).optional();
 
 const fees = z
   .array(z.object({ code: z.enum(FEE_CODES), amount: z.number().int().min(1).max(MAX_SUBTOTAL) }))
@@ -72,6 +74,7 @@ export const checkoutSchema = z.object({
   customerId: z.uuid().nullable(),
   discount,
   discountNote,
+  printNote,
   free: z.object({ reason: z.enum(FREE_REASONS), note: z.string().max(300) }).nullable().optional(),
   fulfillment: fulfillment.default({ type: "pickup" }),
   fees: fees.default([]),
@@ -90,6 +93,7 @@ export const editSchema = z.object({
   sets: sets.default([]),
   discount,
   discountNote,
+  printNote,
   free: z.object({ reason: z.enum(FREE_REASONS), note: z.string().max(300) }).nullable().optional(),
   fees: fees.default([]),
   parcels: parcels.default([]),

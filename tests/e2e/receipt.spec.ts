@@ -108,8 +108,10 @@ test.describe("the receipt", () => {
     await expect(note.getByTestId("recipient")).toContainText("〒290-0051");
     await expect(note.getByTestId("recipient")).toContainText("千葉県市原市君塚2-13-11 パールグレイ1階");
     await expect(note.getByTestId("recipient")).toContainText("TEL 0436231542");
-    await expect(note.getByTestId("note-total")).toHaveText("1,990円"); // the delivery note prints 円 after its totals, never the ¥ sign
-    await expect(view).toContainText("代引きご請求金額");
+    await expect(view.getByTestId("total")).toContainText("1,990円"); // the delivery note prints 円 after its totals, never the ¥ sign
+    // The total is printed once, at the bottom with the tax summary (no separate total box at the top).
+    await expect(view.getByTestId("total")).toHaveCount(1);
+    await expect(view).not.toContainText("代引きご請求金額");
     // The shipping fee is a parcel now: it is in the shipping information block.
     await expect(note.getByTestId("parcels")).toContainText("発送個数 1個");
     await expect(note.getByTestId("parcel-fee")).toContainText("送料");

@@ -58,6 +58,9 @@ export const sales = pgTable(
     // Why a discount was given (required for every new discount; older sales have none). The discount
     // itself is kept per tax rate in sale_discounts; discount_type is "amount" (the total yen) or "none".
     discountNote: text("discount_note"),
+    // A free note the cashier wrote for the customer: it is printed on the A4 delivery note (unlike the discount
+    // and free-sale notes, which stay on screen). Optional.
+    printNote: text("print_note"),
     // What the customer pays, tax-included.
     total: integer("total").notNull(),
 
@@ -137,6 +140,7 @@ export const sales = pgTable(
         or (${table.freeReason} = 'other' and length(trim(coalesce(${table.freeNote}, ''))) > 0)`,
     ),
     check("sales_discount_note_check", sql`${table.discountNote} is null or length(trim(${table.discountNote})) > 0`),
+    check("sales_print_note_check", sql`${table.printNote} is null or length(trim(${table.printNote})) between 1 and 300`),
     // A sale that is entirely free adds up to 0.
     check("sales_amounts_check", sql`${table.subtotal} >= 0 and ${table.discountAmount} <= ${table.subtotal} and ${table.total} = ${table.subtotal} - ${table.discountAmount}`),
     check(

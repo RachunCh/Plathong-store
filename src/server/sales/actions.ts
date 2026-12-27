@@ -99,6 +99,7 @@ export async function checkoutSale(request: unknown): Promise<CheckoutResponse> 
         total: result.total,
         discountAmount: result.discountAmount,
         discountNote: result.discountAmount > 0 || input.discount.type === "rates" ? (input.discountNote?.trim() || null) : null,
+        printNote: input.printNote?.trim() || null,
         paymentMethod: input.payment.method,
         // No address here: the audit log keeps who and how much, not where people live.
         fulfillment: input.fulfillment.type,
