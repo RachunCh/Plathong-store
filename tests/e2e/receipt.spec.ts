@@ -84,7 +84,9 @@ test.describe("the receipt", () => {
     await expect(receipt.getByTestId("tax-total")).toContainText("消費税計");
     await expect(receipt.getByTestId("tax-total")).toContainText("¥18"); // 10 + 8
     await expect(receipt.getByTestId("receipt")).not.toContainText("レシート");
-    await expect(receipt.getByTestId("payment")).toContainText("現金");
+    // The slip has no "お支払い 現金" line; the amount received and the change are there.
+    await expect(receipt.getByTestId("payment")).not.toContainText("お支払い");
+    await expect(receipt.getByTestId("payment")).not.toContainText("現金");
     await expect(receipt.getByTestId("payment")).toContainText("¥1,000");
     await expect(receipt.getByTestId("payment")).toContainText("¥782");
     await expect(view).toContainText("※印は軽減税率(8%)対象商品です");

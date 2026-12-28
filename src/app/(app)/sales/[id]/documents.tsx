@@ -83,10 +83,11 @@ function Row({ label, value, strong, testId }: { label: string; value: string; s
   );
 }
 
-function Payment({ sale, money = yen }: { sale: ReceiptData; money?: Money }) {
+// `hideCashMethod`: the till slip leaves out the "お支払い 現金" line (the amount received and the change already say it).
+function Payment({ sale, money = yen, hideCashMethod = false }: { sale: ReceiptData; money?: Money; hideCashMethod?: boolean }) {
   return (
     <div className="space-y-1 text-sm" data-testid="payment">
-      <Row label="お支払い" value={PAYMENT[sale.paymentMethod]} />
+      {hideCashMethod && sale.paymentMethod === "cash" ? null : <Row label="お支払い" value={PAYMENT[sale.paymentMethod]} />}
       {sale.paymentMethod === "cash" && sale.cashReceived !== null && sale.changeGiven !== null ? (
         <>
           <Row label="お預り" value={money(sale.cashReceived)} />
@@ -252,7 +253,7 @@ export function ReceiptView({ sale }: { sale: ReceiptData }) {
 
       <ParcelRows parcels={sale.parcels} money={yen} compact />
       <Totals sale={sale} />
-      <Payment sale={sale} />
+      <Payment sale={sale} hideCashMethod />
       <FreeNote sale={sale} />
       {anyReduced ? <p className="text-xs text-black">{reducedNote}</p> : null}
       <p className="text-center text-xs text-black">ありがとうございました</p>
