@@ -13,6 +13,12 @@ const PAYMENT: Record<ReceiptData["paymentMethod"], string> = {
   bank_transfer: "銀行振込",
   cod: "代金引換",
 };
+// The A4 delivery note adds the Thai wording for the customer.
+const PAYMENT_THAI: Record<ReceiptData["paymentMethod"], string> = {
+  cash: "ชำระเงินสด",
+  bank_transfer: "ชำระโดยการโอนเงิน",
+  cod: "ชำระเงินสดปลายทาง",
+};
 
 function StoreHeader({ store, align }: { store: ReceiptData["store"]; align: "center" | "left" }) {
   if (!store) return null;
@@ -84,10 +90,12 @@ function Row({ label, value, strong, testId }: { label: string; value: string; s
 }
 
 // `hideCashMethod`: the till slip leaves out the "お支払い 現金" line (the amount received and the change already say it).
-function Payment({ sale, money = yen, hideCashMethod = false }: { sale: ReceiptData; money?: Money; hideCashMethod?: boolean }) {
+// `thai`: also the Thai words, for the A4 delivery note ("お支払い การชำระเงิน", and under the method how it is paid).
+function Payment({ sale, money = yen, hideCashMethod = false, thai = false }: { sale: ReceiptData; money?: Money; hideCashMethod?: boolean; thai?: boolean }) {
   return (
     <div className="space-y-1 text-sm" data-testid="payment">
-      {hideCashMethod && sale.paymentMethod === "cash" ? null : <Row label="お支払い" value={PAYMENT[sale.paymentMethod]} />}
+      {hideCashMethod && sale.paymentMethod === "cash" ? null : <Row label={thai ? "お支払い　การชำระเงิน" : "お支払い"} value={PAYMENT[sale.paymentMethod]} />}
+      {thai ? <p className="text-right" data-testid="payment-thai">{PAYMENT_THAI[sale.paymentMethod]}</p> : null}
       {sale.paymentMethod === "cash" && sale.cashReceived !== null && sale.changeGiven !== null ? (
         <>
           <Row label="お預り" value={money(sale.cashReceived)} />
@@ -338,7 +346,7 @@ export function DeliveryNoteView({ sale }: { sale: ReceiptData }) {
         </div>
         <div className="w-72 shrink-0 space-y-3">
           <Totals sale={sale} money={yenAfter} />
-          <Payment sale={sale} money={yenAfter} />
+          <Payment sale={sale} money={yenAfter} thai />
           <FreeNote sale={sale} />
         </div>
       </div>

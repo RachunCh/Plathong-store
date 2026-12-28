@@ -119,6 +119,9 @@ test.describe("the receipt", () => {
     await expect(note.getByTestId("parcel-fee")).toContainText("送料");
     await expect(note.getByTestId("parcel-fee")).toContainText("990");
     await expect(note.getByTestId("payment")).toContainText("代金引換");
+    // The A4 note also has the Thai words.
+    await expect(note.getByTestId("payment")).toContainText("การชำระเงิน");
+    await expect(note.getByTestId("payment-thai")).toHaveText("ชำระเงินสดปลายทาง");
     await expect(note.getByTestId("tax-10")).toContainText("90円"); // 990 incl: tax 90
     await expect(view).toContainText("配送業者: ヤマト運輸");
     await expect(view).toContainText("T9040001055774");
