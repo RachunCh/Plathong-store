@@ -150,8 +150,15 @@ test.describe("selling a set at the register", () => {
 
     const [sale] = await sql<{ id: string }>("select id from sales");
     await page.goto(`/sales/${sale.id}`);
-    await expect(page.getByTestId("receipt-lines").getByTestId("set-title")).toContainText("スープセット × 2");
-    await expect(page.getByTestId("receipt-lines")).toContainText("¥250");
+    // The products of a set are hidden: one line with the set's name, how many, the price of one set and the total.
+    const lines = page.getByTestId("receipt-lines");
+    await expect(lines.getByTestId("set-title")).toContainText("スープセット × 2");
+    await expect(lines.getByTestId("set-line")).toHaveCount(1);
+    await expect(lines.getByTestId("set-line")).toContainText("2 × ¥410"); // 250 + 2 x 80 for one set
+    await expect(lines.getByTestId("set-line")).toContainText("¥820");
+    await expect(lines.getByTestId("line-no")).toHaveText(["1."]);
+    await expect(lines).not.toContainText("麺");
+    await expect(lines).not.toContainText("卵");
     await page.goto(`/sales/${sale.id}/cancel`);
     await page.locator('textarea[name="reason"], input[name="reason"]').fill("test");
     await button(page, "Cancel this sale").click();
@@ -244,6 +251,11 @@ test.describe("selling a set at the register", () => {
     ]);
 
     await page.goto(`/sales/${sale.id}?view=note`);
-    await expect(page.getByTestId("note-lines").getByTestId("set-title")).toContainText("スープセット × 2");
+    const lines = page.getByTestId("note-lines");
+    await expect(lines.getByTestId("set-title")).toContainText("スープセット × 2");
+    await expect(lines.getByTestId("set-line")).toContainText("410");
+    await expect(lines.getByTestId("set-line")).toContainText("820");
+    await expect(lines).not.toContainText("麺");
+    await expect(lines).not.toContainText("卵");
   });
 });

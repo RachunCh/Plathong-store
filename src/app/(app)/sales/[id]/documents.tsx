@@ -145,9 +145,30 @@ const packText = (pack: NonNullable<ReceiptData["items"][number]["pack"]>) => `$
 
 type SaleItem = ReceiptData["items"][number];
 
-// The first line of each set (its lines are next to each other) gets the set's name above it.
-const startsSet = (items: SaleItem[], index: number) =>
-  items[index].set !== null && (index === 0 || items[index - 1].set?.nameJa !== items[index].set?.nameJa || items[index - 1].set?.count !== items[index].set?.count);
+// What the bills list: a product is a line of its own, but the products of a set (their lines are next to each
+// other) are hidden and the whole set is ONE line with the set's name, how many were bought and their total.
+type BillLine =
+  | { kind: "item"; item: SaleItem; key: string }
+  | { kind: "set"; set: NonNullable<SaleItem["set"]>; total: number; reduced: boolean; key: string };
+
+function billLines(items: SaleItem[]): BillLine[] {
+  const lines: BillLine[] = [];
+  for (const item of items) {
+    const last = lines[lines.length - 1];
+    if (item.set === null) {
+      lines.push({ kind: "item", item, key: item.id });
+    } else if (last?.kind === "set" && last.set.nameJa === item.set.nameJa && last.set.count === item.set.count) {
+      last.total += item.lineTotal;
+      last.reduced ||= isReduced(item.ratePercentage);
+    } else {
+      lines.push({ kind: "set", set: item.set, total: item.lineTotal, reduced: isReduced(item.ratePercentage), key: `${item.id}-set` });
+    }
+  }
+  return lines;
+}
+
+// One set is sold at this price (the total of its products for one set); null if it doesn't divide evenly.
+const setUnitPrice = (line: Extract<BillLine, { kind: "set" }>) => (line.total % line.set.count === 0 ? line.total / line.set.count : null);
 
 // "セット: 麺セット × 2" and the Thai name under it.
 function SetTitle({ set }: { set: NonNullable<SaleItem["set"]> }) {
@@ -230,27 +251,34 @@ export function ReceiptView({ sale }: { sale: ReceiptData }) {
       </div>
 
       <ul className="divide-y divide-dashed divide-slate-300 border-y border-dashed border-slate-400 text-sm" data-testid="receipt-lines">
-        {sale.items.flatMap((item, index) => [
-          ...(startsSet(sale.items, index) ? [
-            <li key={`${item.id}-set`} data-testid="set-title" className="bg-slate-100 px-1 py-1 text-xs font-semibold"><SetTitle set={item.set!} /></li>,
-          ] : []),
-          <li key={item.id} className={item.set ? "py-0.5 pl-3" : "py-1"}>
-            {/* A line inside a set is smaller and takes two rows (names, then quantity and amount). */}
-            <p className={item.set ? "text-xs leading-tight" : "font-medium"}>
-              <span data-testid="line-no">{index + 1}.</span> {isReduced(item.ratePercentage) ? "※" : ""}{item.nameJa}
-              {item.free ? <span className="ml-1 rounded border border-slate-500 px-1 text-xs font-semibold">無償</span> : null}
-              {item.set ? <span className="ml-1 text-[10px]">{item.nameTh}</span> : null}
-            </p>
-            {item.set ? null : <p className="text-xs text-black">{item.nameTh}</p>}
-            <div className={`flex justify-between gap-2 ${item.set ? "text-[10px] leading-tight" : "text-xs"}`}>
-              <span>
-                {formatQuantity(item.quantity)}{item.soldByWeight ? " kg" : ""}
-                {item.pack ? ` × ${packText(item.pack)}` : ""} × {yen(item.unitPrice)}{item.soldByWeight ? "/kg" : ""}
-              </span>
-              <span className={`tabular-nums ${item.set ? "text-xs" : "text-sm"}`}>{yen(item.lineTotal)}</span>
-            </div>
-          </li>,
-        ])}
+        {billLines(sale.items).map((line, index) =>
+          line.kind === "set" ? (
+            <li key={line.key} className="py-1" data-testid="set-line">
+              <p className="font-medium" data-testid="set-title">
+                <span data-testid="line-no">{index + 1}.</span> {line.reduced ? "※" : ""}<SetTitle set={line.set} />
+              </p>
+              <div className="flex justify-between gap-2 text-xs">
+                <span>{setUnitPrice(line) !== null ? `${line.set.count} × ${yen(setUnitPrice(line)!)}` : `${line.set.count}`}</span>
+                <span className="tabular-nums text-sm">{yen(line.total)}</span>
+              </div>
+            </li>
+          ) : (
+            <li key={line.key} className="py-1">
+              <p className="font-medium">
+                <span data-testid="line-no">{index + 1}.</span> {isReduced(line.item.ratePercentage) ? "※" : ""}{line.item.nameJa}
+                {line.item.free ? <span className="ml-1 rounded border border-slate-500 px-1 text-xs font-semibold">無償</span> : null}
+              </p>
+              <p className="text-xs text-black">{line.item.nameTh}</p>
+              <div className="flex justify-between gap-2 text-xs">
+                <span>
+                  {formatQuantity(line.item.quantity)}{line.item.soldByWeight ? " kg" : ""}
+                  {line.item.pack ? ` × ${packText(line.item.pack)}` : ""} × {yen(line.item.unitPrice)}{line.item.soldByWeight ? "/kg" : ""}
+                </span>
+                <span className="tabular-nums text-sm">{yen(line.item.lineTotal)}</span>
+              </div>
+            </li>
+          ),
+        )}
         {sale.fees.map((fee) => (
           <li key={fee.id} className="flex justify-between gap-2 py-1">
             <span>{isReduced(fee.ratePercentage) ? "※" : ""}{fee.nameJa}</span>
@@ -307,23 +335,29 @@ export function DeliveryNoteView({ sale }: { sale: ReceiptData }) {
           </tr>
         </thead>
         <tbody>
-          {sale.items.flatMap((item, index) => [
-            ...(startsSet(sale.items, index) ? [
-              <tr key={`${item.id}-set`} data-testid="set-title" className="border-b border-slate-200 bg-slate-100">
-                <td colSpan={4} className="px-1 py-1 text-xs font-semibold"><SetTitle set={item.set!} /></td>
-              </tr>,
-            ] : []),
-            <tr key={item.id} className="border-b border-slate-200">
-              <td className={`py-1 ${item.set ? "pl-3" : ""}`}>
-                <span data-testid="line-no">{index + 1}.</span> {isReduced(item.ratePercentage) ? "※" : ""}{item.nameJa}{item.pack ? `（${item.pack.nameJa}）` : ""}
-                <span className="block text-xs text-black">{item.nameTh}{item.pack ? ` (${item.pack.nameTh})` : ""}</span>
-                {item.free ? <span className="block text-xs font-semibold text-black">無償</span> : null}
-              </td>
-              <td className="py-1 text-right tabular-nums">{formatQuantity(item.quantity)}{item.soldByWeight ? " kg" : ""}</td>
-              <td className="py-1 text-right tabular-nums">{plainAmount(item.unitPrice)}{item.soldByWeight ? "/kg" : ""}</td>
-              <td className="py-1 text-right tabular-nums">{plainAmount(item.lineTotal)}</td>
-            </tr>,
-          ])}
+          {billLines(sale.items).map((line, index) =>
+            line.kind === "set" ? (
+              <tr key={line.key} className="border-b border-slate-200" data-testid="set-line">
+                <td className="py-1" data-testid="set-title">
+                  <span data-testid="line-no">{index + 1}.</span> {line.reduced ? "※" : ""}<SetTitle set={line.set} />
+                </td>
+                <td className="py-1 text-right tabular-nums">{line.set.count}</td>
+                <td className="py-1 text-right tabular-nums">{setUnitPrice(line) !== null ? plainAmount(setUnitPrice(line)!) : ""}</td>
+                <td className="py-1 text-right tabular-nums">{plainAmount(line.total)}</td>
+              </tr>
+            ) : (
+              <tr key={line.key} className="border-b border-slate-200">
+                <td className="py-1">
+                  <span data-testid="line-no">{index + 1}.</span> {isReduced(line.item.ratePercentage) ? "※" : ""}{line.item.nameJa}{line.item.pack ? `（${line.item.pack.nameJa}）` : ""}
+                  <span className="block text-xs text-black">{line.item.nameTh}{line.item.pack ? ` (${line.item.pack.nameTh})` : ""}</span>
+                  {line.item.free ? <span className="block text-xs font-semibold text-black">無償</span> : null}
+                </td>
+                <td className="py-1 text-right tabular-nums">{formatQuantity(line.item.quantity)}{line.item.soldByWeight ? " kg" : ""}</td>
+                <td className="py-1 text-right tabular-nums">{plainAmount(line.item.unitPrice)}{line.item.soldByWeight ? "/kg" : ""}</td>
+                <td className="py-1 text-right tabular-nums">{plainAmount(line.item.lineTotal)}</td>
+              </tr>
+            ),
+          )}
           {sale.fees.map((fee) => (
             <tr key={fee.id} className="border-b border-slate-200">
               <td className="py-1">{isReduced(fee.ratePercentage) ? "※" : ""}{fee.nameJa}</td>

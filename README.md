@@ -184,7 +184,7 @@ starts at 1, the price starts at the regular price) and set each product's price
 (tax-included whole yen). A set has no expiry and no customer-group price: switch it on or off instead
 of deleting it. At the register, staff type the set's name in the search box and add it; the server
 prices each product at the set's price, takes each product's stock and the sale keeps one line per
-product with the set's name (the receipt and delivery note show "セット: name × n" above them).
+product with the set's name (the receipt and delivery note hide those products and show ONE line per set: "セット: name × n" with the Thai name, the price of one set and the total; the products stay in the sale data, stock and reports).
 A set can't be sold when it is off, a product in it is off or now sold by weight, or the stock is
 short. Cancelling puts the stock back, and the items of a cash-on-delivery order can be edited with
 sets too. Migration `0023` adds the tables.
